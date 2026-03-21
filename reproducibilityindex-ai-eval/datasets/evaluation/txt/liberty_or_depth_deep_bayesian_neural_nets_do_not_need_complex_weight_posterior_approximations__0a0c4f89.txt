@@ -1,0 +1,272 @@
+# liberty_or_depth_deep_bayesian_neural_nets_do_not_need_complex_weight_posterior_approximations__0a0c4f89.pdf
+
+Liberty or Depth: Deep Bayesian Neural Nets Do Not Need Complex Weight Posterior Approximations
+
+Sebastian Farquhar Lewis Smith Yarin Gal
+
+OATML, Department of Computer Science University of Oxford sebastian.farquhar@cs.ox.ac.uk
+
+We challenge the longstanding assumption that the mean-ﬁeld approximation for variational inference in Bayesian neural networks is severely restrictive, and show this is not the case in deep networks. We prove several results indicating that deep mean-ﬁeld variational weight posteriors can induce similar distributions in functionspace to those induced by shallower networks with complex weight posteriors. We validate our theoretical contributions empirically, both through examination of the weight posterior using Hamiltonian Monte Carlo in small models and by comparing diagonalto structured-covariance in large settings. Since complex variational posteriors are often expensive and cumbersome to implement, our results suggest that using mean-ﬁeld variational inference in a deeper model is both a practical and theoretically justiﬁed alternative to structured approximations.
+
+1 Introduction
+
+While performing variational inference (VI) in Bayesian neural networks (BNNs) researchers often make the mean-ﬁeld approximation which assumes that the posterior distribution factorizes over weights (i.e., diagonal weight covariance). Researchers have assumed that using this mean-ﬁeld approximation in BNNs is a severe limitation. This has motivated extensive exploration of VI methods that explicitly model correlations between weights (see Related Work 2). Furthermore, Foong et al. [2020] have identiﬁed pathologies in single-hidden-layer mean-ﬁeld regression models, and have conjectured that these might exist in deeper models as well.
+
+However, the rejection of mean-ﬁeld methods comes at a price. Structured covariance methods have worse time complexity (see Table 1) and even efﬁcient implementations take over twice as long to train an epoch as comparable mean-ﬁeld approaches [Osawa et al., 2019]. Moreover, recent work has succeeded in building mean-ﬁeld BNNs which perform well (e.g., Wu et al. [2019]), creating a puzzle for those who have assumed that the mean-ﬁeld approximation is too restrictive.
+
+We argue that for larger, deeper, networks the mean-ﬁeld approximation matters less to the downstream task of approximating posterior predictive distributions over functions than it does in smaller shallow networks. In essence: simple parametric functions need complicated weight-distributions to induce rich distributions in function-space; but complicated parametric functions can induce the same function-space distributions with simple weight-distributions. Complex covariance is computationally expensive and often cumbersome to implement though, while depth can be easy to implement and cheap to compute with standard deep learning packages.
+
+Rather than introducing a new method, we provide empirical and theoretical evidence that some of the widely-held assumptions present in the research community about the strengths and weaknesses of existing methods are incorrect. Even when performing VI in weight-space, one does not care
+
+34th Conference on Neural Information Processing Systems (Neur IPS 2020), Vancouver, Canada.
+
+about the posterior distribution over the weights, p(θ|D), for its own sake. Most decision processes and performance measures like accuracy or log-likelihood only depend on the induced posterior predictive, the distribution over function values p(y|x, D) = R p(y|x, θ)p(θ|D)dθ. One way to have an expressive approximate posterior predictive is to have a simple likelihood function and a rich approximate posterior over the weights, q(θ), to ﬁt to p(θ|D). But another route to a rich approximate predictive posterior is to have a simple q(θ), and a rich likelihood function, p(y|x, θ) e.g., a deeper model mapping x to y. These arguments lead us to examine two subtly different hypotheses: one comparing mean-ﬁeld variational inference (MFVI) to VI with a fullor structuredcovariance; and the other comparing the expressive power of a mean-ﬁeld BNN directly to the true posterior predictive over function values, p(y|x, D):
+
+Weight Distribution Hypothesis. For any BNN with a full-covariance weight distribution, there exists a deeper BNN with a mean-ﬁeld weight distribution that induces a similar posterior predictive distribution in function-space.
+
+True Posterior Hypothesis. For any sufﬁciently deep and wide BNN, and for any posterior predictive, there exists a mean-ﬁeld distribution over the weights of that BNN which induces the same distribution over function values as that induced by the posterior predictive, with arbitrarily small error.
+
+The Weight Distribution Hypothesis would suggest that we can trade a shallow complex-covariance BNN for deeper mean-ﬁeld BNN without sacriﬁcing the expressiveness of the induced function distribution. We start by analyzing linear models and then use these results to examine deep neural networks with piecewise linear activations (e.g., Re LUs). In linear deep networks with no non-linear activations a model with factorized distributions over the weights can be collapsed through matrix multiplication into a single product matrix with a complex induced distribution. In 3, we analytically derive the covariance between elements of this product matrix. We show that the induced product matrix distribution is very rich, and that three layers of weights sufﬁce to allow non-zero correlations between any pair of product matrix elements. Although we do not show that any full-covariance weight distribution can be represented in this way, we do show that the Matrix Variate Gaussian distribution a commonly used structured-covariance approximation is a special case of a threelayer product matrix distribution, allowing MFVI to model rich covariances. In 4 we introduce the local product matrix a novel analytical tool for bridging results from linear networks into deep neural networks with piecewise-linear activations like Re LUs. We apply this more general tool to prove a partial local extension of the results in 3.
+
+The True Posterior Hypothesis states that mean-ﬁeld weight distributions can approximate the true predictive posterior distribution, and moreover we provide evidence that VI can discover these distributions. In 5 we prove that the True Posterior Hypothesis is true for BNNs with at least two hidden layers, given arbitrarily wide models. In 6.1, we investigate the optima discovered by mean-ﬁeld VI using Hamiltonian Monte Carlo [Neal, 1995]. We show empirically that even in smaller networks, as the model becomes deeper, we lose progressively less information by using a mean-ﬁeld approximation rather than full-covariance. We also conduct experiments with deep convolutional architectures and ﬁnd no signiﬁcant difference in performance between a particular diagonal and full covariance method (SWAG, [Maddox et al., 2019]), an effect which we ﬁnd is consistent with results from other papers working with various posterior approximations.
+
+2 Related Work Complexity
+
+Time Parameter
+
+MFVI [Hinton and van Camp, 1993] K2 K2
+
+Full [Barber and Bishop, 1998] K12 K4
+
+MVG [Louizos and Welling, 2016] K3 K2
+
+MVG-Inducing Point [ibid.] K2 + P 3 K2
+
+Noisy KFAC [Zhang et al., 2018] K3 K2
+
+Table 1: Complexity for forward pass in K the number of hidden units for a square weight layer. Mean-ﬁeld VI has better time complexity and avoids a numerically unstable matrix inversion. Inducing point approximations can help, but inducing dimension P is then a bottleneck.
+
+The mean-ﬁeld approximation has been widely used for variational inference (VI) [Hinton and van Camp, 1993, Graves, 2011, Blundell et al., 2015] (see Appendix A for a brief primer on VI methods for Bayesian neural networks). But researchers have assumed that using the mean-ﬁeld approximation for Bayesian inference in neural networks is a severe limitation since Mac Kay [1992] wrote that for BNNs the diagonal approximation is no good because of the strong posterior correlations in the parameters. Full-covariance VI was there-
+
+fore introduced by Barber and Bishop [1998], but it requires many parameters and has poor time complexity. The intractability of full-covariance VI led to extensive research into structured-covariance approximations [Louizos and Welling, 2016, Zhang et al., 2018, Mishkin et al., 2019, Oh et al., 2019]. However, these still have unattractive time complexity compared with mean-ﬁeld variational inference (MFVI) (see Table 1) and are not widely used. Researchers have also sought to model richer approximate posterior distributions [Jaakkola and Jordan, 1998, Mnih and Gregor, 2014, Rezende and Mohamed, 2015, Louizos and Welling, 2017] or to perform VI directly on the function but this becomes intractable for high-dimensional input [Sun et al., 2019].
+
+Despite widespread assertions that the mean-ﬁeld approximation results in a problematically restricted approximate posterior in deep neural networks, there has been no work in deep neural networks demonstrating this; theoretical analysis and experimental work supporting this claim is typically based on shallow network architectures. For example, recent work has argued that the mean-ﬁeld approximation is too restrictive and has identiﬁed pathologies in single-layer mean-ﬁeld VI for regression [Foong et al., 2020]. We emphasise their theorems are entirely consistent with ours: we agree that the mean-ﬁeld approximation could be problematic in small and single-layer models. While Foong et al. [2020] conjecture that the pathologies they identify extend to deeper models and classiﬁcation problems, they do not prove this (see Appendix B).
+
+In contrast, Hinton and van Camp [1993] hypothesized that even with a mean-ﬁeld approximating distribution, during optimization the parameters will ﬁnd a version of the network where this restriction is least costly, which our work bears out. Moreover, others have successfully applied mean-ﬁeld approximate posteriors [Khan et al., 2018, Osawa et al., 2019, Wu et al., 2019, Farquhar et al., 2020] or even more restrictive approximations [Swiatkowski et al., 2020] in deep models, by identifying and correcting problems like gradient variance that have nothing to do with the restrictiveness of the mean-ﬁeld approximation.
+
+3 Emergence of Complex Covariance in Deep Linear Mean-Field Networks
+
+In this section, we prove that a restricted version of the Weight Distribution Hypothesis is true in linear networks. Although we are most interested in neural networks that have non-linear activations, linear neural networks can be analytically useful [Saxe et al., 2014]. In 4 we give ﬁrst steps to extend this analysis to non-linear activations.
+
+Deﬁning a Product Matrix: Setting the activation function of a neural network, φ( ), to be the identity turns a neural network into a deep linear model. Without non-linearities the weights of the model just act by matrix multiplication. L weight matrices for a deep linear model can therefore be ﬂattened through matrix multiplication into a single weight matrix which we call the product matrix M (L). For a BNN, the weight distributions induce a distribution over the elements of this product matrix. Because the model is linear, there is a one-to-one mapping between distributions induced over elements of this product matrix and the distribution over linear functions y = M (L)x. This offers us a way to examine exactly which sorts of distributions can be induced by a deep linear model on the elements of a product matrix, and therefore on the resulting function-space.
+
+Covariance of the Product Matrix: We derive the analytic form of the covariance of the product matrix in Appendix D.1, explicitly ﬁnding the covariance of M (2) and M (3) as well as the update rule for increasing L. These results hold for any factorized weight distribution with ﬁnite ﬁrstand second-order moments, not just Gaussian weights. Using these expressions, we show:
+
+Proposition 1. For L 3, the product matrix M (L) of factorized weight matrices can have non-zero covariance between any and all pairs of elements. That is, there exists a set of mean-ﬁeld weight matrices {W (l)|1 l < L} such that M (L) = Q W (l) and the covariance between any possible pair of elements of the product matrix:
+
+Cov(m(L) ab , m(L) cd ) = 0, (1)
+
+where m(L) ij are elements of the product matrix in the ith row and jth column, and for any possible indexes a, b, c, and d.
+
+This shows that a deep mean-ﬁeld linear model is able to induce function-space distributions which would require covariance between weights in a shallower model. This is weaker than the Weight
+
+(a) One weight matrix.
+
+(b) 5-layer product matrix. (Linear)
+
+(c) 10-layer product matrix. (Linear)
+
+(d) 5-layer local product matrix. (Leaky Re LU)
+
+(e) 10-layer local product matrix. (Leaky Re LU)
+
+Figure 1: Covariance heatmap for mean-ﬁeld approximate posteriors trained on Fashion MNIST. (a) A single layer has diagonal covariance. (b-c) In a deep linear model the product matrix composed of L mean-ﬁeld weight matrices has off-diagonal covariance induced by the mean-ﬁeld layers. Redder is more positive, bluer more negative. (d-e) For piecewise non-linear activations we introduce local product matrices (deﬁned in 4) with similar covariance. Shared activations introduce extra correlations. This lets us extend results from linear to piecewise-linear neural networks.
+
+Distribution Hypothesis, because we do not show that all possible fully parameterized covariance matrices between elements of the product matrix can be induced in this way.1 However, we emphasise that the expressible covariances become very complex. Below, we show that a lower bound on their expressiveness exceeds a commonly used structured-covariance approximate distribution.
+
+Numerical Simulation: To build intuition, in Figure 1a c we visualize the covariance between entries of the product matrix from a deep mean-ﬁeld VI linear model trained on Fashion MNIST. Even though each weight matrix makes the mean-ﬁeld assumption, the product develops off-diagonal correlations. The experiment is described in more detail in Appendix C.1.
+
+How Expressive is the Product Matrix? We show that the Matrix Variate Gaussian (MVG) distribution is a special case of the mean-ﬁeld product matrix distribution. The MVG distribution is used as a structured-covariance approximation by e.g., Louizos and Welling [2016], Zhang et al. [2018] to approximate the covariance of weight matrices while performing variational inference.2 We prove in Appendix D.2:
+
+Proposition 2. The Matrix Variate Gaussian (Kronecker-factored) distribution is a special case of the distribution over elements of the product matrix. In particular, for M (3) = ABC, M (3) is distributed as an MVG random variable when A and C are deterministic and B has its elements distributed as fully factorized Gaussians with unit variance.
+
+This directly entails in the linear case that:
+
+Weak Weight Distribution Hypothesis MVG. For any deep linear model with an MVG weight distribution, there exists a deeper linear model with a mean-ﬁeld weight distribution that induces the same posterior predictive distribution in function-space.
+
+Remark 1. This is a lower bound on the expressiveness of the product matrix. We have made very strong restrictions on the parameterization of the weights for the sake of an interpretable result. The unconstrained expressiveness of the product matrix covariance given in Appendix D.1 is much greater. Also note, we do not propose using this in practice, it is purely an analysis tool.
+
+1E.g., a full-covariance layer has more degrees of freedom than a three-layer mean-ﬁeld product matrix (one of the weaknesses of full-covariance in practice). An L-layer product matrix of K K Gaussian weight matrices has 2LK2 parameters, but one full-covariance weight matrix has K2 mean parameters and K2(K2 + 1)/2 covariance parameters. Note also that the distributions over the elements of a product matrix composed of Gaussian layers are not in general Gaussian (see Appendix D.3 for more discussion of this point). 2In some settings, MVG distributions can be indicated by the Kronecker-factored or K-FAC approximation. In MVGs, the covariance between elements of an n0 n1 weight matrix can be described as Σ = V U where U and V are positive deﬁnite real scale matrices of shape n0 n0 and n1 n1.
+
+4 Weight Dist. Hypothesis in Deep Piecewise-Linear Mean-Field BNNs
+
+Neural networks use non-linear activations to increase the ﬂexibility of function approximation. On the face of it, these non-linearities make it impossible to consider product matrices. In this section we show how to deﬁne the local product matrix, which is an extension of the product matrix to widely used neural networks with piecewise-linear activation functions like Re LUs or Leaky Re LUs. For this we draw inspiration from a proof technique by Shamir et al. [2019] which we extend to stochastic matrices. This analytical tool can be used for any stochastic neural network with piecewise linear activations. Here, we use it to extend Lemma 1 to neural networks with piecewise-linear activations.
+
+Deﬁning a Local Product Matrix: Neural nets with piecewise-linear activations induce piecewiselinear functions. These piecewise-linear neural network functions deﬁne hyperplanes which partition the input domain into regions within which the function is linear. Each region can be identiﬁed by a sign vector that indicates which activations are switched on . We show in Appendix D.4.1:
+
+Lemma 1. Consider an input point x D. Consider a realization of the model weights θ. Then, for any x , the neural network function fθ is linear over some compact set Aθ D containing x . Moreover, Aθ has non-zero measure for almost all x w.r.t. the Lebesgue measure.
+
+Using a set of N realizations of the weight parameters Θ = {θi for 1 i N} we construct a product matrix within A = T
+
+i Aθi. Since each fθi is linear over A, the activation function can be replaced by a diagonal matrix which multiplies each row of its input by a constant that depends on which activations are switched on (e.g., 0 or 1 for a Re LU). This allows us to compute through matrix multiplication a product matrix of L weight layers M (L) x ,θi corresponding to each function realization within A. We construct a local product matrix random variate Px , for a given x , within A, by sampling these M (L) x ,θi. The random variate Px is therefore such that y given x has the same distribution as Px x within A. This distribution can be found empirically at a given input point, and resembles the product matrices from linear settings (see Figure 1d e).
+
+Covariance of the Local Product Matrix: We can examine this local product matrix in order to investigate the covariance between its elements. We prove in D.4 that:
+
+Proposition 3. Given a mean-ﬁeld distribution over the weights of neural network f with piecewise linear activations, f can be written in terms of the local product matrix Px within A.
+
+For L 3, for activation functions which are non-zero everywhere, there exists a set of weight matrices {W (l)|1 l < L} such that all elements of the local product matrix have non-zero off-diagonal covariance: Cov(px ab , px cd ) = 0, (2)
+
+where px ij is the element at the ith row and jth column of Px .
+
+Proposition 3 is weaker than the Weight Distribution Hypothesis. Once more, we do not show that all full-covariance weight distributions can be exactly replicated by a deeper factorized network. We now have non-linear networks which give richer functions, potentially allowing richer covariance, but the non-linearities have introduced analytical complications. However, it illustrates the way in which deep factorized networks can emulate rich covariance in a shallower network.
+
+Remark 2. Proposition 3 is restricted to activations that are non-zero everywhere although we believe that in practice it will hold for activations that can be zero, like Re LU. If the activation can be zero then, for some x , enough activations could be switched off such that the effective depth is less than three. This seems unlikely in a trained network, since it amounts to throwing away most of the network s capacity, but we cannot rule it out theoretically. In Appendix D.4 we empirically corroborate that activations are rarely all switched off in multiple entire layers.
+
+Numerical Simulation: We conﬁrm empirically that the local product matrix develops complex offdiagonal correlations using a neural networkwith Leaky Re LU activations trained on Fashion MNIST using mean-ﬁeld variational inference. We estimate the covariance matrix using 10,000 samples of a trained model (Figure 1d e). Just like in the linear case (Figure 1a c), as the model gets deeper the induced distribution on the product matrix shows complex off-diagonal covariance. There are additional correlations between elements of the product matrix based on which activation pattern is predominantly present at that point in input-space. See Appendix C.1 for further experimental details.
+
+5 True Posterior Hypothesis in Two-Hidden-Layer Mean-Field Networks
+
+We prove the True Posterior Hypothesis using the universal approximation theorem (UAT) due to Leshno et al. [1993] in a stochastic adaptation by Foong et al. [2020]. This shows that a BNN with a mean-ﬁeld approximate posterior with at least two layers of hidden units can induce a functionspace distribution that matches any true posterior distribution over function values arbitrarily closely, given arbitrary width. Our proof formalizes and extends a remark by Gal [2016, p23] concerning multi-modal posterior predictive distributions.
+
+Proposition 4. Let p(y = Y|x, D) be the probability density function for the posterior predictive distribution of any given multivariate regression function, with x A where A is a compact set in RD, y RK, and Y the posterior predictive random variable. Let f( ) be a Bayesian neural network with two hidden layers. Let ˆY be the random vector deﬁned by f(x). Then, for any ϵ, δ > 0, there exists a set of parameters deﬁning the neural network f such that the absolute value of the difference in probability densities for any point is bounded:
+
+y, x A, i : Pr |p(yi = ˆYi) p(yi = Yi|x, D)| > ϵ < δ, (3)
+
+so long as: the activations of f are non-polynomial, non-periodic, and have only zero-measure non-monotonic regions, the ﬁrst hidden layer has at least D + 1 units, the second hidden layer has an arbitrarily large number of units, the cumulative density function of the posterior predictive is continuous in output-space, and the probability density function is continous and ﬁnite non-zero everywhere. Here, the probability bound is with respect to the distribution over a subset of the weights described in the proof, θPr, while one weight distribution θZ induces the random variable ˆY.
+
+The full proof is provided in Appendix D.5. Intuitively, we deﬁne a q(θ) to induce an arbitrary distribution over hidden units in the ﬁrst layer and using the remaining weights and hidden layer we approximate the inverse cumulative density function of the true posterior predictive by the UAT. It follows from Proposition 4 that it is possible, in principle, to learn a mean-ﬁeld approximate posterior which induces the true posterior distribution over predictive functions. Our proof strengthens a result by Foong et al. [2020] which considers only the ﬁrst two moments of the posterior predictive.
+
+There are important limitations to this argument to bear in mind. First, the UAT might require arbitrarily wide models. Second, to achieve arbitrarily small error δ it is necessary to reduce the weight variance. Both of these might result in very low weight-space evidence lower-bounds (ELBOs). Third it may be difﬁcult in practice to choose a prior in weight-space that induces the desired prior in function space. Fourth, although the distribution in weight space that maximizes the marginal likelihood will also maximize the marginal likelihood in function-space within that model class, the same is not true of the weight-space ELBO and functional ELBO. Our proposition therefore does not show that such an approximate posterior will be found by VI. We investigate this empirically below.
+
+6 Empirical Validation
+
+We have already considered the Weight Distribution Hypothesis theoretically and conﬁrmed through numerical simulation that deeper factorized networks can show off-diagonal covariance in the product matrix. We now examine the True Posterior Hypothesis empirically from two directions. First, we examine the true posterior of the weight distribution using Hamiltonian Monte Carlo and consider the extent to which the mean-ﬁeld assumption makes it harder to match a mode of the true posterior. Second, we work off the assumption that a worse approximation of the true posterior would result in signiﬁcantly worse performance on downstream tasks, and we show that we are unable to ﬁnd such a difference in both largeand small-scale settings.
+
+6.1 Examining the True Posterior with Hamiltonian Monte Carlo
+
+Proposition 4 proves the True Posterior Hypothesis in sufﬁciently wide models of two or more layers. Here, we examine the true posterior distribution using Hamiltonian Monte Carlo (HMC) and show that even in narrow deep models there are modes of the true posterior that are approximately meanﬁeld. We examine a truly full-covariance posterior, not even assuming that layers are independent of each other, unlike Barber and Bishop [1998] and most structured covariance approximations.
+
+Number of hidden layers
+
+Wasserstein Error EW
+
+Linear Leaky Re LU (α = 0.95)
+
+Leaky Re LU (α = 0.5)
+
+(a) Wasserstein Error.
+
+Number of hidden layers
+
+KL Error KL(qfull||qdiag)
+
+Linear Leaky Re LU (α = 0.95)
+
+Leaky Re LU (α = 0.5)
+
+(b) KL-divergence Error.
+
+Figure 2: For all activations and both error measures, large error in shallow networks almost disappears with depth. All models have 1,000 parameters. Shaded depths: less reliable HMC samples.
+
+Methodology: To approximate the true posterior distribution p(θ) we use the No-U-turn HMC sampling method [Hoffman and Gelman, 2014]. We then aim to determine how much worse a mean-ﬁeld approximation to these samples is than a full-covariance one. To do this, we ﬁt a fullcovariance Gaussian distribution to the samples from the true posterior ˆqfull(θ) and a Gaussian constrained to be fully-factorized ˆqdiag(θ). We deliberately do not aim to sample from multiple modes of the true posterior VI is an essentially mode-seeking method.3 Each point on the graph represents an average over 20 restarts (over 2.5 million model evaluations per point on the plot). For all depths, we adjust the width so that the model has roughly 1,000 parameters and train on the binary classiﬁcation two-moons task. We report the sample test accuracies and acceptance rates in Appendix C.3 and provide a full description of the method. We consider two measures of distance:
+
+1. Wasserstein Distance: We estimate the L2-Wasserstein distance between samples from the true posterior and each Gaussian approximation. Deﬁne the Wasserstein Error:
+
+EW = W(p(θ), ˆqdiag(θ)) W(p(θ), ˆqfull(θ)). (4)
+
+If the true posterior is fully factorized, then EW = 0. The more harmful a fully-factorized assumption is to the approximate posterior, the larger EW will be. 2. KL-divergence: We estimate the KL-divergence between the two Gaussian approximations. Deﬁne the KL Error: EKL = KL ˆqfull(θ) ˆqdiag(θ) . (5) This represents a worst-case information loss from using the diagonal Gaussian approximation rather than a full-covariance Gaussian, measured in nats (strictly, the inﬁmum information loss under any possible discretization [Gray, 2011]). EKL = 0 when the mode is naturally diagonal, and is larger the worse the approximation is. (Note that we do not directly involve p(θ) here because KL-divergence does not follow the triangle inequality.)
+
+Note that we are only trying to establish how costly the mean-ﬁeld approximation is relative to full covariance, not how costly the Gaussian approximation is.
+
+Results: In Figure 2a we ﬁnd that the Wasserstein Error introduced by the mean-ﬁeld approximation is large in shallow networks but falls rapidly as the models become deeper. In Figure 2b we similarly show that the KL-divergence Error is large for shallow networks but rapidly decreases. Although these models are small, this is very direct evidence that there are mean-ﬁeld modes of the true posterior of a deeper Bayesian neural network.
+
+In all cases, this is true regardless of the activation we consider, or whether we use any activation at all. Indeed we ﬁnd that a non-linear model with a very shallow non-linearity (Leaky Re LU with α = 0.95) behaves very much like a deep linear model, while one with a sharper but still shallow non-linearity (α = 0.5) behaves much like a Re LU. This suggests that the shape of the true posterior modes varies
+
+3In fact, in order to ensure that we do not accidentally capture multiple modes, we use the dominant mode of a mixture of Gaussians model selected using the Bayesian Information Criterion (see Appendix C.3 for details).
+
+Number of hidden layers
+
+Test cross-entropy
+
+Full-covariance Mean-field
+
+Figure 3: Fullvs diagonal-covariance. After two hidden layers mean-ﬁeld matches fullcovariance. Iris dataset.
+
+Pre Res Net Depth
+
+SWAG SWAG-Diag
+
+Figure 4: CIFAR-100. Diagonaland Structured SWAG show similar log-likelihood in Pres Nets of varying depth.
+
+between linear models and non-linear ones more as a matter of degree than kind, suggesting that our analysis in 3 has bearing on the non-linear case.
+
+6.2 Factorization and Downstream Task Performance
+
+Here, we compare the performance of Bayesian neural networks with complex posterior approximations to those with mean-ﬁeld approximations. We show that over a spectrum of model sizes, performance does not seem to be greatly determined by the approximation.
+
+Depth in Fulland Diagonal-covariance Variational Inference. Training with full-covariance variational inference is intractable, except for very small models, because of optimization difﬁculties. In Figure 3, we show the test cross-entropy of small models of varying depths on the Iris dataset from the UCI repository. With one layer of hidden units the full-covariance posterior achieves lower cross-entropy. For deeper models, however, the mean ﬁeld network matches the full-covariance one. Full details of the experiment can be found in Appendix C.2.
+
+Structuredand Diagonal-covariance Uncertainty on CIFAR-100. Although we cannot compute samples from the true posterior in larger models, we attempt an approximate investigation using SWAG [Maddox et al., 2019]. This involves ﬁtting a Gaussian distribution to approximate Stochastic Gradient-Markov Chain Monte Carlo samples on CIFAR-100. SWAG approximates the Gaussian distribution with a low rank empirical covariance matrix, while SWAG-Diag uses a full-factorized Gaussian. The resulting distributions are some indication of large-model posterior behaviour, but cannot carry too much weight. We show in Figure 4 that there is no observable difference in negative log-likelihood between the diagonal and low-rank approximation (or accuracy, see Appendix C.4). All of the models considered have more than two layers of hidden units (the minimum size of a Pres Net). This suggests that there is a mode of the true posterior over weights for these deeper models that is sufﬁciently mean-ﬁeld that a structured approximation provides little or no beneﬁt. It also suggests that past a threshold of two hidden layers, further depth is not essential.
+
+Large-model Mean-ﬁeld Approximations on Imagenet. The performance of mean-ﬁeld and structured-covariance methods on large-scale tasks can give some sense of how restrictive the meanﬁeld approximation is. Mean-ﬁeld methods have been shown to perform comparably to structured methods in large scale settings like Imagenet, both in accuracy and measures of uncertainty like log-likelihood and expected calibration error (ECE) (see Table 2). For VOGN [Osawa et al., 2019] which explicitly optimizes for a mean-ﬁeld variational posterior, the mean-ﬁeld model is marginally better in all three measures. For SWAG, the accuracy is marginally better and log-likelihood and ECE marginally worse for the diagonal approximation. This is consistent with the idea that there are some modes of large models that are approximately mean-ﬁeld (which VOGN searches for but SWAG does not) but that not all modes are. These ﬁndings offer some evidence that the importance of structured covariance is at least greatly diminished in large-scale models, and may not be worth the additional computational expense and modelling complexity. A table with standard deviations and comparison for CIFAR-10 is provided in Appendix C.5.
+
+Architecture Method Covariance Accuracy NLL ECE
+
+Res Net-18 VOGN Diagonal 67.4% 1.37 0.029 Res Net-18 Noisy K-FAC MVG 66.4% 1.44 0.080 Dense Net-161 SWAG-Diag Diagonal 78.6% 0.86 0.046 Dense Net-161 SWAG Low-rank 78.6% 0.83 0.020 Res Net-152 SWAG-Diag Diagonal 80.0% 0.86 0.057 Res Net-152 SWAG Low-rank 79.1% 0.82 0.028
+
+Table 2: Imagenet diagonaland structure-covariance methods. Both approximations have similar accuracies, log-likelihoods, and expected calibration errors. Suggests that covariance matters less in large models, as predicted. [Maddox et al., 2019]. [Osawa et al., 2019]. [Zhang et al., 2018] as reported by Osawa et al. [2019].
+
+7 Discussion
+
+We have argued that deeper models with mean-ﬁeld approximate posteriors can act like shallower models with much richer approximate posteriors. In deep linear models, a product matrix with rich covariance structure is induced by mean-ﬁeld approximate posterior distributions in fact, the Matrix Variate Gaussian is a special case of this induced distribution for at least three weight layers (two layers of hidden units) ( 3). We provided a new analytical tool to extend results from linear models to piecewise linear neural networks (e.g., Re LU activations): the local product matrix. In addition, examination of the induced covariance in the local product matrix ( 4) and posterior samples with HMC ( 6.1) suggest that the linear results are informative about non-linear networks.
+
+Moreover, we have proved that neural networks with at least two layers of hidden units and mean-ﬁeld weight distributions can approximate any posterior distribution over predictive functions. In sufﬁciently deep models, the performance gap between mean-ﬁeld and structured-covariance approximate posteriors becomes small or non-existent, suggesting that modes of the true posterior in large settings may be approximately mean-ﬁeld.
+
+Our work challenges the previously unchallenged assumption that mean-ﬁeld VI fails because the posterior approximation is too restrictive. Instead, rich posterior approximations and deep architectures are complementary ways to create rich approximate posterior distributions over predictive functions. So long as a network has at least two layers of hidden units, increasing the parameterization of the neural network allows some modes of the true posterior over weights to become approximately meanﬁeld. This means that approximating posterior functions becomes easier for mean-ﬁeld variational inference in larger models making it more important to address other challenges for MFVI at scale.
+
+Acknowledgements
+
+We would especially like to thank Adam Cobb for his help applying the Hamiltorch package [Cobb et al., 2019]; Angelos Filos for his help with the experiment in Figure 5; and Andrew Foong, David Burt, and Yingzhen Li for their conversations regarding the proof of Proposition 4. The authors would further like to thank for their comments and conversations Wendelin Boehmer, David Burt, Adam Cobb, Gregory Farquhar, Andrew Foong, Raza Habib, Andreas Kirsch, Yingzhen Li, Clare Lyle, Michael Hutchinson, Sebastian Ober, Hippolyt Ritter, and Jan Wasilewski as well as anonymous reviewers who have generously contributed their time and expertise.
+
+Broader Impact
+
+Our work addresses a growing need for scalable neural network systems that are able to express sensible uncertainty. Sensible uncertainty is essential in systems that make important decisions in production settings. Despite that, the most performant production systems often rely on large deterministic deep learning models. Historically, uncertainty methods have often prioritized smaller settings where more theoretically rigorous methods could be applied. Our work demonstrates the theoretical applicability of cheap uncertainty approximation methods that do not attempt to model complex correlations between weight distributions in those large-scale settings. This resolves
+
+something the ﬁeld has assumed is a tension between good uncertainty and powerful models we show that some modes of the variational weight posterior might be closer to mean-ﬁeld in bigger models. So using a bigger model causes more restrictive approximation methods to become more accurate.
+
+In principle, this could allow Bayesian neural networks with robust uncertainty to be deployed in a wide range of settings. If we are right, this would be a very good thing. The main downside risk of our research is that if we are wrong, and people deploy these systems and incorrectly rely on their uncertainty measures, then this could result in accidents caused by overconﬁdence. We therefore recommend being extremely cautious in how a business or administrative decision process depends on any uncertainty measures in critical settings, as is already good practice for non-uncertainty-aware decisions and in non-neural network uncertain machine learning systems.
+
+Funding Disclosure
+
+This work was supported by the EPSCRC CDTs for Cyber Security and for Autonomous Intelligent Machines and Systems at the University of Oxford. It was also supported by the Alan Turing Institute.
+
+David Barber and Christopher M Bishop. Ensemble Learning in Bayesian Neural Networks. In Neural Networks and Machine Learning, pages 215 237. Springer, 1998. 2, 6.1, A
+
+Charles Blundell, Julien Cornebise, Koray Kavukcuoglu, and Daan Wierstra. Weight Uncertainty in Neural Networks. Proceedings of the 32nd International Conference on Machine Learning, 37: 1613 1622, 2015. 2, A
+
+Lennart Bondesson. A Class of Probability Distributions that is Closed with Respect to Addition as Well as Multiplication of Independent Random Variables. Journal of Theoretical Probability, 28 (3):1063 1081, September 2015. D.3
+
+Adam D. Cobb, Atılım Güne s Baydin, Andrew Markham, and Stephen J. Roberts. Introducing an Explicit Symplectic Integration Scheme for Riemannian Manifold Hamiltonian Monte Carlo. ar Xiv, October 2019. 7, C.3
+
+Sebastian Farquhar, Michael Osborne, and Yarin Gal. Radial Bayesian Neural Networks: Robust Variational Inference In Big Models. Proceedings of the 23rd International Conference on Artiﬁcial Intelligence and Statistics, 2020. 2
+
+Andrew Y. K. Foong, David R. Burt, Yingzhen Li, and Richard E. Turner. On the Expressiveness of Approximate Inference in Bayesian Neural Networks. ar Xiv, February 2020. 1, 2, 5, 5, B, 2, B, D.5.2, D.5
+
+Yarin Gal. Uncertainty in Deep Learning. Ph D Thesis, 2016. 5, D.5
+
+Micah Goldblum, Jonas Geiping, Avi Schwarzschild, Michael Moeller, and Tom Goldstein. Truth or backpropaganda? An empirical investigation of deep learning theory. In International Conference on Learning Representations, September 2019. 4
+
+Alex Graves. Practical Variational Inference for Neural Networks. Neural Information Processing Systems, 2011. 2
+
+Robert M. Gray. Entropy and Information Theory. Springer US, second edition, 2011. ISBN 978-1-4419-7969-8. doi: 10.1007/978-1-4419-7970-4. 2
+
+Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. Deep Residual Learning for Image Recognition. CVPR, 7(3):171 180, 2016.
+
+Geoffrey Hinton and Drew van Camp. Keeping Neural Networks Simple by Minimizing the Description Length of the Weights. Proceedings of the 6th Annual ACM Conference on Computational Learning Theory, 1993. 2
+
+Matthew D Hoffman and Andrew Gelman. The No-U-Turn Sampler: Adaptively Setting Path Lengths in Hamiltonian Monte Carlo. Journal of Machine Learning Research, 15:1593 1623, 2014. 6.1, C.3
+
+Tommi S. Jaakkola and Michael I. Jordan. Improving the Mean Field Approximation Via the Use of Mixture Distributions. In Michael I. Jordan, editor, Learning in Graphical Models, NATO ASI Series, pages 163 173. Springer Netherlands, Dordrecht, 1998. doi: 10.1007/978-94-011-5014-9_ 6. 2 Mohammad Emtiyaz Khan, Didrik Nielsen, Voot Tangkaratt, Wu Lin, Yarin Gal, and Akash Srivastava. Fast and Scalable Bayesian Deep Learning by Weight-Perturbation in Adam. International Conference on Machine Learning, 2018. 2 Moshe Leshno, Vladimir Ya. Lin, Allan Pinkus, and Shimon Schocken. Multilayer feedforward networks with a nonpolynomial activation function can approximate any function. Neural Networks, 6(6):861 867, January 1993. ISSN 08936080. doi: 10.1016/S0893-6080(05)80131-5. 5, D.5.1, D.5.2 Christos Louizos and Max Welling. Structured and Efﬁcient Variational Deep Learning with Matrix Gaussian Posteriors. International Conference on Machine Learning, pages 1708 1716, 2016. 2, 3 Christos Louizos and Max Welling. Multiplicative Normalizing Flows for Variational Bayesian Neural Networks. In International Conference on Machine Learning, pages 2218 2227, July 2017. 2 David J. C. Mac Kay. A Practical Bayesian Framework for Backpropagation Networks. Neural Computation, 4(3):448 472, 1992. 2, A Wesley Maddox, Timur Garipov, Pavel Izmailov, Dmitry Vetrov, and Andrew Gordon Wilson. A Simple Baseline for Bayesian Uncertainty in Deep Learning. Neural Information Processing Systems, December 2019. 1, 6.2, 2, C.4 Aaron Mishkin, Frederik Kunstner, Didrik Nielsen, Mark Schmidt, and Mohammad Emtiyaz Khan. SLANG: Fast Structured Covariance Approximations for Bayesian Deep Learning with Natural Gradient. ar Xiv:1811.04504 [cs, stat], January 2019. 2 Andriy Mnih and Karol Gregor. Neural Variational Inference and Learning in Belief Networks. International Conference on Machine Learning, June 2014. 2 Guido Montúfar, Razvan Pascanu, Kyunghyun Cho, and Yoshua Bengio. On the Number of Linear Regions of Deep Neural Networks. Neural Information Processing Systems, June 2014. D.4.1 Radford M. Neal. Bayesian Learning for Neural Networks. Ph D Thesis, University of Toronto, 1995. 1 Changyong Oh, Kamil Adamczewski, and Mijung Park. Radial and Directional Posteriors for Bayesian Neural Networks. Bayesian Deep Learning Workshop at Neur IPS, February 2019. 2 Kazuki Osawa, Siddharth Swaroop, Anirudh Jain, Runa Eschenhagen, Richard E. Turner, Rio Yokota, and Mohammad Emtiyaz Khan. Practical Deep Learning with Bayesian Principles. ar Xiv:1906.02506 [cs, stat], June 2019. 1, 2, 6.2, 2, C.5 Sashank J. Reddi, Satyen Kale, and Sanjiv Kumar. On the Convergence of Adam and Beyond. International Conference on Learning Representations, February 2018. Danilo Jimenez Rezende and Shakir Mohamed. Variational Inference with Normalizing Flows. International Conference on Machine Learning, 2015. 2 Walter Rudin. Principles of Mathematical Analysis. Mc Graw Hill, 3rd edition, 1976. D.5.1, D.5 A. M. Saxe, J. L. Mc Clelland, and S Ganguli. Exact solutions to the nonlinear dynamics of learning in deep linear neural networks. International Conference on Learning Representations, 2014. 3 Adi Shamir, Itay Safran, Eyal Ronen, and Orr Dunkelman. A Simple Explanation for the Existence of Adversarial Examples with Small Hamming Distance. ar Xiv, January 2019. 4 M. D. Springer and W. E. Thompson. The Distribution of Products of Beta, Gamma and Gaussian Random Variables. SIAM Journal on Applied Mathematics, 18(4):721 737, 1970. ISSN 0036-1399. D.3 Shengyang Sun, Guodong Zhang, Jiaxin Shi, and Roger Grosse. Functional variational Bayesian Neural Networks. International Conference on Learning Representations, 2019. 2, A Jakub Swiatkowski, Kevin Roth, Bastiaan S. Veeling, Linh Tran, Joshua V. Dillon, Jasper Snoek, Stephan Mandt, Tim Salimans, Rodolphe Jenatton, and Sebastian Nowozin. The k-tied Normal Distribution: A Compact Parameterization of Gaussian Mean Field Posteriors in Bayesian Neural Networks. International Conference on Machine Learning, 2020. 2
+
+Yeming Wen, Paul Vicol, Jimmy Ba, Dustin Tran, and Roger Grosse. Flipout: Efﬁcient Pseudo Independent Weight Perturbations on Mini-Batches. International Conference on Learning Representations, April 2018. Anqi Wu, Sebastian Nowozin, Edward Meeds, Richard E Turner, Jose Miguel Hernandez-Lobato, and Alexander L Gaunt. Deterministic Variational Inference for Robust Bayesian Neural Networks. International Conference on Learning Representations, 2019. 1, 2 Han Xiao, Kashif Rasul, and Roland Vollgraf. Fashion-MNIST: A Novel Image Dataset for Benchmarking Machine Learning Algorithms. ar Xiv, August 2017. Guodong Zhang, Shengyang Sun, David Duvenaud, and Roger Grosse. Noisy Natural Gradient as Variational Inference. International Conference on Machine Learning, 2018. 2, 3, 2, C.5
+

@@ -1,0 +1,2934 @@
+# offline_reinforcement_learning_with_differentiable_function_approximation_is_provably_efficient__25838567.pdf
+
+Published as a conference paper at ICLR 2023
+
+OFFLINE REINFORCEMENT LEARNING WITH DIFFERENTIABLE FUNCTION APPROXIMATION IS PROVABLY EFFICIENT
+
+Ming Yin , Mengdi Wang , Yu-Xiang Wang
+
+Department of Computer Science Department of Electrical and Computer Engineering University of California, Santa Barbara Princeton University {ming_yin,yuxiangw}@cs.ucsb.edu mengdiw@princeton.edu
+
+Ofﬂine reinforcement learning, which aims at optimizing sequential decisionmaking strategies with historical data, has been extensively applied in real-life applications. State-Of-The-Art algorithms usually leverage powerful function approximators (e.g. neural networks) to alleviate the sample complexity hurdle for better empirical performances. Despite the successes, a more systematic understanding of the statistical complexity for function approximation remains lacking. Towards bridging the gap, we take a step by considering ofﬂine reinforcement learning with differentiable function class approximation (DFA). This function class naturally incorporates a wide range of models with nonlinear/nonconvex structures. We show ofﬂine RL with differentiable function approximation is provably efﬁcient by analyzing the pessimistic ﬁtted Q-learning (PFQL) algorithm, and our results provide the theoretical basis for understanding a variety of practical heuristics that rely on Fitted Q-Iteration style design. In addition, we further improve our guarantee with a tighter instance-dependent characterization. We hope our work could draw interest in studying reinforcement learning with differentiable function approximation beyond the scope of current research.
+
+1 INTRODUCTION
+
+Ofﬂine reinforcement learning (Lange et al., 2012; Levine et al., 2020) refers to the paradigm of learning a policy in the sequential decision making problems, where only the logged data are available and were collected from an unknown environment (Markov Decision Process / MDP). Inspired by the success of scalable supervised learning methods, modern reinforcement learning algorithms (e.g. Silver et al. (2017)) incorporate high-capacity function approximators to acquire generalization across large state-action spaces and have achieved excellent performances along a wide range of domains. For instance, there are a huge body of deep RL-based algorithms that tackle challenging problems such as the game of Go and chess (Silver et al., 2017; Schrittwieser et al., 2020), Robotics (Gu et al., 2017; Levine et al., 2018), energy control (Degrave et al., 2022) and Biology (Mahmud et al., 2018; Popova et al., 2018). Nevertheless, practitioners also noticed that algorithms with general function approximators can be quite data inefﬁcient, especially for deep neural networks where the models may require million of steps for tuning the large number of parameters they contain.1
+
+On the other hand, statistical analysis has been actively conducted to understand the sample/statistical efﬁciency for reinforcement learning with function approximation, and fruitful results have been achieved under the respective model representations (Munos, 2003; Chen and Jiang, 2019; Yang and Wang, 2019; Du et al., 2019; Sun et al., 2019; Modi et al., 2020; Jin et al., 2020b; Ayoub et al., 2020; Zanette et al., 2020; Jin et al., 2021a; Du et al., 2021; Jin et al., 2021b; Zhou et al., 2021a; Xie et al., 2021a; Min et al., 2021; Nguyen-Tang et al., 2022; Li et al., 2021; Zanette et al., 2021; Yin et al., 2022; Uehara et al., 2022; Cai et al., 2022). However, most works consider linear model approximators (e.g. linear (mixture) MDPs) or its variants. While the explicit linear
+
+1Check Arulkumaran et al. (2017) and the references therein for an overview.
+
+Published as a conference paper at ICLR 2023
+
+structures make the analysis trackable (linear problems are easier to analyze), they are unable to reveal the sample/statistical complexity behaviors of practical algorithms that apply powerful function approximations (which might have complex structures).
+
+In addition, there is an excellent line of works tackling provably efﬁcient ofﬂine RL with general function approximation (e.g. (Chen and Jiang, 2019; Xie et al., 2021a; Zhan et al., 2022)). Due to the generic function approximation class considered, those complexity bounds are usually expressed in the standard worst-case fashion O(V 2 max q
+
+1 n) which lack the characterizations of individual instance behaviors. However, as mentioned in Zanette and Brunskill (2019), practical reinforcement learning algorithms often perform far better than what these problem-independent bounds would suggest.
+
+These observations motivate us to consider function approximation schemes that can help address the existing limitations. In particular, in this work we consider ofﬂine reinforcement learning with differentiable function class approximations. Its deﬁnition is given in below. Deﬁnition 1.1 (Parametric Differentiable Function Class). Let S, A be arbitrary state, action spaces and a feature map ϕ( , ) : S A Ψ Rm. The parameter space Θ Rd. Both Θ and Ψ are compact spaces. Then the parametric function class (for a model f : Rd Rm R) is deﬁned as
+
+F := {f(θ, ϕ( , )) : S A R, θ Θ}
+
+that satisﬁes differentiability/smoothness condition: 1. for any ϕ Rm, f(θ, ϕ) is third-time differentiable with respect to θ; 2. f, θf, 2 θ,θf, 3 θ,θ,θf are jointly continuous for (θ, ϕ).
+
+Remark 1.2. Differentiable Function Class was recently proposed for studying Off-Policy Evaluation (OPE) Problem (Zhang et al., 2022a) and we adopt it here for the policy learning task. Note by the compactness of Θ, Ψ and continuity, there exists constants CΘ, BF, κ1, κ2, κ3 > 0 that bounds: θ 2 CΘ, |f(θ, ϕ(s, a))| BF, θf(θ, ϕ(s, a)) 2 κ1, 2 θθf(θ, ϕ(s, a)) 2 κ2, 3 θθθf(θ, ϕ(s, a)) 2 κ3 for all θ Θ, s, a S A.2
+
+Why consider differentiable function class (Deﬁnition 1.1)? There are two main reasons why differentiable function class is worth studying for reinforcement learning.
+
+Due to the limitation of statistical tools, existing analysis in reinforcement learning usually favor basic settings such as tabular MDPs (where the state space and action space are ﬁnite (Azar et al., 2013; 2017; Sidford et al., 2018; Jin et al., 2018; Cui and Yang, 2020; Agarwal et al., 2020; Yin et al., 2021a;b; Li et al., 2020; Ren et al., 2021; Xie et al., 2021b; Li et al., 2022; Zhang et al., 2022b; Qiao et al., 2022; Cui and Du, 2022)) or linear MDPs (Yang and Wang, 2020; Jin et al., 2020b; Wang et al., 2020; Jin et al., 2021b; Ding et al., 2021; Wang et al., 2021a; Min et al., 2021) / linear Mixture MDPs (Modi et al., 2020; Cai et al., 2020; Zhang et al., 2021a; Zhou et al., 2021b;a) (where the transition dynamic admits linear structures) so that well-established techniques (e.g. from linear regression) can be applied. In addition, subsequent extensions are often based on linear models (e.g. Linear Bellman Complete models (Zanette et al., 2020) and Eluder dimension (Russo and Van Roy, 2013; Jin et al., 2021a)). Differentiable function class strictly generalizes over the previous popular choices, i.e. by choosing f(θ, ϕ) = θ, ϕ or specifying ϕ to be one-hot representations, and is far more expressive as it encompasses nonlinear approximators. Practically speaking, the ﬂexibility of selecting model f provides the possibility for handling a variety of tasks. For instance, when f is speciﬁed to be neural networks, θ corresponds to the weights of each network layers and ϕ( , ) corresponds to the state-action representations (which is induced by the network architecture). When facing with easier tasks, we can deploy simpler model f such as polynomials. Yet, our statistical guarantee is not affected by the speciﬁc choices as we can plug the model f into Theorem 3.2 to obtain the respective bounds (we do not need separate analysis for different tasks).
+
+1.1 RELATED WORKS
+
+Reinforcement learning with function approximation. RL with function approximation has a long history that can date back to Bradtke and Barto (1996); Tsitsiklis and Van Roy (1996). Later,
+
+2Here 3 θθθf(θ, ϕ(s, a)) 2 is deﬁned as the 2-norm for 3-d tensor and in the ﬁnite horizon setting we simply instantiate BF = H.
+
+Published as a conference paper at ICLR 2023
+
+Algorithm Assumption Suboptimality Gap v vbπ
+
+VFQL, Theorem 3.1 Concentrability 2.2 CeﬀH q
+
+H2d+λC2 Θ K + 1 4 q
+
+CeﬀH3ϵF + HϵF
+
+PFQL, Theorem 3.2 Uniform Coverage 2.3 PH h=1 16d H Eπ q
+
+θ f(θ h, ϕ(sh, ah))Σ 1 h θf(θ h, ϕ(sh, ah))
+
+VAFQL, Theorem 4.1 Uniform Coverage 2.3 16d PH h=1 Eπ q
+
+θ f(θ h, ϕ(sh, ah))Λ 1 h θf(θ h, ϕ(sh, ah))
+
+Table 1: Suboptimality gaps for different algorithms with differentiable function class 1.1. Here we omit the higher order term for clear comparison. With Concentrability, we can only achieve the worst case bound that does not explicit depend on the function model f. With the stronger uniform coverage 2.3, better instance-dependent characterizations become available. Here Ceﬀis in 2.2, Σ in 3.2, Λ in 4.1 and ϵF in 2.1.
+
+it draws signiﬁcant interest for the ﬁnite sample analysis (Jin et al., 2020b; Yang and Wang, 2019). Since then, people put tremendous efforts towards generalizing over linear function approximations and examples include Linear Bellman complete models (Zanette et al., 2020), Eluder dimension (Russo and Van Roy, 2013; Jin et al., 2021a), linear deterministic Q (Wen and Van Roy, 2013) or Bilinear class (Du et al., 2021). While those extensions are valuable, the structure conditions assumed usually make the classes hard to track beyond the linear case. For example, the practical instances of Eluder Dimension are based on the linear-in-feature (or its transformation) representations (Section 4.1 of Wen and Van Roy (2013)). As a comparison, differentiable function class contains a range of functions that are widely used in practical algorithms (Riedmiller, 2005).
+
+Ofﬂine RL with general function approximation (GFA). Another interesting thread of work considered ofﬂine RL with general function approximation (Ernst et al., 2005; Chen and Jiang, 2019; Liu et al., 2020; Xie et al., 2021a) which only imposes realizability and completeness/concentrability assumptions. The major beneﬁt is that the function hypothesis can be arbitrary with no structural assumptions and it has been shown that ofﬂine RL with GFA is provably efﬁcient. However, the generic form of functions in GFA makes it hard to go beyond worst-case analysis and obtain ﬁnegrained instance-dependent learning bounds similar to those under linear cases. On the contrary, our results with DFA can be more problem adaptive by leveraging gradients and higher order information. In addition to the above, there are more connected works. Zhang et al. (2022a) ﬁrst considers the differentiable function approximation (DFA) for the off-policy evaluation (OPE) task and builds the asymptotic theory, Fan et al. (2020) analyzes the deep Q-learning with the speciﬁc Re Lu activations, and Kallus and Uehara (2020) considers semi-parametric / nonparametric methods for ofﬂine RL (as opposed to our parametric DFA in 1.1). These are nice complementary studies to our work.
+
+Our contribution. We provide the ﬁrst Instance-dependent ofﬂine learning bound under non-linear function approximation. Informally, we show that (up to a lower order term) the natural complexity
+
+measure is proportional to PH h=1 Eπ ,h[ q
+
+gθ(s, a) Σ 1 h gθ(s, a)] where gθ(s, a) := f(θ, ϕ(s, a))
+
+is the gradient w.r.t. the parameter θ at feature ϕ and Σh = P
+
+i g(si,h, ai,h)g(si,h, ai,h) is the Fisher information matrix of the observed data at bθ. This is achieved by analyzing the pessimistic ﬁtted Q-learning (PFQL) algorithm (Theorem 3.2). In addition, we further analyze its variancereweighting variant, which recovers the variance-dependent structure and can yield faster sample convergence rate. Last but not least, existing ofﬂine RL studies with tabular models, linear models and GLM models can be directly indicated by the appropriate choice of our model F.
+
+2 PRELIMINARIES
+
+Episodic Markov decision process. Let M = (S, A, P, r, H, d1) to denote a ﬁnite-horizon Markov Decision Process (MDP), where S is the arbitrary state space and A is the arbitrary action space which can be inﬁnite or continuous. The transition kernel Ph : S A 7 S ( S represents a distribution over states) maps each state action(sh, ah) to a probability distribution Ph( |sh, ah) and Ph can be different for different h (time-inhomogeneous). H is the planning horizon and d1 is the initial state distribution. Besides, r : S A 7 R is the mean reward function satisfying 0 r 1. A policy π = (π1, . . . , πH) assigns each state sh S a probability distribution over actions by
+
+Published as a conference paper at ICLR 2023
+
+mapping sh 7 πh( |sh) h [H] and induces a random trajectory s1, a1, r1, . . . , s H, a H, r H, s H+1 with s1 d1, ah π( |sh), sh+1 Ph( |sh, ah), h [H].
+
+Given a policy π, the V -value functions and state-action value function (Q-functions) Qπ h( , ) RS A are deﬁned as: V π h (s) = Eπ[PH t=h rt|sh = s], Qπ h(s, a) = Eπ[PH t=h rt|sh, ah = s, a], s, a, h S, A, [H]. The Bellman (optimality) equations follow h [H], s, a S A:Qπ h(s, a) = rh(s, a) + R
+
+S V π h+1( )d Ph( |s, a), V π h (s) = Ea πh(s)[Qπ h(s, a)], Q h(s, a) = rh(s, a) + R
+
+S V h+1( )d Ph( |s, a), V h (s) = maxa Q h(s, a). We deﬁne Bellman operator Ph for any function V RS as Ph(V ) = rh + R
+
+S V d Ph, then Ph(V π h+1) = Qπ h and Ph(V h+1) = Q h.
+
+The performance measure is vπ := Ed1 [V π 1 ] = Eπ,d1 h PH t=1 rt i . Lastly, the induced stateaction marginal occupancy measure for any h [H] is deﬁned to be: for any E S A, dπ h(E) := E[(sh, ah) E|s1 d1, ai π( |si), si Pi 1( |si 1, ai 1), 1 i h] and Eπ,h[f(s, a)] := R
+
+S A f(s, a)dπ h(s, a)dsda.
+
+Ofﬂine Reinforcement Learning. The goal of Ofﬂine RL is to learn the policy π := arg maxπ vπ
+
+using only the historical data D = {(sτ h, aτ h, rτ h, sτ h+1)}h [H] τ [K]. The data generating behavior policy is denoted as µ. In the ofﬂine regime, we have neither the knowledge about µ nor the access to further exploration for a different policy. The agent is asked to ﬁnd a policy bπ such that v vbπ ϵ for the given batch data D and a speciﬁed accuracy ϵ > 0.
+
+2.1 ASSUMPTIONS
+
+Function approximation in ofﬂine RL requires sufﬁcient expressiveness of F. In fact, even under the realizability and concentrability conditions, sample efﬁcient ofﬂine RL might not be achievable (Foster et al., 2021). Therefore, under the differentiable function setting (Deﬁnition 1.1), we make the following assumptions. Assumption 2.1 (Realizability+Bellman Completeness). The differentiable function class F in Definition 1.1 satisﬁes:
+
+Realizability: for optimal Q h, there exists θ h Θ such that Q h( , ) = f(θ h, ϕ( )) h;
+
+Bellman Completeness: Let G := {V ( ) RS : such that V H}. Then in this case sup V G inff F f Ph(V ) ϵF for some ϵF 0.
+
+Realizability and Bellman Completeness are widely adopted in the ofﬂine RL analysis with general function approximations (Chen and Jiang, 2019; Xie et al., 2021a) and Assumption 2.1 states its differentiable function approximation version. There are other forms of completeness, e.g. optimistic closure deﬁned in Wang et al. (2021b).
+
+Data coverage assumption. Furthermore, in the ofﬂine regime, it is known that function approximation cannot be sample efﬁcient for learning a ϵ-optimal policy without data-coverage assumptions when ϵ is small (i.e. high accuracy) (Wang et al., 2021a). In particular, we consider two types of coverage assumptions and provide guarantees for them separately. Assumption 2.2 (Concentrability Coverage). For any ﬁxed policy π, deﬁne the marginal stateaction occupancy ratio as dπ h(s, a)/dµ h(s, a) s, a. Then the concentrability coefﬁcient is deﬁned as Ceff := supπ suph [H] dπ h/dµ h 2 2,dµ h, where g( , ) 2,dµ := p
+
+Edµ[g( , )2] and Ceff < .
+
+This is the standard coverage assumption that has has been widely assumed in (Ernst et al., 2005; Szepesvári and Munos, 2005; Chen and Jiang, 2019; Xie and Jiang, 2020a), and 2.2 is fully characterized by the MDPs. In addition, we can make an alternative assumption 2.3 that depends on both the MDPs and the function approximation class F.3 It assumes a curvature condition for F. Assumption 2.3 (Uniform Coverage). We have h [H], there exists κ > 0,
+
+Eµ,h (f(θ1, ϕ( , )) f(θ2, ϕ( , )))2 κ θ1 θ2 2 2 , θ1, θ2 Θ; ( )
+
+Eµ,h f(θ, ϕ(s, a)) f(θ, ϕ(s, a)) κI, θ Θ. ( )
+
+3Generally speaking, 2.2 and 2.3 are not directly comparable. However, for the speciﬁc function class f = θ, ϕ with ϕ = 1(s, a) and tabular MDPs, it is easy to check 2.3 is strong than 2.2.
+
+Published as a conference paper at ICLR 2023
+
+In the linear function approximation regime, Assumption 2.3 reduces to 2.4 since ( ) and ( ) are identical assumptions. Concretely, if f(θ, ϕ) = θ, ϕ , then ( ) Eµ,h[(f(θ1, ϕ( , )) f(θ2, ϕ( , )))2] = (θ1 θ2) Eµ,h[ϕ( , )ϕ( , ) ](θ1 θ2) κ θ1 θ2 2 2 θ1, θ2 Θ 2.4 ( )Eµ,h f(θ, ϕ(s, a)) f(θ, ϕ(s, a)) κI. Therefore, 2.3 can be considered as a natural extension of 2.4 for differentiable class. We do point that 2.3 can be violated for function class F that is not identiﬁable by the data distribution µ (i.e., there exists f(θ1), f(θ2) F, θ1 = θ2 s.t. Eµ,h[(f(θ1, ϕ( , )) f(θ2, ϕ( , )))2] = 0). Nevertheless, there are representative non-linear differentiable classes (e.g. generalized linear model (GLM)) satisfying 2.3. Example 2.4 (Linear function coverage assumption (Wang et al., 2021a; Min et al., 2021; Yin et al., 2022; Xiong et al., 2022)). Σfeature h := Eµ,h ϕ(s, a)ϕ(s, a) κI h [H] with some κ > 0. Example 2.5 (ofﬂine generalized linear model (Li et al., 2017; Wang et al., 2021b)). For a known feature map ϕ : S A Bd and link function f : [ 1, 1] 7 [ 1, 1] the class of GLM is FGLM := {(s, a) 7 f( ϕ(s, a), θ ) : θ Θ} satisfying Eµ,h ϕ(s, a)ϕ(s, a) κI. Furthermore, f( ) is either monotonically increasing or decreasing and 0 < κ |f (z)| K < , |f (z)| M < for all |z| 1 and some κ, K, M. Then FGLM satisﬁes 2.3, see Appendix B.
+
+3 DIFFERENTIABLE FUNCTION APPROXIMATION IS PROVABLY EFFICIENT
+
+In this section, we present our solution for ofﬂine reinforcement learning with differentiable function approximation. As a warm-up, we ﬁrst analyze the vanilla ﬁtted Q-learning (VFQL, Algorithm 2), which only requires the concentrability Assumption 2.2. The algorithm is presented in Appendix I. Theorem 3.1. Choose 0 < λ 1/2C2 Θ in Algorithm 2. Suppose Assumption 2.1,2.2. Then if
+
+K max n 512 κ4 1 κ2 log( 2Hd
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+κ o , with probability 1 δ, the output bπ
+
+of VFQL guarantees: v vbπ CeﬀH e O q
+
+H2d+λC2 Θ K + 1 4 q
+
++O( CeﬀH3ϵF +HϵF)
+
+If the model capacity is insufﬁcient, 3.1 will induce extra error due to the large ϵF. If ϵF 0, the parametric rate 1
+
+K can be recovered and similar results are derived with general function approximation (GFA) (Chen and Jiang, 2019). However, using concentrability coefﬁcient conceals the problem-dependent structure and omits the speciﬁc information of differentiable functions in the complexity measure. Owing to this, we switch to the stronger uniform coverage 2.3 and analyze the pessimistic ﬁtted Q-learning (PFQL, Algorithm 1).
+
+Motivation of PFQL. The PFQL algorithm mingles the two celebrated algorithmic choices: Fitted Q-Iteration (FQI) and Pessimism. However, before going into the technical details, we provide some interesting insights that motivate our analysis.
+
+First of all, the square error loss used in FQI (Gordon, 1999; Ernst et al., 2005) naturally couples with the differentiable function class as the resulting optimization objective is more computationally tractable (since stochastic gradient descent (SGD) can be readily applied) comparing to other information-theoretical algorithms derived with general function approximation (e.g. the maxmin objective in Xie et al. (2021a), eqn (3.2)).4 In particular, FQI with differentiable function approximation resembles the theoretical prototype of neural FQI algorithm (Riedmiller, 2005) and DQN algorithm (Mnih et al., 2015; Fan et al., 2020) when instantiating the model f to be deep neural networks. Furthermore, plenty of practical algorithms leverage ﬁtted-Q subroutines for updating the critic step (e.g. (Schulman et al., 2017; Haarnoja et al., 2018)) with different differentiable function choices.
+
+In addition, we also incorporate pessimism for the design. Indeed, one of the fundamental challenges in ofﬂine RL comes from the distributional shift. When such a mismatch occurs, the estimated/optimized Q-function (using batch data D) may witness severe overestimation error due to the extrapolation of model f (Levine et al., 2020). Pessimism is the scheme to mitigate the error / overestimation bias via penalizing the Q-functions at state-action locations that have high uncertainties (as opposed to the optimism used in the online case), and has been widely adopted (e.g. (Buckman et al., 2020; Kidambi et al., 2020; Jin et al., 2021b)).
+
+4We mention Xie et al. (2021a) has a nice practical version PSPI, but the convergence is slower (the rate O(n 1
+
+Published as a conference paper at ICLR 2023
+
+Algorithm 1 description. Inside the backward iteration of PFQL, Fitted Q-update is performed to optimize the parameter (Line 4). bθh is the root of the ﬁrst-order stationarity equation PK k=1 f(θ, ϕh,k) rh,k b Vh+1(sk h+1) θ f(θ, ϕh,k) + λθ = 0 and Σh is
+
+the Gram matrix with respect to θf|θ=bθh. Note for any s, a S A, m(s, a) :=
+
+( θf(bθh, ϕ(s, a)) Σ 1 h θf(bθh, ϕ(s, a))) 1 measures the effective sample size that explored s, a along the gradient direction θf|θ=bθh, and β/ p
+
+m(s, a) is the estimated uncertainty at (s, a). How-
+
+ever, the quantity m(s, a) depends on bθh, and bθh needs to be close to the true θ h (i.e. b Qh f(bθh, ϕ) needs to be close to Q h) for the uncertainty estimation Γh to be valid, since putting a random θ into m(s, a) can cause an arbitrary Γh that is useless (or might even deteriorate the algorithm). Such an implicit constraint over bθh imposes the extra difﬁculty for the theoretical analysis due to that general differentiable functions encode nonlinear structures. Besides, the choice of β is set to be e O(d H) in Theorem 3.2 and the extra term e O( 1
+
+K ) in Γh is for theoretical reason only.
+
+Algorithm 1 Pessimistic Fitted Q-Learning (PFQL)
+
+1: Input: Ofﬂine Dataset D = sk h, ak h, rk h, sk h+1 K,H
+
+k,h=1. Require β. Denote ϕh,k := ϕ(sk h, ak h).
+
+2: Initialization: Set b VH+1( ) 0 and λ > 0. 3: for h = H, H 1, . . . , 1 do
+
+4: Set bθh arg minθ Θ
+
+PK k=1 h f (θ, ϕh,k) rh,k b Vh+1(sk h+1) i2 + λ θ 2 2
+
+5: Set Σh PK k=1 θf(bθh, ϕh,k) θ f(bθh, ϕh,k) + λId.
+
+6: Set Γh( , ) β q
+
+θf(bθh, ϕ( , )) Σ 1 h θf(bθh, ϕ( , )) + e O( 1
+
+7: Set Qh( , ) f(bθh, ϕ( , )) Γh( , ) 8: Set b Qh( , ) min Qh( , ), H h + 1 +
+
+9: Set bπh( | ) arg maxπh b Qh( , ), πh( | )
+
+A, b Vh( ) maxπh b Qh( , ), πh( | )
+
+A 10: end for 11: Output: {bπh}H h=1.
+
+Model-Based vs. Model-Free. PFQL can be viewed as the strict generalization over the previous value iteration based algorithms, e.g. PEVI algorithm (Jin et al. (2021b), linear MDPs) and the VPVI algorithm (Yin and Wang (2021), tabular MDPs). On one hand, approximate value iteration (AVI) algorithms (Munos, 2005) are usually model-based algorithms (for instance the tabular algorithm VPVI uses empirical model b P for planning). On the other hand, FQI has the form of batch Qlearning update (i.e. Q-learning is a special case with batch size equals to one), therefore is more of model-free ﬂavor. Since FQI is a concrete instantiation of the abstract AVI procedure (Munos, 2007), PFQL draws a uniﬁed view of model-based and model-free learning.
+
+Now we are ready to state our main result for PFQL and the full proof can be found in Appendix D,E,F. Theorem 3.2. Let β = 8d Hι and choose 0 < λ 1/2C2 Θ in Algorithm 1. Suppose Assump-
+
+tion 2.1,2.3 with ϵF = 0.5 Then if K max n 512 κ4 1 κ2 log( 2Hd
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+κ o , with probability 1 δ, for all policy π simultaneously, the output of PFQL guarantees
+
+h=1 8d H Eπ
+
+θ f(bθh, ϕ(sh, ah))Σ 1 h θf(bθh, ϕ(sh, ah)) ι + e O(Chot
+
+where ι is a Polylog term and the expectation of π is taken over sh, ah. In particular, if further K max{ e O( (κ2 1+λ)2κ2 2κ2 1H4d2
+
+κ6 ), 128κ4 1 log(2d/δ)
+
+κ2 } we have
+
+h=1 16d H Eπ q
+
+θ f(θ h, ϕ(sh, ah))Σ 1 h θf(θ h, ϕ(sh, ah)) ι + e O(C hot K ).
+
+5Here we assume model capacity is sufﬁcient to make the presentation concise. If ϵF > 0, the complexity bound will include the term ϵF. We include more discussion in Appendix H.
+
+Published as a conference paper at ICLR 2023
+
+Here Σ h = PK k=1 θf(θ h, ϕ(sk h, ak h)) θ f(θ h, ϕ(sk h, ak h)) + λId and the deﬁnition of higher order parameter Chot, C hot can be found in List A. Corollary 3.3 (Ofﬂine Generalized Linear Models (GLM)). Consider the GLM function class deﬁned in 2.5. Suppose β, λ, K are deﬁned the same as Theorem 3.2. ϵF = 0. Then with probability 1 δ, for all policy π simultaneously, PFQL guarantees
+
+h=1 8d H Eπ
+
+f ( bθh, ϕ(sh, ah) )2 ϕ (sh, ah)Σ 1 h ϕ(sh, ah) ι + e O(Chot
+
+PFQL is provably efﬁcient. Theorem 3.2 veriﬁes PFQL is statistically efﬁcient. In particular, by Lemma L.5 we have θf(θ h, ϕ) Σ 1 h 2κ1
+
+κK , resulting the main term to be bounded by 32d H2κ1
+
+κK that recovers the standard statistical learning convergence rate 1
+
+Comparing to Jin et al. (2021b). Theorem 3.2 strictly subsumes the linear MDP learning bound in Jin et al. (2021b). In fact, in the linear case θf(θ, ϕ) = θ θ, ϕ = ϕ and 3.2 reduces to
+
+O(d H PH h=1 Eπ [ q
+
+ϕ(sh, ah) (Σlinear h ) 1ϕ(sh, ah)]).
+
+Instance-dependent learning. Previous studies for ofﬂine RL with general function approximation (GFA) (Chen and Jiang, 2019; Xie and Jiang, 2020b) are more of worst-case ﬂavors as they usually rely on the concentrability coefﬁcient C. The resulting learning bounds are expressed
+
+in the form6 O(V 2 max q
+
+n ) that is unable to depict the behavior of individual instances. In contrast, the guarantee with differentiable function approximation is more adaptive due to the instance-
+
+dependent structure PH h=1 Eπ q
+
+θ f(θ h, ϕ)Σ 1 h θf(θ h, ϕ) . This Fisher-Information style
+
+quantity characterizes the learning hardness of separate problems explicitly as for different MDP instances M1, M2, the coupled θ h,M1, θ h,M2 will generate different performances via the measure PH h=1 Eπ hq
+
+θ f(θ h,Mi, ϕ)Σ 1 h θf(θ h,Mi, ϕ) i (i = 1, 2). Standard worst-case bounds (e.g. from GFA approximation) cannot explicitly differentiate between problem instances.
+
+Feature representation vs. Parameters. One interesting observation from Theorem 3.2 is that the learning complexity does not depend on the feature representation dimension m but only on parameter dimension d as long as function class F satisﬁes differentiability deﬁnition 1.1 (not even in the higher order term). This seems to suggest, when changing the model f with more complex representations, the learning hardness will not grow as long as the number of parameters need to be learned does not increase. Note in the linear MDP analysis this phenomenon is not captured since the two dimensions are coupled (d = m). Therefore, this heuristic might help people rethink about what is the more essential element (feature representation vs. parameter space) in the representation learning RL regime (e.g. low rank MDPs (Uehara et al., 2022)). We leave the concrete understanding the connection between features and parameters as the future work.
+
+Technical challenges with differentiable function approximation (DFA). Informally, one key step for the analysis is to bound |f(bθh, ϕ) f(θ h, ϕ)|. This can be estimated by the ﬁrst order approximation f(bθh, ϕ) (bθh θ h). However, different from the least-square value iteration (LSVI) objective (Jin et al., 2020b; 2021b), the ﬁtted Q-update (Line 4, Algorithm 1) no longer admits a closed-form solution for bθh. Instead, we can only leverage bθh is a stationary point of Zh(θ) := PK k=1 h f (θ, ϕh,k) rh,k b Vh+1 sk h+1 i f(θ, ϕh,k) + λ θ (since Zh(bθh) = 0). To
+
+measure the difference bθh θ h, for any θ Θ, we do the Vector Taylor expansion Zh(θ) Zh(bθh) = Σs h(θ bθh) + RK(θ) (where RK(θ) is the higher-order residuals) at the point bθh with
+
+Σs h := θ Zh(θ) θ=bθh =
+
+h f (θ, ϕh,k) rh,k b Vh+1(sk h+1) i f(θ, ϕh,k) + λ θ
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf(bθh, ϕh,k)
+
+| {z } := Σs h
+
+k=1 θf(bθh, ϕh,k) θ f(bθh,k, ϕh,k) + λId
+
+| {z } :=Σh
+
+6Here n is the number of samples used in the inﬁnite horizon discounted setting and is similar to K in the episodic setting.
+
+Published as a conference paper at ICLR 2023
+
+The perturbation term Σs h encodes one key challenge for solving bθh θ h since it breaks the positive deﬁniteness of Σs h, and, as a result, we cannot invert the Σs h in the Taylor expansion of Zh. This is due to DFA (Deﬁnition 1.1) is a rich class that incorporates nonlinear curvatures. In the linear function approximation regime, this hurdle will not show up since 2 θθf 0 and Σs h is always invertible as long as λ > 0. Moreover, for the off-policy evaluation (OPE) task, one can overcome this issue by expanding over the population counterpart of Zh at underlying true parameter of the given behavior target policy (Zhang et al., 2022a).7 However, for the policy learning task, we cannot use either population quantity or the true parameter θ h since we need a computable/data-based pessimism Γh to make the algorithm practical.
+
+3.1 SKETCH OF THE PFQL ANALYSIS
+
+Due to the space constraint, here we only overview the key components of the analysis. To begin with, by following the result of general MDP in Jin et al. (2021b), the suboptimality gap can be bounded by (Appendix D) PH h=1 2Eπ [Γh(sh, ah)] if |(Ph b Vh+1 f(bθh, ϕ))(s, a)| Γh(s, a). To deal with Ph b Vh+1, by Assumption 2.1 we can leverage the parameter Bellman operator T (Deﬁnition D.1) so that Ph b Vh+1 = f(θTb Vh+1, ϕ). Next, we apply the second-order approximation to obtain
+
+Ph b Vh+1 f(bθh, ϕ) f(bθh, ϕ) (θTb Vh+1 bθh) + 1
+
+2(θTb Vh+1 bθh) 2 θθf(bθh, ϕ)(θTb Vh+1 bθh).
+
+Later, we use (1) to represent Zh(θTb Vh+1) Zh(bθh) = Σs h(θTb Vh+1 bθh) + RK(θTb Vh+1) =
+
+Σh(θTb Vh+1 bθh) + e RK(θTb Vh+1) by denoting e RK(θTb Vh+1) = Σs h(bθh θTb Vh+1) + RK(θTb Vh+1).
+
+Now that Σ 1 h is invertible thus provides the estimation (note Zh(bθh) = 0)
+
+θTb Vh+1 bθh = Σ 1 h Zh(θTb Vh+1) Σ 1 h e RK(θTb Vh+1).
+
+However, to handle the higher order terms, we need the explicit ﬁnite sample bound for θT b Vh+1 bθh 2 (or θ h bθh 2). In the OPE literature, Zhang et al. (2022a) uses asymptotic theory (Prohorovs Theorem) to show the existence of B(δ) such that bθh θ h B(δ)
+
+K . However, this is insufﬁcient for ﬁnite sample/non-asymptotic guarantees since the abstraction of B(δ) might prevent the result
+
+from being sample efﬁcient. For example, if B(δ) has the form e H log( 1
+
+δ ), then e H log( 1
+
+K is an inefﬁcient bound since K needs to be e H/ϵ2 large to guarantee ϵ accuracy.
+
+To address this, we use a novel reduction to general function approximation (GFA) learning proposed in Chen and Jiang (2019). We ﬁrst bound the loss objective Eµ[ℓh(bθh)] Eµ[ℓh(θTb Vh+1)] via a orthogonal decomposition and by solving a quadratic equation. The resulting bound can be directly used to further bound θT b Vh+1 bθh 2 for obtaining efﬁcient guarantee e O( d H
+
+κK ). During the course, the covering technique is applied to extend the ﬁnite function hypothesis to all the differentiable functions in 1.1. See Appendix G and Appendix D,E,F for the complete proofs.
+
+4 IMPROVED LEARNING VIA VARIANCE AWARENESS
+
+In addition to knowing the provable efﬁciency for differentiable function approximation (DFA), it is of great interest to understand what is the statistical limit with DFA, or equivalently, what is the optimal sample/statistical complexity can be achieved in DFA (measured by minimaxity criteria)? Towards this goal, we further incorporate variance awareness to improve our learning guarantee. Variance awareness is ﬁrst designed for linear Mixture MDPs (Talebi and Maillard, 2018; Zhou et al., 2021a) to achieve the near-minimax sample complexity and it uses estimated conditional variances Var P ( |s,a)(V h+1) to reweight each training sample in the LSVI objective.8 Later, such a technique is leveraged by Min et al. (2021); Yin et al. (2022) to obtained the instance-dependent results. Intuitively, conditional variances σ2(s, a) := Var P ( |s,a)(V h+1) serves as the uncertainty measure of the sample (s, a, r, s ) that comes from the distribution P( |s, a). If σ2(s, a) is large, then the distribution P( |s, a) has high variance and we should put less weights in a single sample (s, a, r, s )
+
+7i.e. expanding over Zp h(θ) := Es,a,s [(f (θ, ϕ(s, a)) r V π h+1(s )) f(θ, ϕ(s, a))], and the corresponding Σs h in θ Zh(θ)|θ=θπ h is zero by Bellman equation. 8We mention Zhang et al. (2021b) uses variance-aware conﬁdence sets in a slightly different way.
+
+Published as a conference paper at ICLR 2023
+
+rather than weighting all the samples equally. In the differentiable function approximation regime, the update is modiﬁed to bθh arg min θ Θ
+
+h f (θ, ϕh,k) rh,k b Vh+1(sk h+1) i2 /σ2 h(sk h, ak h) + λ θ 2 2
+
+with σ2 h( , ) estimated by the ofﬂine data. Notably, empirical algorithms have also shown uncertainty reweighting can improve the performances for both online RL (Mai et al., 2022) and ofﬂine RL (Wu et al., 2021). These motivates our variance-aware ﬁtted Q-learning (VAFQL) algorithm 3. Theorem 4.1. Suppose Assumption 2.1,2.3 with ϵF = 0. Let β = 8dι and choose 0 < λ 1/2C2 Θ in Algorithm 3. Then if K K0 and
+
+d e O(ζ), with probability 1 δ, for all policy π simultaneously, the output of VAFQL guarantees
+
+θ f(bθh, ϕ(sh, ah))Λ 1 h θf(bθh, ϕ(sh, ah)) ι + e O( Chot
+
+where ι is a Polylog term and the expectation of π is taken over sh, ah. In particular, we
+
+have 0 vπ vbπ 16d PH h=1 Eπ q
+
+θ f(θ h, ϕ(sh, ah))Λ 1 h θf(θ h, ϕ(sh, ah)) ι +
+
+e O( C hot K ). Here Λ h = PK k=1 θf(θ h, ϕh,k) θ f(θ h, ϕh,k)/σ h(sk h, ak h)2 + λId and the σ h( , )2 := max{1, Var Ph V h+1( , )}. The deﬁnition of K0, Chot, C hot, ζ can be found in List A.
+
+In particular, to bound the error for uh, vh and bσ2 h, we need to deﬁne an operator J that is similar to the parameter Bellman operator D.1. The Full proof of Theorem 4.1 can be found in Appendix J. Comparing to Theorem 3.2, VAFQL enjoys a net improvement of the horizon dependence since Var P (V h ) H2. Moreover, VAFQL provides better instance-dependent characterizations as the main term is fully depicted by the system quantities except the feature dimension d. For instance, when the system is fully deterministic (transition Ph s are deterministic), σ h Var Ph V h+1( , ) 0 (if ignore the truncation) and Λ 1 0. This yields a faster convergence with rate O( 1
+
+K ). Lastly, when reduced to linear MDPs, 4.1 recovers the results of Yin et al. (2022) except an extra
+
+On the statistical limits. To complement the study, we incorporate a minimax lower bound via a reduction to Zanette et al. (2021). The following theorem reveals we cannot improve over Theorem 4.1 by more than a factor of
+
+d in the most general cases. The full discussion is in K. Theorem 4.2 (Minimax lower bound). Specifying the model to have linear representation f = θ, ϕ . There exist a pair of universal constants c, c > 0 such that given dimension d, horizon H and sample size K > c d3, one can always ﬁnd a family of MDP instances such that for any algorithm bπ (where Λ ,p h = E h PK k=1 θf(θ h,ϕ(sk h,ak h)) θf(θ h,ϕ(sk h,ak h))
+
+Varh(V h+1)(sk h,ak h)
+
+inf bπ sup M M EM v vbπ c
+
+θ f(θ h, ϕ( , ))(Λ ,p h ) 1 θf(θ h, ϕ( , )) . (2)
+
+5 CONCLUSION, LIMITATION AND FUTURE DIRECTIONS
+
+In this work, we study ofﬂine RL with differentiable function approximation and show the sample efﬁcient learning. We further improve the horizon dependence via a variance aware variant. However, the dependence of the parameter space still scales with d (whereas for the linear case it is
+
+d), and this is due to applying covering argument for the rich class of differentiable functions. For large deep models, the parameter dimension is huge, therefore it would be interesting to know if certain algorithms can further improve the parameter dependence, or whether this d is essential.
+
+Also, how to relax uniform coverage 2.3 is unknown under the current analysis. In addition, understanding the connections between the differentiable function approximation and overparameterized neural networks approximation Nguyen-Tang and Arora (2023); Xu and Liang (2022) is important. We leave these open problems as future work. Lastly, the differentiable function approximation setting provides a general framework that is not conﬁned to ofﬂine RL. Understanding the sample complexity behaviors of online reinforcement learning (Jin et al., 2020b; Wang et al., 2021b), reward-free learning (Jin et al., 2020a; Wang et al., 2020) and representation learning (Uehara et al., 2022) might provide new and uniﬁed views over the existing studies.
+
+Published as a conference paper at ICLR 2023
+
+ACKNOWLEDGMENTS
+
+The authors would like to thank anonymous reviewers for their helpful suggestions. Ming Yin would like to thank Chi Jin for the helpful suggestions regarding the assumption for differentiable function class and Andrea Zanette, Xuezhou Zhang for the friendly discussion. Mengdi Wang gratefully acknowledges funding from Ofﬁce of Naval Research (ONR) N00014-21-1-2288, Air Force Ofﬁce of Scientiﬁc Research (AFOSR) FA9550-19-1-0203, and NSF 19-589, CMMI-1653435. Ming Yin and Yu-Xiang Wang are gratefully supported by National Science Foundation (NSF) Awards #2007117 and #2003257.
+
+Yasin Abbasi-Yadkori, Dávid Pál, and Csaba Szepesvári. Improved algorithms for linear stochastic bandits. In Advances in Neural Information Processing Systems, pages 2312 2320, 2011.
+
+Alekh Agarwal, Sham Kakade, and Lin F Yang. Model-based reinforcement learning with a generative model is minimax optimal. In Conference on Learning Theory, pages 67 83, 2020.
+
+Kai Arulkumaran, Marc Peter Deisenroth, Miles Brundage, and Anil Anthony Bharath. Deep reinforcement learning: A brief survey. IEEE Signal Processing Magazine, 34(6):26 38, 2017.
+
+Alex Ayoub, Zeyu Jia, Csaba Szepesvari, Mengdi Wang, and Lin Yang. Model-based reinforcement learning with value-targeted regression. In International Conference on Machine Learning, pages 463 474. PMLR, 2020.
+
+Mohammad Gheshlaghi Azar, Rémi Munos, and Hilbert J Kappen. Minimax pac bounds on the sample complexity of reinforcement learning with a generative model. Machine learning, 91(3): 325 349, 2013.
+
+Mohammad Gheshlaghi Azar, Ian Osband, and Rémi Munos. Minimax regret bounds for reinforcement learning. In Proceedings of the 34th International Conference on Machine Learning-Volume 70, pages 263 272. JMLR. org, 2017.
+
+Steven J Bradtke and Andrew G Barto. Linear least-squares algorithms for temporal difference learning. Machine learning, 22(1):33 57, 1996.
+
+Jacob Buckman, Carles Gelada, and Marc G Bellemare. The importance of pessimism in ﬁxeddataset policy optimization. ar Xiv preprint ar Xiv:2009.06799, 2020.
+
+Qi Cai, Zhuoran Yang, Chi Jin, and Zhaoran Wang. Provably efﬁcient exploration in policy optimization. In International Conference on Machine Learning, pages 1283 1294. PMLR, 2020.
+
+Qi Cai, Zhuoran Yang, and Zhaoran Wang. Reinforcement learning from partial observation: Linear function approximation with provable sample efﬁciency. In International Conference on Machine Learning, pages 2485 2522. PMLR, 2022.
+
+Jinglin Chen and Nan Jiang. Information-theoretic considerations in batch reinforcement learning. In International Conference on Machine Learning, pages 1042 1051, 2019.
+
+Qiwen Cui and Simon S Du. When is ofﬂine two-player zero-sum markov game solvable? ar Xiv preprint ar Xiv:2201.03522, 2022.
+
+Qiwen Cui and Lin F Yang. Is plug-in solver sample-efﬁcient for feature-based reinforcement learning? In Advances in neural information processing systems, 2020.
+
+Jonas Degrave, Federico Felici, Jonas Buchli, Michael Neunert, Brendan Tracey, Francesco Carpanese, Timo Ewalds, Roland Hafner, Abbas Abdolmaleki, Diego de Las Casas, et al. Magnetic control of tokamak plasmas through deep reinforcement learning. Nature, 602(7897):414 419, 2022.
+
+Dongsheng Ding, Xiaohan Wei, Zhuoran Yang, Zhaoran Wang, and Mihailo Jovanovic. Provably efﬁcient safe exploration via primal-dual policy optimization. In International Conference on Artiﬁcial Intelligence and Statistics, pages 3304 3312. PMLR, 2021.
+
+Published as a conference paper at ICLR 2023
+
+Simon Du, Akshay Krishnamurthy, Nan Jiang, Alekh Agarwal, Miroslav Dudik, and John Langford. Provably efﬁcient rl with rich observations via latent state decoding. In International Conference on Machine Learning, pages 1665 1674. PMLR, 2019.
+
+Simon S Du, Sham M Kakade, Jason D Lee, Shachar Lovett, Gaurav Mahajan, Wen Sun, and Ruosong Wang. Bilinear classes: A structural framework for provable generalization in rl. International Conference on Machine Learning, 2021.
+
+Damien Ernst, Pierre Geurts, and Louis Wehenkel. Tree-based batch mode reinforcement learning. Journal of Machine Learning Research, 6:503 556, 2005.
+
+Jianqing Fan, Zhaoran Wang, Yuchen Xie, and Zhuoran Yang. A theoretical analysis of deep qlearning. In Learning for Dynamics and Control, pages 486 489. PMLR, 2020.
+
+Dylan J Foster, Akshay Krishnamurthy, David Simchi-Levi, and Yunzong Xu. Ofﬂine reinforcement learning: Fundamental barriers for value function approximation. ar Xiv preprint ar Xiv:2111.10919, 2021.
+
+Geoffrey J Gordon. Approximate solutions to Markov decision processes. Carnegie Mellon University, 1999.
+
+Shixiang Gu, Ethan Holly, Timothy Lillicrap, and Sergey Levine. Deep reinforcement learning for robotic manipulation with asynchronous off-policy updates. In 2017 IEEE international conference on robotics and automation (ICRA), pages 3389 3396. IEEE, 2017.
+
+Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel, and Sergey Levine. Soft actor-critic: Off-policy maximum entropy deep reinforcement learning with a stochastic actor. In International conference on machine learning, pages 1861 1870. PMLR, 2018.
+
+Chi Jin, Zeyuan Allen-Zhu, Sebastien Bubeck, and Michael I Jordan. Is q-learning provably efﬁcient? In Advances in Neural Information Processing Systems, pages 4863 4873, 2018.
+
+Chi Jin, Akshay Krishnamurthy, Max Simchowitz, and Tiancheng Yu. Reward-free exploration for reinforcement learning. In International Conference on Machine Learning, pages 4870 4879. PMLR, 2020a.
+
+Chi Jin, Zhuoran Yang, Zhaoran Wang, and Michael I Jordan. Provably efﬁcient reinforcement learning with linear function approximation. In Conference on Learning Theory, pages 2137 2143. PMLR, 2020b.
+
+Chi Jin, Qinghua Liu, and Sobhan Miryooseﬁ. Bellman eluder dimension: New rich classes of rl problems, and sample-efﬁcient algorithms. ar Xiv preprint ar Xiv:2102.00815, 2021a.
+
+Ying Jin, Zhuoran Yang, and Zhaoran Wang. Is pessimism provably efﬁcient for ofﬂine rl? In International Conference on Machine Learning, pages 5084 5096. PMLR, 2021b.
+
+Nathan Kallus and Masatoshi Uehara. Double reinforcement learning for efﬁcient off-policy evaluation in markov decision processes. J. Mach. Learn. Res., 21(167):1 63, 2020.
+
+Rahul Kidambi, Aravind Rajeswaran, Praneeth Netrapalli, and Thorsten Joachims. Morel: Modelbased ofﬂine reinforcement learning. Advances in Neural Information Processing Systems, 2020.
+
+Sascha Lange, Thomas Gabel, and Martin Riedmiller. Batch reinforcement learning. In Reinforcement learning, pages 45 73. Springer, 2012.
+
+Sergey Levine, Peter Pastor, Alex Krizhevsky, Julian Ibarz, and Deirdre Quillen. Learning handeye coordination for robotic grasping with deep learning and large-scale data collection. The International journal of robotics research, 37(4-5):421 436, 2018.
+
+Sergey Levine, Aviral Kumar, George Tucker, and Justin Fu. Ofﬂine reinforcement learning: Tutorial, review, and perspectives on open problems. ar Xiv preprint ar Xiv:2005.01643, 2020.
+
+Gen Li, Yuting Wei, Yuejie Chi, Yuantao Gu, and Yuxin Chen. Sample complexity of asynchronous q-learning: Sharper analysis and variance reduction. Advances in neural information processing systems, 33:7031 7043, 2020.
+
+Published as a conference paper at ICLR 2023
+
+Gen Li, Yuxin Chen, Yuejie Chi, Yuantao Gu, and Yuting Wei. Sample-efﬁcient reinforcement learning is feasible for linearly realizable mdps with limited revisiting. Advances in Neural Information Processing Systems, 34:16671 16685, 2021.
+
+Gen Li, Laixi Shi, Yuxin Chen, Yuejie Chi, and Yuting Wei. Settling the sample complexity of model-based ofﬂine reinforcement learning. ar Xiv preprint ar Xiv:2204.05275, 2022.
+
+Lihong Li, Yu Lu, and Dengyong Zhou. Provably optimal algorithms for generalized linear contextual bandits. In International Conference on Machine Learning, pages 2071 2080. PMLR, 2017.
+
+Yao Liu, Adith Swaminathan, Alekh Agarwal, and Emma Brunskill. Provably good batch reinforcement learning without great exploration. ar Xiv preprint ar Xiv:2007.08202, 2020.
+
+Mufti Mahmud, Mohammed Shamim Kaiser, Amir Hussain, and Stefano Vassanelli. Applications of deep learning and reinforcement learning to biological data. IEEE transactions on neural networks and learning systems, 29(6):2063 2079, 2018.
+
+Vincent Mai, Kaustubh Mani, and Liam Paull. Sample efﬁcient deep reinforcement learning via uncertainty estimation. International Conference on Learning Representations, 2022.
+
+Yifei Min, Tianhao Wang, Dongruo Zhou, and Quanquan Gu. Variance-aware off-policy evaluation with linear function approximation. Advances in neural information processing systems, 2021.
+
+Volodymyr Mnih, Koray Kavukcuoglu, David Silver, Andrei A Rusu, Joel Veness, Marc G Bellemare, Alex Graves, Martin Riedmiller, Andreas K Fidjeland, Georg Ostrovski, et al. Human-level control through deep reinforcement learning. nature, 518(7540):529 533, 2015.
+
+Aditya Modi, Nan Jiang, Ambuj Tewari, and Satinder Singh. Sample complexity of reinforcement learning using linearly combined model ensembles. In International Conference on Artiﬁcial Intelligence and Statistics, pages 2010 2020. PMLR, 2020.
+
+Rémi Munos. Error bounds for approximate policy iteration. In ICML, volume 3, pages 560 567, 2003.
+
+Rémi Munos. Error bounds for approximate value iteration. In Proceedings of the National Conference on Artiﬁcial Intelligence, volume 20, page 1006. Menlo Park, CA; Cambridge, MA; London; AAAI Press; MIT Press; 1999, 2005.
+
+Rémi Munos. Performance bounds in l_p-norm for approximate value iteration. SIAM journal on control and optimization, 46(2):541 561, 2007.
+
+Thanh Nguyen-Tang and Raman Arora. Provably efﬁcient neural ofﬂine reinforcement learning via perturbed rewards. International Conference on Learning Representations, 2023.
+
+Thanh Nguyen-Tang, Sunil Gupta, Hung Tran-The, and Svetha Venkatesh. On ﬁnite-sample analysis of ofﬂine reinforcement learning with deep relu networks. Transactions on Machine Learning Research, 2022.
+
+Mariya Popova, Olexandr Isayev, and Alexander Tropsha. Deep reinforcement learning for de novo drug design. Science advances, 4(7):eaap7885, 2018.
+
+Dan Qiao, Ming Yin, Ming Min, and Yu-Xiang Wang. Sample-efﬁcient reinforcement learning with loglog (t) switching cost. International Conference on Machine Learning, 2022.
+
+Tongzheng Ren, Jialian Li, Bo Dai, Simon S Du, and Sujay Sanghavi. Nearly horizon-free ofﬂine reinforcement learning. Advances in neural information processing systems, 2021.
+
+Martin Riedmiller. Neural ﬁtted q iteration ﬁrst experiences with a data efﬁcient neural reinforcement learning method. In European conference on machine learning, pages 317 328. Springer, 2005.
+
+Daniel Russo and Benjamin Van Roy. Eluder dimension and the sample complexity of optimistic exploration. Advances in Neural Information Processing Systems, 26, 2013.
+
+Published as a conference paper at ICLR 2023
+
+Julian Schrittwieser, Ioannis Antonoglou, Thomas Hubert, Karen Simonyan, Laurent Sifre, Simon Schmitt, Arthur Guez, Edward Lockhart, Demis Hassabis, Thore Graepel, et al. Mastering atari, go, chess and shogi by planning with a learned model. Nature, 588(7839):604 609, 2020.
+
+John Schulman, Xi Chen, and Pieter Abbeel. Equivalence between policy gradients and soft qlearning. ar Xiv preprint ar Xiv:1704.06440, 2017.
+
+Aaron Sidford, Mengdi Wang, Xian Wu, Lin Yang, and Yinyu Ye. Near-optimal time and sample complexities for solving markov decision processes with a generative model. In Advances in Neural Information Processing Systems, pages 5186 5196, 2018.
+
+David Silver, Julian Schrittwieser, Karen Simonyan, Ioannis Antonoglou, Aja Huang, Arthur Guez, Thomas Hubert, Lucas Baker, Matthew Lai, Adrian Bolton, et al. Mastering the game of go without human knowledge. nature, 550(7676):354 359, 2017.
+
+Wen Sun, Nan Jiang, Akshay Krishnamurthy, Alekh Agarwal, and John Langford. Model-based rl in contextual decision processes: Pac bounds and exponential improvements over model-free approaches. In Conference on learning theory, pages 2898 2933. PMLR, 2019.
+
+Csaba Szepesvári and Rémi Munos. Finite time bounds for sampling based ﬁtted value iteration. In Proceedings of the 22nd international conference on Machine learning, pages 880 887, 2005.
+
+Mohammad Sadegh Talebi and Odalric-Ambrym Maillard. Variance-aware regret bounds for undiscounted reinforcement learning in mdps. In Algorithmic Learning Theory, pages 770 805. PMLR, 2018.
+
+John Tsitsiklis and Benjamin Van Roy. Analysis of temporal-diffference learning with function approximation. Advances in neural information processing systems, 9, 1996.
+
+Masatoshi Uehara, Xuezhou Zhang, and Wen Sun. Representation learning for online and ofﬂine rl in low-rank mdps. In International Conference on Learning Representations, 2022.
+
+Ruosong Wang, Simon S Du, Lin F Yang, and Ruslan Salakhutdinov. On reward-free reinforcement learning with linear function approximation. Advances in neural information processing systems, 2020.
+
+Ruosong Wang, Dean P Foster, and Sham M Kakade. What are the statistical limits of ofﬂine rl with linear function approximation? International Conference on Learning Representations, 2021a.
+
+Yining Wang, Ruosong Wang, Simon S Du, and Akshay Krishnamurthy. Optimism in reinforcement learning with generalized linear function approximation. International Conference on Learning Representations, 2021b.
+
+Zheng Wen and Benjamin Van Roy. Efﬁcient exploration and value function generalization in deterministic systems. Advances in Neural Information Processing Systems, 26, 2013.
+
+Yue Wu, Shuangfei Zhai, Nitish Srivastava, Joshua Susskind, Jian Zhang, Ruslan Salakhutdinov, and Hanlin Goh. Uncertainty weighted actor-critic for ofﬂine reinforcement learning. International Conference on Machine Learning, 2021.
+
+Tengyang Xie and Nan Jiang. Batch value-function approximation with only realizability. ar Xiv preprint ar Xiv:2008.04990, 2020a.
+
+Tengyang Xie and Nan Jiang. Q* approximation schemes for batch reinforcement learning: A theoretical comparison. In Uncertainty in Artiﬁcial Intelligence, pages 550 559, 2020b.
+
+Tengyang Xie, Ching-An Cheng, Nan Jiang, Paul Mineiro, and Alekh Agarwal. Bellman-consistent pessimism for ofﬂine reinforcement learning. Advances in neural information processing systems, 2021a.
+
+Tengyang Xie, Nan Jiang, Huan Wang, Caiming Xiong, and Yu Bai. Policy ﬁnetuning: Bridging sample-efﬁcient ofﬂine and online reinforcement learning. Advances in neural information processing systems, 34:27395 27407, 2021b.
+
+Published as a conference paper at ICLR 2023
+
+Wei Xiong, Han Zhong, Chengshuai Shi, Cong Shen, Liwei Wang, and Tong Zhang. Nearly minimax optimal ofﬂine reinforcement learning with linear function approximation: Single-agent mdp and markov game. ar Xiv preprint ar Xiv:2205.15512, 2022.
+
+Tengyu Xu and Yingbin Liang. Provably efﬁcient ofﬂine reinforcement learning with trajectory-wise reward. ar Xiv preprint ar Xiv:2206.06426, 2022.
+
+Lin Yang and Mengdi Wang. Sample-optimal parametric q-learning using linearly additive features. In International Conference on Machine Learning, pages 6995 7004. PMLR, 2019.
+
+Lin Yang and Mengdi Wang. Reinforcement learning in feature space: Matrix bandit, kernels, and regret bound. In International Conference on Machine Learning, pages 10746 10756. PMLR, 2020.
+
+Ming Yin and Yu-Xiang Wang. Towards instance-optimal ofﬂine reinforcement learning with pessimism. Advances in neural information processing systems, 2021.
+
+Ming Yin, Yu Bai, and Yu-Xiang Wang. Near-optimal provable uniform convergence in ofﬂine policy evaluation for reinforcement learning. In International Conference on Artiﬁcial Intelligence and Statistics, pages 1567 1575. PMLR, 2021a.
+
+Ming Yin, Yu Bai, and Yu-Xiang Wang. Near-optimal ofﬂine reinforcement learning via double variance reduction. Advances in Neural Information Processing Systems, 2021b.
+
+Ming Yin, Yaqi Duan, Mengdi Wang, and Yu-Xiang Wang. Near-optimal ofﬂine reinforcement learning with linear representation: Leveraging variance information with pessimism. International Conference on Learning Representations, 2022.
+
+Andrea Zanette and Emma Brunskill. Tighter problem-dependent regret bounds in reinforcement learning without domain knowledge using value function bounds. In International Conference on Machine Learning, pages 7304 7312. PMLR, 2019.
+
+Andrea Zanette, Alessandro Lazaric, Mykel Kochenderfer, and Emma Brunskill. Learning near optimal policies with low inherent bellman error. In International Conference on Machine Learning, pages 10978 10989. PMLR, 2020.
+
+Andrea Zanette, Martin J. Wainwright, and Emma Brunskill. Provable beneﬁts of actor-critic methods for ofﬂine reinforcement learning, 2021.
+
+Wenhao Zhan, Baihe Huang, Audrey Huang, Nan Jiang, and Jason D Lee. Ofﬂine reinforcement learning with realizability and single-policy concentrability. ar Xiv preprint ar Xiv:2202.04634, 2022.
+
+Ruiqi Zhang, Xuezhou Zhang, Chengzhuo Ni, and Mengdi Wang. Off-policy ﬁtted q-evaluation with differentiable function approximators: Z-estimation and inference theory. International Conference on Machine Learning, 2022a.
+
+Weitong Zhang, Dongruo Zhou, and Quanquan Gu. Reward-free model-based reinforcement learning with linear function approximation. Advances in Neural Information Processing Systems, 34: 1582 1593, 2021a.
+
+Zihan Zhang, Jiaqi Yang, Xiangyang Ji, and Simon S Du. Improved variance-aware conﬁdence sets for linear bandits and linear mixture mdp. Advances in Neural Information Processing Systems, 34, 2021b.
+
+Zihan Zhang, Xiangyang Ji, and Simon Du. Horizon-free reinforcement learning in polynomial time: the power of stationary policies. In Conference on Learning Theory, pages 3858 3904. PMLR, 2022b.
+
+Dongruo Zhou, Quanquan Gu, and Csaba Szepesvari. Nearly minimax optimal reinforcement learning for linear mixture markov decision processes. In Conference on Learning Theory, pages 4532 4576. PMLR, 2021a.
+
+Dongruo Zhou, Jiafan He, and Quanquan Gu. Provably efﬁcient reinforcement learning for discounted mdps with feature mapping. In International Conference on Machine Learning, pages 12793 12802. PMLR, 2021b.
+
+Published as a conference paper at ICLR 2023
+
+A NOTATION LIST
+
+Σp h(θ) Eµ,h f(θ, ϕ(s, a)) f(θ, ϕ(s, a))
+
+κ minh,θ λmin(Σp h(θ))
+
+σ2 V (s, a) max{1, Var Ph(V )(s, a)} for any V
+
+δ Failure probability
+
+K0 max n 512 κ4 1 κ2 log( 2Hd
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+ζ 2 maxs P ( |s,a),h [H] (Ph V h+1)(s,a) r V h+1(s ) σ h(s,a)
+
+Chot = Chot κ1H κ + κ2 1H3d2
+
+d3H4κ2 2κ2 1 κ3 + κ2 max( κ1
+
+κ , 1 κ)d2H3 +
+
+d2H4κ3+λκ1CΘ
+
+κ C hot = C hot Chot + κ1κ2H4d2
+
+B FURTHER ILLUSTRATION THAT GENERALIZED LINEAR MODEL EXAMPLE SATISFIES 2.3
+
+Recall the deﬁnition in 2.5, then:
+
+Eµ,h f(θ, ϕ(s, a)) f(θ, ϕ(s, a)) = Eµ,h f ( θ, ϕ(s, a) )2ϕ( , ) ϕ( , )
+
+κ2Eµ,h ϕ( , ) ϕ( , ) κ3I, θ Θ
+
+For ( ), by Taylor s Theorem,
+
+Eµ,h h (f(θ1, ϕ( , )) f(θ2, ϕ( , )))2i = Eµ,h[f (θs,a, ϕ( , ))2(θ1 θ2) ϕ( , )ϕ( , ) (θ1 θ2)]
+
+κ2Eµ,h[(θ1 θ2) ϕ( , )ϕ( , ) (θ1 θ2)] = κ2(θ1 θ2) Eµ,h[ϕ( , )ϕ( , ) ](θ1 θ2) κ3 θ1 θ2 2 2
+
+and choose κ3 as κ in 2.3.
+
+C ON THE COMPUTATIONAL COMPLEXITY
+
+For storage of Pessimistic Fitted Q-learning, at each time step h [H] in Algorithm 1, we need to store bθh, Σh and f(bθh, ϕh,k). Therefore, the total space complexity is O(d H +d2H +d KH). For computation, assuming bθh is solved via SGD and let M denote the number of gradient steps, then the complexity is dominated by computing bθh, Σh and Σ 1 h , which results in O(MH + Kd H + d3H) complexity (where H comes from h = H, . . . , 1).
+
+The space complexity and computational complexity for VAFQL has the same order as PFQL except that the constant factors are larger.
+
+D SOME BASIC CONSTRUCTIONS
+
+First of all, Recall in the ﬁrst-order condition, we have
+
+h f (θ, ϕh,k) rh,k b Vh+1 sk h+1 i2 + λ θ 2 2
+
+) θ=bθh = 0, h [H].
+
+Published as a conference paper at ICLR 2023
+
+Therefore, if we deﬁne the quantity Zh( , ) Rd as
+
+f (θ, ϕh,k) rh,k V sk h+1 f(θ, ϕh,k) + λ θ, θ Θ, V 2 H,
+
+then we have (recall bθh Int(Θ))
+
+Zh(bθh|b Vh+1) = 0.
+
+In addition, according to Bellman completeness Assumption 2.1, for any bounded V ( ) RS with V H, inff F f Ph(V ) ϵF, h (recall Ph(V ) = rh + R
+
+S V d Ph). Therefore, we can deﬁne the parameter Bellman operator T as follows.
+
+Deﬁnition D.1 (parameter Bellman operator). By the Bellman completeness Assumption 2.1, for any V H, we can deﬁne the parameter Bellman operator T : V θTV Θ such that
+
+θTV = arg min θ Θ f(θ, ϕ) Ph(V )
+
+Denote δV := f(θTV , ϕ) Ph(V ), then we have f(θTV , ϕ) Ph(V ) = δV ϵF. In particular, by realizability Assumption 2.1 it holds θTV h+1 = θ h and this is due to f(θTV h+1, ϕ) = Ph(V h+1) = V h = f(θ h, ϕ).9
+
+D.1 SUBOPTIMALITY DECOMPOSITION
+
+Denote ιh(s, a) := Ph b Vh+1(s, a) b Qh(s, a), by Jin et al. (2021b) we have the following decomposition.
+
+Lemma D.2 (Lemma 3.1 of Jin et al. (2021b)). Let bπ = {bπh}H h=1 a policy and b Qh be any estimates with b Vh = b Qh(s, ), bπh( | s) A. Then for any policy π, we have
+
+h=1 Ebπ[ιh(sh, ah)] +
+
+h=1 Eπ[ιh(sh, ah)] +
+
+h=1 Eπ[ b Qh (sh, ) , πh ( | sh) bπh ( | sh) A].
+
+In particular, if we choose bπh( |s) := arg maxπ b Qh(s, ), π( | s) A, then
+
+h=1 Ebπ[ιh(sh, ah)] +
+
+h=1 Eπ[ιh(sh, ah)].
+
+Lemma D.3. Let b Ph be the general estimated Bellman operator. Suppose with probability 1 δ, it holds for all h, s, a [H] S A that |(Ph b Vh+1 b Ph b Vh+1)(s, a)| Γh(s, a), then it implies s, a, h S A [H], 0 ζh(s, a) 2Γh(s, a). Furthermore, it holds for any policy π simultaneously, with probability 1 δ,
+
+V π 1 (s) V bπ 1 (s)
+
+h=1 2 Eπ [Γh(sh, ah) | s1 = s] .
+
+Proof of Lemma D.3. This is a generic result that holds true for the general MDPs and was ﬁrst raised by Theorem 4.2 of Jin et al. (2021b). Later, it is summarized in Lemma C.1 of Yin et al. (2022).
+
+With Lemma D.3, we need to bound the term |Ph b Vh+1(s, a) b Ph b Vh+1(s, a)|.
+
+9Here without loss of generality we assume Q h can be uniquely identiﬁed, i.e. there is a unique θ such that f(θ h, ϕ) = Q h.
+
+Published as a conference paper at ICLR 2023
+
+E ANALYZING |Ph b Vh+1(s, a) b Ph b Vh+1(s, a)| FOR PFQL.
+
+Throughout this section, we suppose ϵF = 0, i.e. f(θTV , ϕ) = Ph(V ). According to the regression oracle (Line 4 of Algorithm 1), the estimated Bellman operator b Ph maps b Vh+1 to bθh, i.e. b Ph b Vh+1 = f(bθh, ϕ). Therefore (recall Deﬁnition D.1)
+
+Ph b Vh+1(s, a) b Ph b Vh+1(s, a) = Ph b Vh+1(s, a) f(bθh, ϕ(s, a))
+
+=f(θTb Vh+1, ϕ(s, a)) f(bθh, ϕ(s, a))
+
+= f(bθh, ϕ(s, a)) θTb Vh+1 bθh + Hoth,1,
+
+where we apply the ﬁrst-order Taylor expansion for the differentiable function f at point bθh and Hoth,1 is a higher-order term. Indeed, the following Lemma E.1 bounds the Hoth,1 term with e O( 1
+
+K ). Lemma E.1. Recall the deﬁnition (from the above decomposition) Hoth,1 := f(θTb Vh+1, ϕ(s, a))
+
+f(bθh, ϕ(s, a)) f(bθh, ϕ(s, a)) θTb Vh+1 bθh , then with probability 1 δ,
+
+|Hoth,1| 18H2κ2(log(H/δ) + Cd,log K) + κ2λC2 Θ κK , h [H].
+
+Proof of Lemma E.1. By second-order Taylor s Theorem, there exists a point ξ (lies in the line segment of bθh and θTb Vh+1) such that
+
+f(θT b Vh+1, ϕ(s, a)) f(bθh, ϕ(s, a)) = f(bθh, ϕ(s, a)) θT b Vh+1 bθh +1
+
+θT b Vh+1 bθh 2 θθf(ξ, ϕ(s, a)) θT b Vh+1 bθh
+
+Therefore, by directly applying Theorem G.2, with probability 1 δ, for all h [H],
+
+|Hoth,1| =1
+
+θTb Vh+1 bθh 2 θθf(ξ, ϕ(s, a)) θTb Vh+1 bθh
+
+2κ2 θTb Vh+1 bθh 2
+
+2 18H2κ2(log(H/δ) + Cd,log K) + κ2λC2 Θ κK
+
+E.1 ANALYZING f(bθh, ϕ(s, a)) θTb Vh+1 bθh VIA Zh.
+
+From (3) and Lemma E.1, the problem further reduces to bounding f(bθh, ϕ(s, a)) θTb Vh+1 bθh .
+
+To begin with, we ﬁrst provide a characterization of θTb Vh+1 bθh. Indeed, by ﬁrst-order Vector Taylor
+
+expansion (Lemma L.1), we have (note Zh(bθh|b Vh+1) = 0) for any θ Θ,
+
+Zh(θ|b Vh+1) Zh(bθh|b Vh+1) = Σs h(θ bθh) + RK(θ), (4)
+
+where RK(θ) is the higher-order residuals and Σs h := θZh(θ|bθh+1) θ=bθh with
+
+θZh(θ|b Vh+1) θ=bθh =
+
+h f (θ, ϕh,k) rh,k b Vh+1(sk h+1) i f(θ, ϕh,k) + λ θ
+
+n f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf(bθh, ϕh,k) o
+
+| {z } := Σs h
+
+k=1 θf(bθh, ϕh,k) θ f(bθh,k, ϕh,k) + λId
+
+| {z } :=Σh
+
+Published as a conference paper at ICLR 2023
+
+here 2 = N denotes outer product of gradients.
+
+Note Σs h is not desirable since it could prevent Σs h from being positive-deﬁnite (and it could cause Σs h to be singular). Therefore, we ﬁrst deal with Σs h in below.
+
+Lemma E.2. With probability 1 δ, for all h [H],
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf(bθh, ϕh)
+
+9κ2 max( κ1 κ, 1)
+
+d H2(log(2H/δ) + d log(1 + 2CΘHκ3K) + Cd,log K)
+
+Proof of Lemma E.2. Step1: We prove for ﬁxed θ Θ, with probability 1 δ, for all h [H], 1 K
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+2 9κ2 max( κ1 κ, 1)
+
+H2(log(2H/δ) + Cd,log K)
+
+Indeed, we have
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+f(bθh, ϕh,k) f(θTb Vh+1, ϕh,k) 2 θθf( θ, ϕh)
+
+f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+On one hand, by Theorem G.2 with probability 1 δ/2 for all h [H]
+
+f(bθh, ϕh,k) f(θTb Vh+1, ϕh,k) 2 θθf( θ, ϕh)
+
+2 κ2 max θ,s,a f(θ, ϕ(s, a)) 2 bθh θTb Vh+1
+
+κ2κ1 bθh θTb Vh+1
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ κK +
+
+(7) On other hand, recall the deﬁnition of T, we have
+
+E h (f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1)) 2 θθf( θ, ϕh,k) sk h, ak h i
+
+=E h f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) sk h, ak h i 2 θθf( θ, ϕh,k)
+
+= (Ph b Vh+1)(sk h, ak h) E h rh,k + b Vh+1(sk h+1) sk h, ak h i 2 θθf( θ, ϕh,k)
+
+= (Ph b Vh+1)(sk h, ak h) (Ph b Vh+1(sk h+1))(sk h, ak h) 2 θθf( θ, ϕh,k) = 0.
+
+Also, since f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1)) 2 θθf( θ, ϕh) 2 Hκ2, denote σ2 := K
+
+H2κ2 2, then by Vector Hoeffding s inequality (Lemma L.2),
+
+f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+{sk h, ak h}K k=1
+
+d e t2/8d KH2κ2 2 := δ
+
+which is equivalent to
+
+f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+8d H2κ2 2 log(d/δ)
+
+{sk h, ak h}K k=1
+
+Published as a conference paper at ICLR 2023
+
+Deﬁne A = { 1
+
+K PK k=1 f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh) 2 q
+
+8d H2κ2 2 log(d/δ)
+
+K }, then by law of total expectation P(A) = E[1A] = E[E[1A|{sk h, ak h}K k=1]] = E[P[A|{sk h, ak h}K k=1]] E[1 δ] = 1 δ, i.e. with probability at least 1 δ/2 (and a union bound), 1 K
+
+f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+8d H2κ2 2 log(2Hd/δ)
+
+Using above and equation 6, equation 7 and a union bound, w.p. 1 δ, for all h [H], 1 K
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh)
+
+H2(log(2H/δ) + Cd,log K)
+
+8d H2κ2 2 log(2Hd/δ)
+
+9κ2 max( κ1 κ, 1)
+
+d H2(log(2H/δ) + Cd,log K)
+
+Step2: we ﬁnish the proof of the lemma.
+
+Consider the function class n f( θ) := 1
+
+K PK k=1 f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ, ϕh) 2
+
+θ Θ o , then by triangular inequality
+
+|f( θ1) f( θ2)|
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf( θ1, ϕh) 2 θθf( θ2, ϕh) 2 H sup s,a
+
+2 θθf( θ1, ϕh) 2 θθf( θ2, ϕh) 2 Hκ3 θ1 θ2 2 .
+
+By Lemma L.8, the covering number C of the ϵ-net of the above function class satisﬁes log C d log(1+ 2CΘHκ3
+
+ϵ ). By choosing ϵ = 1/K, by a union bound over C cases we obtain for all h [H] 1 K
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf(bθh, ϕh)
+
+9κ2 max( κ1 κ, 1)
+
+d H2(log(2H/δ) + d log(1 + 2CΘHκ3K) + Cd,log K)
+
+Combing Lemma E.2 and Theorem G.2 (and a union bound), we directly have
+
+Corollary E.3. With probability 1 δ, 1 K Σs h(bθh θTb Vh+1) 2 1 K Σs h
+
+bθh θTb Vh+1
+
+2 e O( κ2 max( κ1
+
+κ , 1 κ)d2H2
+
+Here e O absorbs all the constants and Polylog terms.
+
+Now we select θ = θTb Vh+1 in equation 4, and denote e RK(θTb Vh+1) = Σs h(bθh θTb Vh+1) + RK(θTb Vh+1), then equation 4 is equivalent to
+
+Zh(θTb Vh+1|b Vh+1) Zh(bθh|b Vh+1) = Σs h(θTb Vh+1 bθh)+RK(θTb Vh+1) = Σh(θTb Vh+1 bθh)+ e RK(θTb Vh+1)
+
+Note λ > 0 implies Σh is invertible, then we have (recall Zh(bθh|bθh+1) = 0)
+
+θTb Vh+1 bθh =Σ 1 h [Zh(θTb Vh+1|b Vh+1) Zh(bθh|b Vh+1)] Σ 1 h e RK(θTb Vh+1)
+
+=Σ 1 h [Zh(θTb Vh+1|b Vh+1)] Σ 1 h e RK(θTb Vh+1)
+
+Published as a conference paper at ICLR 2023
+
+Plug it back to equation 3 to get
+
+f(bθh, ϕ(s, a)) θTb Vh+1 bθh
+
+= f(bθh, ϕ(s, a))Σ 1 h [Zh(θTb Vh+1|b Vh+1)] f(bθh, ϕ(s, a))Σ 1 h e RK(θTb Vh+1)
+
+= f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) θ f(θTb Vh+1, ϕh,k) + λθTb Vh+1]
+
+f(bθh, ϕ(s, a))Σ 1 h e RK(θTb Vh+1)
+
+= f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θTb Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) θ f(θTb Vh+1, ϕh,k)]
+
+f(bθh, ϕ(s, a))Σ 1 h h e RK(θTb Vh+1) + λθTb Vh+1
+
+| {z } :=Hot2 (8) We will bound second term Hot2 to have higher order O( 1
+
+K ) in Section E.5 and focus on the ﬁrst term. By direct decomposition,
+
+I := f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θT b Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) θ f(θT b Vh+1, ϕh,k)]
+
+= f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)]
+
+| {z } :=I1
+
++ f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θT b Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1) θ f(bθh, ϕh,k)]
+
+| {z } :=I2
+
++ f(bθh, ϕ(s, a))Σ 1 h
+
+f(θT b Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) θ f(θT b Vh+1, ϕh,k) θ f(bθh, ϕh,k) #
+
+| {z } :=I3
+
+E.2 BOUNDING THE TERM I3
+
+We ﬁrst bound the term I3. We have the following Lemma.
+
+Lemma E.4. For any ﬁxed V ( ) RS with V H and any ﬁxed θ such that θTV θ 2 q
+
+36H2(log(H/δ)+Cd,log K)+2λC2 Θ κK . Let
+
+e I3 := f(bθh, ϕ(s, a)) Σ 1 h
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+and if K max n 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ1D2κ2CΘK3
+
+κ o , then with probability 1 δ,
+
+(where D = max{κ1, q
+
+(144d H2κ2 2(H2 log(H/δ)+Cd,log K)+8d H2κ2 2λC2 Θ) log(d/δ) κ })
+
+(144d H2κ2 2 (H2 log(H/δ) + Cd,log K) + 8d H2κ2 2λC2 Θ) log(d/δ) κ3 1 K + O( 1 K3/2 ).
+
+Published as a conference paper at ICLR 2023
+
+Proof of Lemma E.4. Indeed, with probability 1 δ/2,
+
+f(bθh, ϕ(s, a)) Σ 1 h
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+f(bθh, ϕ(s, a)) Σ 1 h
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+where, under the condition K max n 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+κ o , we applied Lemma L.5 .
+
+Next, on one hand, θf(θTV , ϕh,k) θf(θ, ϕh,k) 2 κ2 θTV θ 2
+
+36H2(log(H/δ)+Cd,log K)+2λC2 Θ κK . On the other hand,
+
+E f(θTV , ϕh,k) rh,k V (sk h+1) θ f(θTV , ϕh,k) θ f(θ, ϕh,k) sk h, ak h
+
+=E f(θTV , ϕh,k) rh,k V (sk h+1) sk h, ak h θ f(θTV , ϕh,k) θ f(θ, ϕh,k)
+
+= (Ph V )(sk h, ak h) (Ph V )(sk h, ak h) θ f(θTV , ϕh,k) θ f(θ, ϕh,k) = 0
+
+Therefore by Vector Hoeffding s inequality (Lemma L.2) (also note the condition for boundedness f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k)) 2 Hκ2 θTV θ 2
+
+36H2(log(H/δ)+Cd,log K)+2λC2 Θ κK ) with probability 1 δ/2, 1 K
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+v u u u t4d Hκ2 q
+
+36H2(log(H/δ)+Cd,log K)+2λC2 Θ κK
+
+(144d H2κ2 2 (H2 log(H/δ) + Cd,log K) + 8d H2κ2 2λC2 Θ) log(d/δ) κ 1
+
+K and this implies with probability 1 δ/2,
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+(144d H2κ2 2 (H2 log(H/δ) + Cd,log K) + 8d H2κ2 2λC2 Θ) log(d/δ) κ
+
+choose u = PK k=1 f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k)) in Lemma L.5, by a union bound we obtain with probability 1 δ
+
+f(bθh, ϕ(s, a)) Σ 1 h
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+f(θTV , ϕh,k) rh,k V (sk h+1) ( θf(θTV , ϕh,k) θf(θ, ϕh,k))
+
+(144d H2κ2 2 (H2 log(H/δ) + Cd,log K) + 8d H2κ2 2λC2 Θ) log(d/δ) κ2K + O( 1
+
+(144d H2κ2 2 (H2 log(H/δ) + Cd,log K) + 8d H2κ2 2λC2 Θ) log(d/δ) κ3 1 K + O( 1 K3/2 ).
+
+Published as a conference paper at ICLR 2023
+
+Lemma E.5. Under the same condition as Lemma E.4. With probability 1 δ,
+
+(144d H2κ2 2 (H2 log(H/δ) + Dd,log K + Cd,log K) + 8d H2κ2 2λC2 Θ)(log(d/δ) + Dd,log K) κ3 1 K +O( 1 K3/2 ).
+
+Here Dd,log K := d log(1 + 6CΘ(2κ2 1 + Hκ2)K) + d log(1 + 6CΘHκ2K) +
+
+d log 1 + 288CΘκ2 1(κ1 CΘ + 2 Bκ1κ2)2K2 + d2 log 1 + 288
+
+d Bκ4 1K2 = e O(d2) with e O absorbs Polylog terms.
+
+Proof of Lemma E.5. Deﬁne
+
+h(V, eθ, θ) =
+
+f(eθ, ϕh,k) rh,k V (sk h+1) θf(eθ, ϕh,k) θf(θ, ϕh,k) ,
+
+|h(V1, eθ1, θ1) h(V2, eθ2, θ2)|
+
+[f(eθ1, ϕh,k) V1(sk h+1)] [f(eθ2, ϕh,k) V2(sk h+1)] θf(eθ1, ϕh,k) θf(θ1, ϕh,k)
+
+f(eθ2, ϕh,k) rh,k V2(sk h+1) [ θf(eθ1, ϕh,k) θf(θ1, ϕh,k)] [ θf(eθ2, ϕh,k) θf(θ2, ϕh,k)]
+
+K sup s,a,s
+
+[f(eθ1, ϕ(s, a)) f(eθ2, ϕ(s, a))] [V1(s ) V2(s )] 2 2κ1
+
++KH sup s,a
+
+[ θf(eθ1, ϕ(s, a)) θf(θ1, ϕ(s, a))] [ θf(eθ2, ϕ(s, a)) θf(θ2, ϕ(s, a))] 2
+
+K2κ2 1 eθ1 eθ2 2 + 2Kκ1 V1 V2 + HKκ2 eθ1 eθ2 2 + HKκ2 θ1 θ2 2
+
+=(2κ2 1 + Hκ2)K eθ1 eθ2 2 + 2κ1K V1 V2 + HKκ2 θ1 θ2 2 .
+
+Let Ca be the ϵ/3 (2κ2 1+Hκ2)K -covering net of {θ : θ 2 CΘ}, CV be the ϵ 6κ1K -covering net of V deﬁned in Lemma L.9 and Cb be the ϵ 3Hκ2K -covering net of {θ : θ 2 CΘ}, then by Lemma L.8 and Lemma L.9,
+
+log |Ca| d log(1 + 6CΘ(2κ2 1 + Hκ2)K
+
+ϵ ), log |Cb| d log(1 + 6CΘHκ2K
+
+log CV d log 1 + 288CΘκ2 1(κ1 CΘ + 2 Bκ1κ2)2K2
+
+Further notice with probability 1 δ/2 (by Lemma L.5), for all ﬁxed sets of parameters θ, V satisﬁes
+
+36H2(log(2H/δ)+Cd,log K)+2λC2 Θ κK simultaneously,
+
+|I3 e I3| f(bθh, ϕ(s, a)) Σ 1 h h(b Vh+1, θTb Vh+1, bθh) h(V, θTV , θ) Σ 1 h
+
+K ) h(b Vh+1, θTb Vh+1, bθh) h(V, θTV , θ) Σ 1 h
+
+and θTb Vh+1 bθh 2 q
+
+36H2(log(2H/δ)+Cd,log K)+2λC2 Θ κK with probability 1 δ/2 by Theorem G.2.
+
+Now, choosing ϵ = O(1/K2) and by Lemma E.4 and union bound over covering instances, we obtain with probability 1 δ
+
+(144d H2κ2 2 (H2 log(H/δ) + Dd,log K + Cd,log K) + 8d H2κ2 2λC2 Θ)(log(d/δ) + Dd,log K) κ3 1 K +O( 1 K3/2 ).
+
+Published as a conference paper at ICLR 2023
+
+E.3 BOUNDING THE SECOND TERM I2
+
+In this section, we bound the term
+
+I2 := f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θT b Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1) θ f(bθh, ϕh,k)].
+
+The following Lemma shows that I2 is a higher-order error term with rate e O( 1
+
+Lemma E.6 (Bounding I2). If K satisﬁes K 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ3 1κ2CΘK
+
+K 4λ/κ, then with probability 1 δ
+
+|I2| e O(κ2 1H2d2
+
+κK ) + e O( 1 K3/2 ).
+
+Here e O absorbs constants and Polylog terms.
+
+Proof of Lemma E.6. Step1. Deﬁne ηk(V ) := f(θTV , ϕh,k) f(θTV h+1, ϕh,k) V (sk h+1) + V h+1(sk h+1) and let V ( ) H be any ﬁxed function such that supsk h,ak h,sk h+1 |ηk(V )|
+
+d2 κK ), i.e. arbitrary ﬁxed V function in the neighborhood (measured by ηk) of V h+1.
+
+Then by deﬁnition of T it holds E[ηk(V, θ)|sk h, ak h] = 0. Let the ﬁxed θ Θ be arbitrary and deﬁne xk(θ) = θf(θ, ϕh,k). Next, deﬁne Gh(θ) = PK k=1 f(θ, ϕ(sk h, ak h)) f(θ, ϕ(sk h, ak h)) + λId,
+
+since xk 2 κ1 and |ηk| e O(κ1H2 q
+
+d2 κK ), by self-normalized Hoeffding s inequality (Lemma L.3), with probability 1 δ (recall t := K in Lemma L.3),
+
+k=1 xk(θ)ηk(V )
+
+Gh(θ) 1 e O(κ1H2 r
+
+d log λ + Kκ1
+
+Step2. Deﬁne h(V, θ) := PK k=1 xk(θ)ηk(V ) and H(V, θ) := PK k=1 xk(θ)ηk(V ) Gh(θ) 1, then
+
+note by deﬁnition |ηk(V )| 2H, which implies h(V, θ) 2 2KHκ1 and |ηk(V1) ηk(V2)| |Ph V1 Ph V2| + V1 V2 2 V1 V2 and h(V1, θ1) h(V2, θ2) 2 K max k (2H xk(θ1) xk(θ2) 2 + κ1|ηk(V1) ηk(V2)|)
+
+K(2Hκ2 θ1 θ2 2 + 2κ1 V1 V2 ). Furthermore, Gh(θ1) 1 Gh(θ2) 1 2 Gh(θ1) 1 2 Gh(θ1) Gh(θ2) 2 Gh(θ2) 1 2
+
+f(θ1, ϕh,k) f(θ1, ϕh,k) f(θ2, ϕh,k) f(θ2, ϕh,k) 2
+
+h ( f(θ1, ϕh,k) f(θ2, ϕh,k)) f(θ1, ϕh,k) 2 + f(θ2, ϕh,k) ( f(θ1, ϕh,k) f(θ2, ϕh,k) ) 2
+
+λ2 κ2 θ1 θ2 2 = 2κ1κ2K
+
+λ2 θ1 θ2 2 .
+
+All the above imply
+
+|H(V1, θ1) H(V2, θ2)| q
+
+|h(V1, θ1) Gh(θ1) 1h(V1, θ1) h(V2, θ2) Gh(θ2) 1h(V2, θ2)|
+
+h(V1, θ1) h(V2, θ2) 2 1
+
+λ 2KHκ1 + q
+
+2KHκ1 Gh(θ1) 1 Gh(θ2) 1 2 2KHκ1
+
+λ h(V1, θ1) h(V2, θ2) 2
+
+K(2Hκ2 θ1 θ2 2 + 2κ1 V1 V2 ) 1
+
+2KHκ1 2κ1κ2K
+
+λ2 θ1 θ2 2 2KHκ1
+
+K3H2κ1κ2 1 λ +
+
+8K3H2κ3 1κ2 1 λ2
+
+θ1 θ2 2 + 4
+
+Published as a conference paper at ICLR 2023
+
+Then a ϵ-covering net of {H(V, θ)} can be constructed by the union of ϵ2
+
+8K3H2κ3 1κ2 1 λ2 2 -covering net of {θ Θ} and ϵ2
+
+λ )2 -covering
+
+net of V in Lemma L.9. The covering number Nϵ satisﬁes
+
+log Nϵ d log
+
+1 + 8CΘ 4 q
+
+8K3H2κ3 1κ2 1
+
+1 + 8CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+Step3. First note by deﬁnition in Step2
+
+f(θT b Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+= H(b Vh+1, bθh)
+
+and with probability 1 δ
+
+|ηk(b Vh+1)| =|f(θTb Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1)|
+
+κ1 θTb Vh+1 θ h 2 + b Vh+1 V h+1
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ κK + C
+
+(9) where the second inequality uses θTV h+1 = θ hand the third inequality uses Theorem G.2 and Theo-
+
+rem G.3. The last equal sign is due to Cd,log K e O(d2) (recall Lemma G.1).
+
+Now choosing ϵ = O(1/K) in Step2 and union bound over both equation 9 and covering number in Step2, we obtain with probability 1 δ,
+
+H(b Vh+1, bθh) =
+
+k=1 xk(bθh)ηk(b Vh+1)
+
+Gh(bθh) 1 e O(κ1H2 r
+
+d + d2 = e O(κ1H2d2
+
+(10) where we absorb all the Polylog terms. Meanwhile, by Lemma L.5 with probability 1 δ,
+
+f(bθh, ϕs,a) Σ 1 h 2κ1
+
+Finally, by equation 10 and equation 11 and a union bound, we have with probability 1 δ,
+
+f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θT b Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1) θ f(bθh, ϕh,k)]
+
+f(bθh, ϕs,a) Σ 1 h
+
+f(θT b Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+= f(bθh, ϕs,a) Σ 1 h H(b Vh+1, bθh) 2κ1
+
+K ) e O(κ1H2d2
+
+κK ) = e O(κ2 1H2d2
+
+κK ) + e O( 1 K3/2 )
+
+where the ﬁrst inequality is Cauchy Schwarz inequality.
+
+E.4 BOUNDING THE MAIN TERM I1
+
+In this section, we bound the dominate term
+
+I1 := f(bθh, ϕ(s, a))Σ 1 h [
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)].
+
+Published as a conference paper at ICLR 2023
+
+First of all, by Cauchy Schwarz inequality, we have
+
+|I1| f(bθh, ϕ(s, a)) Σ 1 h
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+(12) Then we have the following Lemma to bound I1.
+
+Lemma E.7. With probability 1 δ,
+
+|I1| 4Hd f(bθh, ϕ(s, a)) Σ 1 h Cδ,log K + e O( κ1 κK ),
+
+where Cδ,log K only contains Polylog terms.
+
+Proof of Lemma E.7. Step1. Let the ﬁxed θ Θ be arbitrary and deﬁne xk(θ) = θf(θ, ϕh,k). Next, deﬁne Gh(θ) = PK k=1 f(θ, ϕ(sk h, ak h)) f(θ, ϕ(sk h, ak h)) + λId, then xk 2 κ1. Also denote ηk := f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1), then E[ηk|sk h, ak h] = 0 and |ηk| H. Now by self-normalized Hoeffding s inequality (Lemma L.3), with probability 1 δ (recall t := K in Lemma L.3),
+
+k=1 xk(θ)ηk
+
+d log λ + Kκ1
+
+Step2. Deﬁne h(θ) := PK k=1 xk(θ)ηk and H(θ) := PK k=1 xk(θ)ηk Gh(θ) 1, then note by deﬁni-
+
+tion |ηk| H, which implies h(θ) 2 KHκ1 and by xk(θ1) xk(θ2) = 2 θθf(ξ, ϕ) (θ1 θ2),
+
+h(θ1) h(θ2) 2 K max k (H xk(θ1) xk(θ2) 2) HKκ2 θ1 θ2 2 .
+
+Furthermore, Gh(θ1) 1 Gh(θ2) 1 2 Gh(θ1) 1 2 Gh(θ1) Gh(θ2) 2 Gh(θ2) 1 2
+
+f(θ1, ϕh,k) f(θ1, ϕh,k) f(θ2, ϕh,k) f(θ2, ϕh,k) 2
+
+λ2 κ2 θ1 θ2 2 = 2κ1κ2K
+
+λ2 θ1 θ2 2 .
+
+All the above imply
+
+|H(θ1) H(θ2)| q
+
+|h(θ1) Gh(θ1) 1h(θ1) h(θ2) Gh(θ2) 1h(θ2)|
+
+h(θ1) h(θ2) 2 1
+
+KHκ1 Gh(θ1) 1 Gh(θ2) 1 2 KHκ1
+
+λ h(θ1) h(θ2) 2
+
+KHκ2 θ1 θ2 2 1
+
+KHκ1 2κ1κ2K
+
+λ2 θ1 θ2 2 KHκ1
+
+4K2H2κ1κ2/λ + q
+
+2K3H2κ3 1κ2/λ2 q
+
+Then a ϵ-covering net of {H(θ)} can be constructed by the union of ϵ2
+
+4K2H2κ1κ2/λ+
+
+2K3H2κ3 1κ2/λ2 2 -covering net of {θ Θ}. By Lemma L.8, the covering
+
+number Nϵ satisﬁes
+
+log Nϵ d log
+
+4K2H2κ1κ2/λ + p
+
+2K3H2κ3 1κ2/λ2 2
+
+Published as a conference paper at ICLR 2023
+
+Step3. First note by deﬁnition in Step2
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+Now choosing ϵ = O(1/K) in Step2 and union bound over the covering number in Step2, we obtain with probability 1 δ,
+
+k=1 xk(bθh)ηk
+
+Gh(bθh) 1 2H
+
+d log λ + Kκ1
+
++ e O(d) + O( 1
+
+where we absorb all the Polylog terms. Combing above with equation 12, we obtain with probability 1 δ,
+
+|I1| f(bθh, ϕ(s, a)) Σ 1 h
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+f(bθh, ϕ(s, a)) Σ 1 h
+
+d log λ + Kκ1
+
++ e O(d) + O( 1
+
+4Hd f(bθh, ϕ(s, a)) Σ 1 h Cδ,log K + e O( κ1 κK ),
+
+where Cδ,log K only contains Polylog terms.
+
+E.5 ANALYZING Hot2 IN EQUATION 8
+
+Lemma E.8. Recall Hot2 := f(bθh, ϕ(s, a))Σ 1 h h e RK(θTb Vh+1) + λθTb Vh+1
+
+i . If the number of
+
+episode K satisﬁes K max n 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+κ o , then with probability 1 δ,
+
+f(bθh, ϕ(s, a))Σ 1 h h e RK(θTb Vh+1) + λθTb Vh+1
+
+κ , 1 κ)d2H2 + d2H3κ3+λκ1CΘ
+
+where e O absorbs all the constants and Polylog terms.
+
+Proof of Lemma E.8. Step1: we ﬁrst show with probability 1 δ f(bθh, ϕ(s, a))Σ 1 h e RK(θTb Vh+1) e O( 1
+
+Recall by plug in θTb Vh+1 in equation 4, we have
+
+Zh(θTb Vh+1|b Vh+1) Zh(bθh|b Vh+1) =
+
+θZh(bθh|b Vh+1)(θTb Vh+1 bθh) + RK(θTb Vh+1), (14)
+
+and by second-order Taylor s Theorem we have
+
+RK(θTb Vh+1) 2 = Zh(θTb Vh+1|b Vh+1) Zh(bθh|b Vh+1)
+
+θZh(bθh|b Vh+1)(θTb Vh+1 bθh) 2
+
+(θTb Vh+1 bθh) 2
+
+θ θ Zh(ξ|b Vh+1)(θTb Vh+1 bθh) 2
+
+2κz2 θTb Vh+1 bθh 2
+
+Published as a conference paper at ICLR 2023
+
+θθZh(θ|b Vh+1) θ=ξ =
+
+n f(ξ, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf(ξ, ϕh,k) o
+
+θ θf(ξ, ϕh,k) θ f(ξ, ϕh,k) + λId
+
+(16) Therefore, we can bound κz2 with κz2 (Hκ3+3κ1κ2)K and this implies with probability 1 δ/2, RK(θTb Vh+1) 2 1
+
+2κz2 θTb Vh+1 bθh 2
+
+2(Hκ3 + 3κ1κ2)K θTb Vh+1 bθh 2
+
+2(Hκ3 + 3κ1κ2)K 36H2(log(H/δ) + Cd,log K) + 2λC2 Θ κK e O((Hκ3 + 3κ1κ2)H2d2/κ).
+
+And by Corollary E.3 with probability 1 δ/2, Σs h(bθh θTb Vh+1) 2 e O(1),
+
+Therefore, by Lemma L.5 and a union bound with probability 1 δ,
+
+| f(bθh, ϕ(s, a)) Σ 1 h e RK(θTb Vh+1)| = f(bθh, ϕ(s, a)) Σ 1 h Σs h(bθh θTb Vh+1) + RK(θTb Vh+1)
+
+f(bθh, ϕ(s, a)) Σ 1 h
+
+Σs h(bθh θTb Vh+1) + RK(θTb Vh+1) Σ 1 h
+
+K ) Σs h(bθh θTb Vh+1) + RK(θTb Vh+1) Σ 1 h
+
+κ , 1 κ)d2H2 + d2H3κ3
+
+where e O absorbs all the constants and Polylog terms. Here the last inequality uses bound for RK(θTb Vh+1) 2 and Σs h(bθh θTb Vh+1) 2.
+
+Step2: By Lemma L.5, with probability 1 δ, f(bθh, ϕ(s, a))Σ 1 h λθTb Vh+1
+
+λ f(bθh, ϕ(s, a)) Σ 1 h
+
+K ) = 4λκ1CΘ
+
+F PROOF OF THEOREM 3.2
+
+Now we are ready to prove Theorem 3.2. In particular, we prove the ﬁrst part. Also, recall that we consider the exact Bellman completeness (ϵF = 0).
+
+F.1 THE FIRST PART
+
+Proof of Theorem 3.2 (ﬁrst part). First of all, from the previous calculation (3), (8), we have Ph b Vh+1(s, a) b Ph b Vh+1(s, a) f(bθh, ϕ(s, a)) θTb Vh+1 bθh + |Hoth,1|
+
+|I1| + |I2| + |I3| + |Hoth,2| + |Hoth,1|
+
+Published as a conference paper at ICLR 2023
+
+Now by Lemma E.5, Lemma E.6, Lemma E.7, Lemma E.8 and Lemma E.1 (and a union bound), with probability 1 δ,
+
+d3H2κ2 2κ2 1 κ3 ) 1
+
+|I2| e O(κ2 1H2d2
+
+κK ) + e O( 1 K3/2 ),
+
+|I1| 4Hd f(bθh, ϕ(s, a)) Σ 1 h Cδ,log K + e O( κ1 κK ),
+
+|Hot2,h| e O
+
+κ , 1 κ)d2H2 + d2H3κ3+λκ1CΘ
+
+|Hot1,h| e O(H2κ2d2
+
+Finally, Plug the above into Lemma D.3, by a union bound over all h [H], we have with probability 1 δ, for any policy π,
+
+h=1 2 Eπ [|I1| + |I2| + |I3| + |Hoth,2| + |Hoth,1|]
+
+f(bθh, ϕ(sh, ah))Σ 1 h f(bθh, ϕ(sh, ah)) ι + e O(Chot
+
+where ι = Cδ,log K only contains Polylog terms and
+
+Chot = κ1H κ + κ2 1H3d2
+
+d3H4κ2 2κ2 1 κ3 +κ2 max(κ1
+
+κ , 1 κ)d2H3+ d2H4κ3 + λκ1CΘ
+
+F.2 THE SECOND PART
+
+Next we prove the second part of Theorem 3.2.
+
+Proof of Theorem 3.2 (second part). Step1. Choose π = π in the ﬁrst part, we have
+
+h=1 8d H Eπ q
+
+θ f(bθh, ϕ(sh, ah))Σ 1 h θf(bθh, ϕ(sh, ah)) ι + e O(Chot
+
+Next, by the triangular inequality of the norm to obtain
+
+θf(bθh, ϕ(sh, ah)) Σ 1 h θf(θ h, ϕ(sh, ah)) Σ 1 h
+
+θf(bθh, ϕ(sh, ah)) θf(θ h, ϕ(sh, ah)) Σ 1 h
+
+= 2 θθf(ξ, ϕ(sh, ah)) bθh θ h Σ 1 h ,
+
+since with probability 1 δ, 2 θθf(ξ, ϕ(sh, ah)) bθh θ h 2 κ2 bθh θ h 2 e O
+
+where the last inequality uses part three of Theorem G.3. Then by a union bound and Lemma L.5, 2 θθf(ξ, ϕ(sh, ah)) bθh θ h Σ 1 h e O κ1κ2H2d
+
+Published as a conference paper at ICLR 2023
+
+Step2. Next, we show with probability 1 δ,
+
+θf(θ h, ϕ(sh, ah)) Σ 1 h 2 θf(θ h, ϕ(sh, ah)) Σ 1 h .
+
+First of all,
+
+k=1 f(bθh, ϕ(s, a)) f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) f(θ h, ϕ(s, a)) ! 2
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) f(bθh, ϕ(s, a)) 2
+
++ f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) f(bθh, ϕ(s, a)) 2
+
+2κ2κ1 bθh θ h 2 e O
+
+Second, by Lemma L.6 with probability 1 δ
+
+Σ h K Eµ[ θf(θ h, ϕ) θf(θ h, ϕ) ] λ
+
+This implies
+
+Eµ[ θf(θ h, ϕ) θf(θ h, ϕ) ] + λ
+
+κ2 1 + λ + 4
+
+and also by Weyl s spectrum theorem and under the condition K 128κ4 1 log(2d/δ)
+
+κ2 , with probability 1 δ
+
+λmin(Σ h K ) λmin Eµ[ θf(θ h, ϕ) θf(θ h, ϕ) ] + λ
+
+then ( Σ h K ) 1 2
+
+κ. Similarly, with probability 1 δ, ( Σh
+
+κ. Then by Lemma L.7,
+
+θf(θ h, ϕ(s, a)) KΣ 1 h 1 + q KΣ 1 h Σ h/K KΣ 1 h Σh/K Σ h/K θf(θ h, ϕ(s, a)) KΣ 1 h
+
+κ2 O(κ2 1 + λ) e O
+
+θf(θ h, ϕ(s, a)) KΣ 1 h
+
+2 θf(θ h, ϕ(s, a)) KΣ 1 h
+
+as long as K e O( (κ2 1+λ)2κ2 2κ2 1H4d2
+
+κ6 ). The above is equivalently to
+
+θf(θ h, ϕ(sh, ah)) Σ 1 h 2 θf(θ h, ϕ(sh, ah)) Σ 1 h .
+
+Published as a conference paper at ICLR 2023
+
+Combining Step1, Step2 and a union bound, we have with probability 1 δ,
+
+h=1 8d H Eπ q
+
+θ f(bθh, ϕ(sh, ah))Σ 1 h θf(bθh, ϕ(sh, ah)) ι + e O(Chot
+
+h=1 8d H Eπ q
+
+θ f(θ h, ϕ(sh, ah))Σ 1 h θf(θ h, ϕ(sh, ah)) ι + e O(Chot
+
+K ) + e O κ1κ2H4d2
+
+h=1 16d H Eπ q
+
+θ f(θ h, ϕ(sh, ah))Σ 1 h θf(θ h, ϕ(sh, ah)) ι + e O(C hot K )
+
+where C hot = Chot + κ1κ2H4d2
+
+G PROVABLE EFFICIENCY BY REDUCTION TO GENERAL FUNCTION APPROXIMATION
+
+In this section, we bound the accuracy of the parameter difference bθh θTb Vh+1
+
+2 via a reduction to General Function Approximation scheme in Chen and Jiang (2019).
+
+Recall the objective
+
+h f θ, ϕ(sk h, ak h) r(sk h, ak h) b Vh+1 sk h+1 i2 + λ
+
+K θ 2 2 (17)
+
+Then by deﬁnition, bθh := arg minθ Θ ℓh(θ) and θTb Vh+1 satisﬁes f(θTb Vh+1, ϕ) = Ph b Vh+1 + δb Vh+1. Therefore, in this case, we have the following lemma:
+
+Lemma G.1. Fix h [H]. With probability 1 δ,
+
+Eµ[ℓh(bθh)] Eµ[ℓh(θTb Vh+1)] 36H2(log(1/δ) + Cd,log K) + λC2 Θ K +
+
+16H3ϵF(log(1/δ) + Cd,log K)
+
+where the expectation over µ is taken w.r.t. (sk h, ak h, sk h+1) k = 1, ..., K only (i.e., ﬁrst compute Eµ[ℓh(θ)] for a ﬁxed θ, then plug-in either bθh+1 or θTb Vh+1). Here
+
+Cd,log(K) := d log(1+24CΘ(H + 1)κ1K)+d log 1 + 288H2CΘ(κ1 CΘ + 2 p
+
+κ1κ2/λ)2K2 +
+
+d2 log 1 + 288H2
+
+dκ2 1K2/λ .
+
+Proof of Lemma G.1. Step1: we ﬁrst prove the case where λ = 0.
+
+Indeed, ﬁx h [H] and any function V ( ) RS. Similarly, deﬁne f V (s, a) := f(θTV , ϕ) = Ph V + δV . For any ﬁxed θ Θ, denote g(s, a) = f(θ, ϕ(s, a)). Then deﬁne10
+
+X(g, V, f V ) := (g(s, a) r V (s ))2 (f V (s, a) r V (s ))2.
+
+Since all episodes are independent of each other, Xk(g, V, f V ) := X(g(sk h, ak h), V (sk h+1), f V (sk h, ak h)) are independent r.v.s and it holds
+
+k=1 Xk(g, V, f V ) = ℓ(g) ℓ(f V ). (18)
+
+10We abuse the notation here to use either X(g, V, f V ) or X(θ, V, f V ). They mean the same quantity.
+
+Published as a conference paper at ICLR 2023
+
+Next, the variance of X is bounded by:
+
+Var[X(g, V, f V )] Eµ[X(g, f, f V )2]
+
+(g(sh, ah) rh V (sh+1))2 (f V (sh, ah) rh V (sh+1))2 2
+
+=Eµ (g(sh, ah) f V (sh, ah))2(g(sh, ah) + f V (sh, ah) 2rh 2V (sh+1))2
+
+4H2 Eµ[(g(sh, ah) f V (sh, ah))2]
+
+4H2 Eµ h (g(sh, ah) rh V (sh+1))2 (f V (sh, ah) rh V (sh+1))2i + 8H3ϵF ( )
+
+=4H2 Eµ[X(g, f, f V )] + 8H3ϵF
+
+where the step ( ) comes from
+
+Eµ h (g(sh, ah) rh V (sh+1))2 (f V (sh, ah) rh V (sh+1))2i
+
+=Eµ [(g(sh, ah) f V (sh, ah)) (g(sh, ah) + f V (sh, ah) 2rh 2V (sh+1))] =Eµ [(g(sh, ah) f V (sh, ah)) (g(sh, ah) f V (sh, ah) + 2f V (sh, ah) 2rh 2V (sh+1))]
+
+=Eµ h (g(sh, ah) f V (sh, ah))2i + Eµ [2(g(sh, ah) f V (sh, ah))EPh[f V (sh, ah) rh V (sh+1) | sh, ah]]
+
+Eµ h (g(sh, ah) f V (sh, ah))2i 2H δV Eµ h (g(sh, ah) f V (sh, ah))2i 2HϵF (19) where the last step uses law of total expectation and the deﬁnition of f V .
+
+Therefore, by Bernstein inequality, with probability 1 δ,
+
+Eµ[X(g, f, f V )] 1
+
+k=1 Xk(g, f, f V )
+
+2Var[X(g, f, f V )] log(1/δ)
+
+K + 4H2 log(1/δ)
+
+8H2Eµ[X(g, f, f V )] log(1/δ)
+
+16H3ϵF log(1/δ)
+
+K + 4H2 log(1/δ)
+
+Now, if we choose g(s, a) := f(bθh, ϕ(s, a)), then bθh minimizes ℓh(θ), therefore, it also minimizes 1 K PK k=1 Xi(θ, b Vh+1, fb Vh+1) and this implies
+
+k=1 Xk(bθh, b Vh+1, fb Vh+1) 1
+
+k=1 Xk(θTb Vh+1, b Vh+1, fb Vh+1) = 0.
+
+Therefore, we obtain
+
+Eµ[X(bθh, b Vh+1, fb Vh+1)]
+
+8H2 Eµ[X(bθh, b Vh+1, fb Vh+1)] log(1/δ)
+
+16H3ϵF log(1/δ)
+
+K +4H2 log(1/δ)
+
+However, the above does not hold with probability 1 δ since bθh and b Vh+1 :=
+
+min{maxa f(bθh+1, ϕ( , a)) q
+
+f(bθh+1, ϕ( , a)) A f(θ, ϕ( , a)), H} (where A is certain sym-
+
+metric matrix with bounded norm) depend on bθh and bθh+1 which are data-dependent. Therefore, we need to further apply covering Lemma L.10 and choose ϵ = O(1/K) and a union bound to obtain with probability 1 δ,
+
+Eµ[X(bθh, b Vh+1, fb Vh+1)]
+
+8H2 Eµ[X(bθh, b Vh+1, fb Vh+1)](log(1/δ) + Cd,log K)
+
+K + 7H2(log(1/δ) + Cd,log K)
+
+16H3ϵF(log(1/δ) + Cd,log K)
+
+Published as a conference paper at ICLR 2023
+
+where Cd,log(K) := log(1+24CΘ(H + 1)κ1K)+d log 1 + 288H2CΘ(κ1 CΘ + 2 p
+
+κ1κ2/λ)2K2 +
+
+d2 log 1 + 288H2
+
+dκ2 1K2/λ .11 Solving this quadratic equation to obtain with probability 1 δ,
+
+Eµ[X(bθh, b Vh+1, fb Vh+1)] 36H2(log(1/δ) + Cd,log K)
+
+16H3ϵF(log(1/δ) + Cd,log K)
+
+Now according to equation 18, by deﬁnition we ﬁnally have with probability 1 δ (recall the expectation over µ is taken w.r.t. (sk h, ak h, sk h+1) k = 1, ..., K only)
+
+Eµ[ℓh(bθh+1)] Eµ[ℓh(θTb Vh+1)] = Eµ[X(bθh, b Vh+1, fb Vh+1)]
+
+36H2(log(1/δ) + Cd,log K)
+
+16H3ϵF(log(1/δ) + Cd,log K)
+
+K + 4HϵF. (20)
+
+Step2. If λ > 0, there is only extra term λ
+
+K bθh 2 θTb Vh+1
+
+K bθh 2 λC2 Θ K in addition to above. This ﬁnishes the proof.
+
+Theorem G.2 (Provable efﬁciency (Part I)). Let Cd,log K be the same as Lemma G.1. Then denote
+
+bd,K,ϵF := q
+
+16H3ϵF(log(1/δ)+Cd,log K)
+
+K + 4HϵF, with probability 1 δ
+
+bθh θTb Vh+1
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ κK +
+
+Proof of Theorem G.2. Apply a union bound in Lemma G.1, we have with probability 1 δ,
+
+Eµ[ℓh(bθh)] Eµ[ℓh(θT b Vh+1)] 36H2(log(H/δ) + Cd,log K) + λC2 Θ K + bd,K,ϵF , h [H]
+
+Eµ[ℓh(bθh) λ
+
+2] Eµ[ℓh(θT b Vh+1) λ
+
+2] 36H2(log(H/δ) + Cd,log K) + 2λC2 Θ K + bd,K,ϵF (21) Now we prove for all h [H],
+
+f(bθh, ϕ( , )) f(θT b Vh+1, ϕ( , )) 2 Eµ
+
+ℓh(bθh) λ bθh 2
+
+ℓh(θT b Vh+1) λ θT b Vh+1
+
+(22) Indeed, similar to equation 20, by deﬁnition we have
+
+ℓh(bθh) λ bθh 2
+
+ℓh(θTb Vh+1) λ θTb Vh+1
+
+= Eµ[X(bθh, b Vh+1, fb Vh+1)]
+
+h f bθh, ϕ(sh, ah) rh b Vh+1(sh+1) i2 h f θTb Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) i2
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2
+
++Eµ h f(bθh, ϕ(sh, ah)) f(θTb Vh+1, ϕ(sh, ah)) f θTb Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) i
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2
+
++Eµ h f(bθh, ϕ(sh, ah)) f(θTb Vh+1, ϕ(sh, ah)) E f θTb Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) sh, ah i
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2 2HϵF
+
+11Here in our realization of Lemma L.9, we set B = 1/λ (since Σ 1 h 2 1/λ).
+
+Published as a conference paper at ICLR 2023
+
+where the third identity uses µ is taken w.r.t. sh, ah, sh+1 (recall Lemma G.1) and law of total expectation. The ﬁrst inequality uses the deﬁnition of θTb Vh+1.
+
+Now apply Assumption 2.3, we have
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2 κ bθh θTb Vh+1
+
+Combine the above with equation 21 and equation 22, we obtain the stated result.
+
+Theorem G.3 (Provable efﬁciency (Part II)). Let Cd,log K be the same as Lemma G.1 and suppose ϵF = 0. Furthermore, suppose λ 1/2C2 Θ and K
+
+max n 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+κ o . Then, with probability 1 δ, h [H],
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+36H2(log(H2/δ) + Cd,log K) + 2λC2 Θ κ + 2H2dκ1 κ
+
+Furthermore, we have with probability 1 δ,
+
+36H2(log(H2/δ) + Cd,log K) + 2λC2 Θ κ + 2H2dκ1 κ
+
+where e O absorbs Polylog terms and higher order terms. Lastly, it also holds for all h [H], w.p. 1 δ bθh θ h 2
+
+72H2(log(H2/δ) + Cd,log K) + 4λC2 Θ κ + 4H2dκ1
+
+Proof of Theorem G.3. Step1: we show the ﬁrst result.
+
+We prove this by backward induction. When h = H + 1, by convention f(bθh, ϕ(s, a)) = f(θ h, ϕ(s, a)) = 0 so the base case holds. Suppose for h + 1, with probability 1 (H h)δ,
+
+it holds true that sups,a f(bθh+1, ϕ(s, a)) f(θ h+1, ϕ(s, a)) Ch+1 q
+
+1 K + a(h + 1), we next consider the case for t = h.
+
+On one hand, by Theorem G.2, we have with probability 1 δ/2,
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+f(bθh, ϕ(s, a)) f(θTb Vh+1, ϕ(s, a)) + sup s,a
+
+f(θTb Vh+1, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+f(ξ, ϕ(s, a)) (bθh θTb Vh+1) + sup s,a
+
+f(θTb Vh+1, ϕ(s, a)) f(θTV h+1, ϕ(s, a))
+
+κ1 bθh θTb Vh+1
+
+2 + sup s,a
+
+Ph,s,a b Vh+1 Ph,s,a V h+1
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ κK + b Vh+1 V h+1 ,
+
+Recall b Vh+1( ) := min{maxa f(bθh+1, ϕ( , a)) Γh( , a), H} and V h+1( ) = maxa f(θ h+1, ϕ( , a)) = min{maxa f(θ h+1, ϕ( , a)), H}, we obtain b Vh+1 V h+1 sup s,a
+
+f(bθh+1, ϕ(s, a)) f(θ h+1, ϕ(s, a)) + sup h,s,a Γh(s, a) (23)
+
+Published as a conference paper at ICLR 2023
+
+Note the above holds true for any generic Γh(s, a). In particular, according to Algorithm 1, we specify
+
+Γh( , ) = d H q
+
+θf(bθh, ϕ( , )) Σ 1 h θf(bθh, ϕ( , )) + e O( 1
+
+and by Lemma L.5, with probability 1 δ,
+
+κK + e O( 1
+
+and by a union bound this implies with probability 1 (H h + 1)δ,
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ κK + 2d Hκ1
+
+κK + e O( 1
+
+1 K + e O( 1
+
+Solving for Ch, we obtain Ch κ1H q
+
+36H2(log(H/δ)+Cd,log K)+2λC2 Θ κ + H 2d Hκ1 κ for all H. By a union bound (replacing δ by δ/H), we obtain the stated result.
+
+Step2: Utilizing the intermediate result equation 23, we directly have with probability 1 δ,
+
+b Vh V h sup s,a
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) + 2d Hκ1
+
+where sups,a f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) can be bounded using Step1.
+
+Step3: Denote M := κ1H q
+
+36H2(log(H2/δ)+Cd,log K)+2λC2 Θ κ + 2H2dκ1 κ
+
+K ), then by
+
+Step1 we have with probability 1 δ (here ξ is some point between bθh and θ h) for all h [H]
+
+M 2 sup s,a
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) 2
+
+Eµ,h[(f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)))2] κ bθh θ h 2
+
+2 where the last inequality is by Assumption 2.3. Solve this to obtain the stated result.
+
+H WITH POSITIVE BELLMAN COMPLETENESS COEFFICIENT ϵF > 0
+
+In Theorem 3.2, we consider the case where ϵF = 0. If ϵF > 0, similar guarantee can be achieved with the measurement of model misspeciﬁcation. For instance, the additional error q
+
+16H3ϵF(log(1/δ)+Cd,log K)
+
+K + 4HϵF will show up in Lemma G.1 (as stated in the current version), q
+
+κ will show up in Lemma G.2. Then the decomposition in equation 3 will incur the extra δb Vh+1 term with δb Vh+1 might not be 0. The analysis with positive ϵF > 0 will make the proofs more intricate but incurs no additional technical challenge. Since the inclusion of this quantity is not our major focus, as a result, we only provide the proof for the case where ϵF = 0 so the readers can focus on the more critical components that characterize the hardness of differentiable function class.
+
+I VFQL AND ITS ANALYSIS
+
+We present the vanilla ﬁtted Q-learning (VFQL) Algorithm 2 as follows. For VFQL, no pessimism is used and we assume bθh Θ without loss of generality.
+
+Published as a conference paper at ICLR 2023
+
+Algorithm 2 Vanilla Fitted Q-Learning (VFQL)
+
+1: Input: Ofﬂine Dataset D = sk h, ak h, rk h, sk h+1 K,H k,h=1. Denote ϕh,k := ϕ(sk h, ak h).
+
+2: Initialization: Set b VH+1( ) 0 and λ > 0. 3: for h = H, H 1, . . . , 1 do
+
+4: Set bθh arg minθ Θ
+
+PK k=1 h f (θ, ϕh,k) rh,k b Vh+1(sk h+1) i2 + λ θ 2 2
+
+5: Set b Qh( , ) min n f(bθh, ϕ( , )), H h + 1 o+
+
+6: Set bπh( | ) arg maxπh b Qh( , ), πh( | )
+
+A, b Vh( ) maxπh b Qh( , ), πh( | )
+
+A 7: end for 8: Output: {bπh}H h=1.
+
+I.1 ANALYSIS FOR VFQL (THEOREM 3.1)
+
+Recall ιh(s, a) := Ph b Vh+1(s, a) b Qh(s, a) and the deﬁnition of Bellman operator D.1. Note min{ , H h + 1}+ is a non-expansive operator, therefore we have
+
+|ιh(s, a)| =|Ph b Vh+1(s, a) b Qh(s, a)| = min n Ph b Vh+1(s, a), H h + 1 o+ min n f(bθh, ϕ( , )), H h + 1 o+
+
+Ph b Vh+1(s, a) f(bθh, ϕ( , )) f(θTb Vh+1) f(bθh, ϕ( , )) + ϵF.
+
+By Lemma D.2, we have for any π,
+
+h=1 Ebπ[ιh(sh, ah)] +
+
+h=1 Eπ[ιh(sh, ah)]
+
+h=1 Ebπ[|ιh(sh, ah)|] +
+
+h=1 Eπ[|ιh(sh, ah)|]
+
+h=1 Ebπ[|f(θT b Vh+1, ϕ( , )) f(bθh, ϕ( , ))|] +
+
+h=1 Eπ[|f(θT b Vh+1, ϕ( , )) f(bθh, ϕ( , ))|] + 2HϵF
+
+Ebπ[|f(θT b Vh+1, ϕ( , )) f(bθh, ϕ( , ))|2] +
+
+Eπ[|f(θT b Vh+1, ϕ( , )) f(bθh, ϕ( , ))|2] + 2HϵF
+
+Eµ,h[|f(θT b Vh+1, ϕ( , )) f(bθh, ϕ( , ))|2] + 2HϵF
+
+(24) where the second inequality uses Cauchy inequality and the third one uses the deﬁnition of concentrability coefﬁcient 2.2.
+
+Next, for VFQL, there is no pessimism therefore the quantity B in Lemma L.10 is zero, hence the covering number applied in Lemma G.1 is bounded by Cd,log(K) e O(d) and
+
+Eµ[ℓh(bθh)] Eµ[ℓh(θTb Vh+1)] 36H2(log(1/δ) + Cd,log K) + λC2 Θ K +
+
+16H3ϵF(log(1/δ) + Cd,log K)
+
+Now leveraging equation 21 and equation 22 in Theorem G.2 to obtain
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2 Eµ
+
+ℓh(bθh) λ bθh 2
+
+ℓh(θTb Vh+1) λ θTb Vh+1
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ K + bd,K,ϵF + 2HϵF
+
+Published as a conference paper at ICLR 2023
+
+Plug the above into equation 24, we obtain with probability 1 δ, for all policy π,
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ K + bd,K,ϵF + 2HϵF + 2HϵF
+
+36H2(log(H/δ) + Cd,log K) + 2λC2 Θ K +
+
+16H3ϵF(log(1/δ) + Cd,log K)
+
+K + 6HϵF + 2HϵF
+
+H2d + λC2 Θ K +
+
+CeﬀH3ϵF + HϵF)
+
+This ﬁnishes the proof of Theorem 3.1.
+
+J PROOFS FOR VAFQL
+
+In this section, we present the analysis for variance-aware ﬁtted Q learning (VAFQL). Throughout the whole section, we assume ϵF = 0, i.e. the exact Bellman-Completeness holds. The algorithm is presented in the following. Before giving the proofs of Theorem 3, we ﬁrst prove some useful lemmas.
+
+Algorithm 3 Variance-Aware Fitted Q Learning (VAFQL)
+
+1: Input: Split dataset D = sk h, ak h, rk h K,H
+
+k,h=1 D = sk h, ak h, rk h K,H
+
+k,h=1. Require β.
+
+2: Initialization: Set b VH+1( ) 0. Denote ϕh,k := ϕ(sk h, ak h), ϕh,k := ϕ( sk h, ak h) 3: for h = H, H 1, . . . , 1 do
+
+4: Set uh arg minθ Θ
+
+PK k=1 h f θ, ϕh,k b Vh+1( sk h+1) i2 + λ θ 2 2
+
+5: Set vh arg minθ Θ
+
+PK k=1 h f θ, ϕh,k b V 2 h+1( sk h+1) i2 + λ θ 2 2
+
+6: Set d Varh b Vh+1 ( , ) = f(vh, ϕ( , ))[0,(H h+1)2] f(uh, ϕ( , ))[0,H h+1] 2
+
+7: Set bσh( , )2 max{1, d Var Ph b Vh+1( , )}
+
+8: Set bθh arg minθ Θ
+
+PK k=1 h f (θ, ϕh,k) rh,k b Vh+1(sk h+1) i2 /bσ2 h(sk h, ak h) + λ θ 2 2
+
+9: Set Λh PK k=1 f(bθh, ϕh,k) f(bθh, ϕh,k) /bσ2(sk h, ak h) + λ I,
+
+10: Set Γh( , ) β q
+
+θf(bθh, ϕ( , )) Λ 1 h θf(bθh, ϕ( , )) + e O( 1
+
+11: Set Qh( , ) f(bθh, ϕ( , )) Γh( , ), b Qh( , ) min Qh( , ), H h + 1 +
+
+12: Set bπh( | ) arg maxπh b Qh( , ), πh( | )
+
+A, b Vh( ) maxπh b Qh( , ), πh( | )
+
+A 13: end for 14: Output: {bπh}H h=1.
+
+J.1 PROVABLE EFFICIENCY FOR VARIANCE-AWARE FITTED Q LEARNING
+
+Recall the objective
+
+h f θ, ϕ(sk h, ak h) r(sk h, ak h) b Vh+1(sk h+1) i2 /bσ2 h(sk h, ak h) + λ
+
+Then by deﬁnition, bθh := arg minθ Θ ℓh(θ) and θTb Vh+1 satisﬁes f(θTb Vh+1, ϕ) = Ph b Vh+1(sk h+1) (recall ϵF = 0). Therefore, in this case, we have the following lemma: Lemma J.1. Fix h [H]. With probability 1 δ,
+
+Eµ[ℓh(bθh)] Eµ[ℓh(θTb Vh+1)] 36H2(log(1/δ) + Cd,log K) + λC2 Θ K
+
+where the expectation over µ is taken w.r.t. (sk h, ak h, sk h+1) k = 1, ..., K only (i.e., ﬁrst compute Eµ[ℓh(θ)] for a ﬁxed θ, then plug-in either bθh+1 or θTb Vh+1). Here
+
+Published as a conference paper at ICLR 2023
+
+Cd,log(K) := d log(1+24CΘ(H + 1)κ1K)+d log 1 + 288H2CΘ(κ1 CΘ + 2 p
+
+κ1κ2/λ)2K2 +
+
+d2 log 1 + 288H2
+
+dκ2 1K2/λ + d log(1 + 16CΘH2κ1K) + d log(1 + 32CΘH3κ1K).
+
+Proof of Lemma J.1. Step1: Consider the case where λ = 0. Indeed, ﬁx h [H] and any function V ( ) RS. Similarly, deﬁne f V (s, a) := f(θTV , ϕ) = Ph V . For any ﬁxed θ Θ, denote g(s, a) = f(θ, ϕ(s, a)). Moreover, for any u, v Θ, deﬁne
+
+σ2 u,v( , ) := max{1, f(v, ϕ( , ))[0,(H h+1)2] f(u, ϕ( , ))[0,H h+1] 2}
+
+Then deﬁne (we omit the subscript u, v of σ2 u,v for the illustration purpose when there is no ambiguity)
+
+X(g, V, f V , σ2) := (g(s, a) r V (s ))2 (f V (s, a) r V (s ))2
+
+σ2u,v(s, a) .
+
+Since all episodes are independent of each other, Xk(g, V, f V ) := X(g(sk h, ak h), V (sk h+1), f V (sk h, ak h), σ2(sk h, ak h)) are independent r.v.s and it holds
+
+k=1 Xk(g, V, f V , σ2) = ℓ(g) ℓ(f V ). (25)
+
+Next, the variance of X is bounded by
+
+Var[X(g, V, f V , σ2)] Eµ[X(g, f, f V , σ2)2]
+
+(g(sh, ah) rh V (sh+1))2 (f V (sh, ah) rh V (sh+1))2 2 /σ2(sh, ah)2
+
+(g(sh, ah) f V (sh, ah))2
+
+σ2(sh, ah) (g(sh, ah) + f V (sh, ah) 2rh 2V (sh+1))2
+
+4H2 Eµ[(g(sh, ah) f V (sh, ah))2
+
+σ2(sh, ah) ]
+
+" (g(sh, ah) rh V (sh+1))2 (f V (sh, ah) rh V (sh+1))2
+
+=4H2 Eµ[X(g, f, f V , σ2)]
+
+( ) follows from that
+
+"f(bθh, ϕ(sh, ah)) f(θTb Vh+1, ϕ(sh, ah))
+
+σ2(sh, ah) E f θTb Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) sh, ah #
+
+Therefore, by Bernstein inequality, with probability 1 δ,
+
+Eµ[X(g, f, f V , σ2)] 1
+
+k=1 Xk(g, f, f V , σ2)
+
+2Var[X(g, f, f V , σ2)] log(1/δ)
+
+K + 4H2 log(1/δ)
+
+8H2Eµ[X(g, f, f V , σ2)] log(1/δ)
+
+K + 4H2 log(1/δ)
+
+Now, if we choose g(s, a) := f(bθh, ϕ(s, a)) and u = uh, v = vh from Algorithm 3, then bθh minimizes ℓh(θ), therefore, it also minimizes 1
+
+K PK k=1 Xi(θ, b Vh+1, fb Vh+1, bσ2 h) and this implies
+
+k=1 Xk(bθh, b Vh+1, fb Vh+1, bσ2 h) 1
+
+k=1 Xk(θTb Vh+1, b Vh+1, fb Vh+1, bσ2 h) = 0.
+
+Published as a conference paper at ICLR 2023
+
+Thus, we obtain
+
+Eµ[X(bθh, b Vh+1, fb Vh+1, bσ2 h)]
+
+8H2 Eµ[X(bθh, b Vh+1, fb Vh+1, bσ2 h)] log(1/δ)
+
+K + 4H2 log(1/δ)
+
+However, the above does not hold with probability 1 δ since bθh, bσ2 h and b Vh+1 :=
+
+min{maxa f(bθh+1, ϕ( , a)) q
+
+f(bθh+1, ϕ( , a)) A f(θ, ϕ( , a)), H} (where A is certain sym-
+
+metric matrix with bounded norm) depend on bθh, bθh+1 which are data-dependent. Therefore, we need to further apply covering Lemma L.11 and choose ϵ = O(1/K) and a union bound to obtain with probability 1 δ,
+
+Eµ[X(bθh, b Vh+1, f b Vh+1, bσ2 h)]
+
+8H2 Eµ[X(bθh, b Vh+1, f b Vh+1, bσ2 h)](log(1/δ) + Cd,log K)
+
+K +4H2(log(1/δ) + Cd,log K)
+
+where Cd,log(K) := d log(1+24CΘ(H + 1)κ1K)+d log 1 + 288H2CΘ(κ1 CΘ + 2 p
+
+κ1κ2/λ)2K2 +
+
+d2 log 1 + 288H2
+
+dκ2 1K2/λ + d log(1 + 16CΘH2κ1K) + d log(1 + 32CΘH3κ1K) (where
+
+we let B = 1/λ since Λ 1 h 2 1/λ). Solving this quadratic equation to obtain with probability 1 δ,
+
+Eµ[X(bθh, b Vh+1, fb Vh+1)] 36H2(log(1/δ) + Cd,log K)
+
+Now according to equation 25, by deﬁnition we ﬁnally have with probability 1 δ (recall the expectation over µ is taken w.r.t. (sk h, ak h, sk h+1) k = 1, ..., K only)
+
+Eµ[ℓh(bθh+1)] Eµ[ℓh(θTb Vh+1)] = Eµ[X(bθh, b Vh+1, fb Vh+1)] 36H2(log(1/δ) + Cd,log K)
+
+where we used f(θTb Vh+1, ϕ) = Ph b Vh+1 = fb Vh+1.
+
+Step2. If λ > 0, there is only extra term λ
+
+K bθh 2 θTb Vh+1
+
+K bθh 2 λC2 Θ K in addition to above. This ﬁnishes the proof.
+
+Theorem J.2 (Provable efﬁciency for VAFQL). Let Cd,log K be the same as Lemma J.1. Then, with probability 1 δ
+
+bθh θTb Vh+1
+
+36H4(log(H/δ) + Cd,log K) + 2λC2 Θ κK , h [H].
+
+Proof of Theorem J.2. Apply a union bound in Lemma J.1, we have with probability 1 δ,
+
+Eµ[ℓh(bθh)] Eµ[ℓh(θTb Vh+1)] 36H2(log(H/δ) + Cd,log K) + λC2 Θ K , h [H]
+
+Eµ[ℓh(bθh) λ
+
+2] Eµ[ℓh(θTb Vh+1) λ
+
+2] 36H2(log(H/δ) + Cd,log K) + 2λC2 Θ K (27)
+
+Now we prove for all h [H],
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2 = Eµ
+
+ℓh(bθh) λ bθh 2
+
+ℓh(θTb Vh+1) λ θTb Vh+1
+
+Published as a conference paper at ICLR 2023
+
+Indeed, identical to equation 26,
+
+ℓh(bθh) λ bθh 2
+
+ℓh(θT b Vh+1) λ θT b Vh+1
+
+= Eµ[X(bθh, b Vh+1, f b Vh+1)]
+
+h f bθh, ϕ(sh, ah) rh b Vh+1(sh+1) i2 /bσ2 h(sh, ah) h f θT b Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) i2 /bσ2 h(sh, ah)
+
+f(bθh, ϕ( , )) f(θT b Vh+1, ϕ( , )) 2 /bσ2 h( , )
+
++Eµ h f(bθh, ϕ(sh, ah)) f(θT b Vh+1, ϕ(sh, ah)) f θT b Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) /bσ2 h(sh, ah) i
+
+f(bθh, ϕ( , )) f(θT b Vh+1, ϕ( , )) 2 /bσ2 h( , )
+
++Eµ h f(bθh, ϕ(sh, ah)) f(θT b Vh+1, ϕ(sh, ah)) E f θT b Vh+1, ϕ(sh, ah) rh b Vh+1(sh+1) sh, ah /bσ2 h(sh, ah) i
+
+f(bθh, ϕ( , )) f(θT b Vh+1, ϕ( , )) 2 /bσ2 h( , )
+
+where the third identity uses law of total expectation and that µ is taken w.r.t. sh, ah, sh+1 only (recall Lemma J.1) so the bσ2 h can be move outside of the conditional expectation.12 The fourth identity uses the deﬁnition of θTb Vh+1 since f(θTb Vh+1, ϕ(s, a)) = Ph,s,a b Vh+1.
+
+Then we have
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2 /bσ2 h( , )
+
+f(bθh, ϕ( , )) f(θTb Vh+1, ϕ( , )) 2 /H2 κ
+
+bθh θTb Vh+1
+
+where the third identity uses µ is over sh, ah only and the last one uses bσ2 h( , ) H2. Combine the above with equation 27 and equation 28, we obtain the stated result.
+
+Theorem J.3 (Provable efﬁciency of VAFQL (Part II)). Let Cd,log K be the same as Lemma J.1. Fur-
+
+thermore, suppose λ 1/2C2 Θ and K max n 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+Then, with probability 1 δ, h [H]
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+36H4(log(H/δ) + Cd,log K) + 2λC2 Θ κ + 2d H3κ1 κ
+
+Furthermore, we have with probability 1 δ,
+
+36H4(log(H/δ) + Cd,log K) + 2λC2 Θ κ + 2d H3κ1 κ
+
+where e O absorbs Polylog terms and higher order terms. Lastly, it also holds for all h [H], w.p. 1 δ
+
+72H4(log(H2/δ) + Cd,log K) + 4λC2 Θ κ + 4H3dκ1
+
+12Recall bσ2 h computed in Algorithm 3 uses an independent copy D .
+
+Published as a conference paper at ICLR 2023
+
+Proof of Theorem J.3. Step1: we show the ﬁrst result.
+
+We prove this by backward induction. When h = H + 1, by convention f(bθh, ϕ(s, a)) = f(θ h, ϕ(s, a)) = 0 so the base case holds. Suppose for h + 1, with probability 1 (H h)δ,
+
+sups,a f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) Ch+1 q
+
+1 K , we next consider the case for t = h.
+
+On one hand, by Theorem J.2, we have with probability 1 δ/2,
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+f(bθh, ϕ(s, a)) f(θTb Vh+1, ϕ(s, a)) + sup s,a
+
+f(θTb Vh+1, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+f(ξ, ϕ(s, a)) (bθh θTb Vh+1) + sup s,a
+
+f(θTb Vh+1, ϕ(s, a)) f(θTV h+1, ϕ(s, a))
+
+κ1 bθh θTb Vh+1
+
+2 + sup s,a
+
+Ph,s,a b Vh+1 Ph,s,a V h+1
+
+36H4(log(H/δ) + Cd,log K) + 2λC2 Θ κK + b Vh+1 V h+1 ,
+
+Recall we have the form b Vh+1( ) := min{maxa f(bθh+1, ϕ( , a)) Γh( , a), H} and V h+1( ) = maxa f(θ h+1, ϕ( , a)) = min{maxa f(θ h+1, ϕ( , a)), H}, we obtain b Vh+1 V h+1 sup s,a
+
+f(bθh+1, ϕ(s, a)) f(θ h+1, ϕ(s, a)) + sup h,s,a Γh(s, a) (29)
+
+Note the above holds true for any generic Γh(s, a). In particular, according to Algorithm 3, we specify
+
+Γh( , ) = d q
+
+θf(bθh, ϕ( , )) Λ 1 h θf(bθh, ϕ( , )) + e O( 1
+
+and by Lemma L.5, with probability 1 δ (note here Σ 1 h is replaced by Λ 1 h and Λ 1 h 2 H2/κ),
+
+and by a union bound this implies with probability 1 (H h + 1)δ,
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a))
+
+36H4(log(H/δ) + Cd,log K) + 2λC2 Θ κK + 2d H2κ1
+
+Solving for Ch, we obtain Ch κ1H q
+
+36H4(log(H/δ)+Cd,log K)+2λC2 Θ κ + H 2d H2κ1 κ for all H. By a union bound (replacing δ by δ/H), we obtain the stated result.
+
+Step2: Utilizing the intermediate result equation 29, we directly have with probability 1 δ,
+
+b Vh V h sup s,a
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) + 2d H2κ1
+
+where sups,a f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) can be bounded using Step1.
+
+Step3: Denote M := κ1H q
+
+36H4(log(H2/δ)+Cd,log K)+2λC2 Θ κ + 2H3dκ1 κ
+
+K ), then by
+
+Step1 we have with probability 1 δ (here ξ is some point between bθh and θ h) for all h [H]
+
+M 2 sup s,a
+
+f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) 2
+
+Eµ[ f(bθh, ϕ(s, a)) f(θ h, ϕ(s, a)) 2 ] κ bθh θ h 2
+
+Published as a conference paper at ICLR 2023
+
+where the last step is by Assumption 2.3. Solving this to obtain the stated result.
+
+J.2 BOUNDING |bσ2 h σ 2 h |
+
+Recall the deﬁnition σ 2 h ( , ) = max{1, [Var Ph V h+1]( , )}. In this section, we bound the term |bσ2 h σ 2 h | := bσ2 h( , ) σ 2 h ( , ) and
+
+uh = arg min θ Θ
+
+h f θ, ϕh,k b Vh+1( sk h+1) i2 + λ
+
+vh = arg min θ Θ
+
+h f θ, ϕh,k b V 2 h+1( sk h+1) i2 + λ
+
+where bσ2 h( , ) := max{1, f(vh, ϕ( , ))[0,(H h+1)2] f(uh, ϕ( , ))[0,H h+1] 2} and true parameters u h, v h satisfy f(u h, ϕ( , )) = EP (s | , )[V h (s )], f(v h, ϕ) = EP (s | , )[V 2 h (s )]. Furthermore, we deﬁne
+
+σ2 b Vh+1( , ) := max{1, [Var Ph b Vh+1]( , )}
+
+and the parameter Expectation operator J : V RS θJV Θ such that: f(θJV , ϕ) = EPh[V (s )], V 2 BF. Note θJV Θ by Bellman completeness, reward r is constant and differentiability (Deﬁnition 1.1) is an additive closed property. By deﬁnition, |bσ2 h σ2 b Vh+1| |f(vh, ϕ) f(θJb V 2 h+1, ϕ)| + |f(uh, ϕ)2 f(θJb Vh+1, ϕ)2|
+
+|f(vh, ϕ) f(θJb V 2 h+1, ϕ)| + 2H |f(uh, ϕ) f(θJb Vh+1, ϕ)|
+
+and |σ 2 h bσ2 h| |f(v h, ϕ) f(vh, ϕ)| + |f(u h, ϕ)2 f(vh, ϕ)2| |f(v h, ϕ) f(vh, ϕ)| + 2H |f(u h, ϕ) f(vh, ϕ)|
+
+We ﬁrst give the following result.
+
+Lemma J.4. Suppose λ 1/2C2 Θ and K max n 512 κ4 1 κ2 log( 2d
+
+δ ) + d log(1 + 4κ3 1κ2CΘK3
+
+Then, with probability 1 δ, h [H],
+
+uh θJb Vh+1
+
+36H2(log(H/δ) + e O(d2)) + 2λC2 Θ κK , h [H],
+
+vh θJb V 2 h+1
+
+36H4(log(H/δ) + e O(d2)) + 2λC2 Θ κK , h [H].
+
+sup s,a |f(uh, ϕ(s, a)) f(u h, ϕ(s, a))|
+
+36H2(log(H2/δ) + e O(d2)) + 2λC2 Θ κ + 2H2dκ1 κ
+
+sup s,a |f(vh, ϕ(s, a)) f(v h, ϕ(s, a))|
+
+36H4(log(H2/δ) + e O(d2)) + 2λC2 Θ κ + 2H3dκ1 κ
+
+The above directly implies for all h [H], with probability 1 δ,
+
+|σ 2 h bσ2 h|
+
+36H4(log(H2/δ) + e O(d2)) + 2λC2 Θ κ + 6H4dκ1 κ
+
+|bσ2 h σ2 b Vh+1| 3Hκ1
+
+36H4(log(H/δ) + e O(d2)) + 2λC2 Θ κK .
+
+Published as a conference paper at ICLR 2023
+
+Proof of Lemma J.4. In fact, the proof follows a reduction from the provable efﬁciency procedure conducted in Section G. This is due to the regression procedure in equation 30 is the same as the procedure equation 17 except the parameter Bellman operator T is replaced by the parameter Expectation operator J (recall here ϕh,k uses the independent copy D and e O(d2) comes from the covering argument.). Concretely, the X(g, V, f V ) used in Lemma G.1 will be modiﬁed to X(g, V, f V ) = (g(s, a) V (s ))2 (f(θJV , ϕ(s, a)) V (s ))2 by removing reward information and the decomposition
+
+Eµ (g(sh, ah) V (sh+1))2 (f(θJV , ϕ(sh, ah)) V (sh+1))2 = Eµ (g(sh, ah) f(θJV , ϕ(sh, ah)))2
+
+holds true. Then with probability 1 δ,
+
+|σ 2 h bσ2 h| |f(v h, ϕ) f(vh, ϕ)| + 2H |f(u h, ϕ) f(vh, ϕ)|
+
+36H4(log(H2/δ) + e O(d2)) + 2λC2 Θ κ + 6H4dκ1 κ
+
+|bσ2 h σ2 b Vh+1| |f(vh, ϕ) f(θJb V 2 h+1, ϕ)| + 2H |f(uh, ϕ) f(θJb Vh+1, ϕ)|
+
+κ1 vh θJb V 2 h+1
+
+2 + 2Hκ1 uh θJb Vh+1
+
+36H4(log(H/δ) + e O(d2)) + 2λC2 Θ κK .
+
+J.3 PROOF OF THEOREM 4.1
+
+In this section, we sketch the proof of Theorem 4.1 since the most components are identical to Theorem 3.2. We will focus on highlighting the difference for obtaining the tighter bound.
+
+First of all, Recall in the ﬁrst-order condition, we have
+
+h f (θ, ϕh,k) rh,k b Vh+1 sk h+1 i2
+
+bσ2 h(sk h, ak h) + λ θ 2 2
+
+= 0, h [H].
+
+Therefore, if we deﬁne the quantity Zh( , ) Rd as
+
+Zh(θ|V, σ2) =
+
+f (θ, ϕh,k) rh,k V sk h+1
+
+σ(sk h, ak h) f(θ, ϕh,k)
+
+σ(sk h, ak h) + λ θ, θ Θ, V 2 H,
+
+then we have Zh(bθh|b Vh+1, bσ2 h) = 0.
+
+According to the regression oracle (Line 8 of Algorithm 3), the estimated Bellman operator b Ph maps b Vh+1 to bθh, i.e. b Ph b Vh+1 = f(bθh, ϕ). Therefore (recall Deﬁnition D.1)
+
+Ph b Vh+1(s, a) b Ph b Vh+1(s, a) = Ph b Vh+1(s, a) f(bθh, ϕ(s, a))
+
+=f(θTb Vh+1, ϕ(s, a)) f(bθh, ϕ(s, a))
+
+= f(bθh, ϕ(s, a)) θTb Vh+1 bθh + Hoth,1,
+
+where we apply the ﬁrst-order Taylor expansion for the differentiable function f at point bθh and Hoth,1 is a higher-order term. Indeed, the following Lemma E.1 bounds the Hoth,1 term with e O( 1
+
+Published as a conference paper at ICLR 2023
+
+Lemma J.5. Recall the deﬁnition (from the above decomposition) Hoth,1 := f(θTb Vh+1, ϕ(s, a))
+
+f(bθh, ϕ(s, a)) f(bθh, ϕ(s, a)) θTb Vh+1 bθh , then with probability 1 δ,
+
+|Hoth,1| e O( 1
+
+K ), h [H].
+
+Proof. The proof is identical to that of Lemma E.1 but with the help of Lemma J.2.
+
+Next, according to the expansion of Zh(θ|b Vh+1, bσ2 h), we have
+
+f(bθh, ϕ(s, a)) θTb Vh+1 bθh = I1 + I2 + I3 + Hot2, (32)
+
+Hot2 := f(bθh, ϕ(s, a))Λ 1 h h e RK(θTb Vh+1) + λθTb Vh+1
+
+f(bθh, ϕh,k) rh,k b Vh+1(sk h+1) 2 θθf(bθh, ϕh,k)
+
+bσ2(sk h, ak h)
+
+θf(bθh, ϕh,k) θ f(bθh,k, ϕh,k) bσ2(sk h, ak h) + λId
+
+e RK(θTb Vh+1) = Λs h(bθh θTb Vh+1) + RK(θTb Vh+1)
+
+where RK(θTb Vh+1) is the second order residual that is bounded by e O(1/K) and
+
+I1 = f(bθh, ϕ(s, a))Λ 1 h
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+bσ2 h(sk h, ak h)
+
+I2 = f(bθh, ϕ(s, a))Λ 1 h
+
+f(θT b Vh+1, ϕh,k) f(θTV h+1, ϕh,k) b Vh+1(sk h+1) + V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+bσ2 h(sk h, ak h)
+
+I3 = f(bθh, ϕ(s, a))Λ 1 h
+
+f(θT b Vh+1, ϕh,k) rh,k b Vh+1(sk h+1) θ f(θT b Vh+1, ϕh,k) θ f(bθh, ϕh,k)
+
+bσ2 h(sk h, ak h)
+
+Similar to the PFQL case, I2, I3, Hot2 can be bounded to have order O(1/K) via provably efﬁciency theorems in Section J.1 and in particular, the inclusion of σ2 u,v will not cause additional order in d.13 Now we prove the result for the dominate term I1.
+
+Lemma J.6. With probability 1 δ,
+
+|I1| 4Hd f(bθh, ϕ(s, a)) Σ 1 h Cδ,log K + e O( κ1 κK ),
+
+where Cδ,log K only contains Polylog terms.
+
+Proof of Lemma J.6. First of all, by Cauchy Schwarz inequality, we have
+
+|I1| f(bθh, ϕ(s, a)) Λ 1 h
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+bσ2 h(sk h, ak h)
+
+(33) Recall that σ2 u,v( , ) := max{1, f(v, ϕ( , ))[0,(H h+1)2] f(u, ϕ( , ))[0,H h+1] 2}.
+
+13Note in Lemma L.11, we only have additive terms that has the same order has Lemma L.10.
+
+Published as a conference paper at ICLR 2023
+
+Step1. Let the ﬁxed θ Θ be arbitrary and ﬁxed u, v such that σ2 u,v( , ) 1 2σ2 u h,v h( , ) =
+
+1 2σ 2 h ( , ) and deﬁne xk(θ, u, v) = θf(θ, ϕh,k)/σu,v(sk h, ak h). Next, deﬁne Gu,v(θ) = PK k=1 f(θ, ϕ(sk h, ak h)) f(θ, ϕ(sk h, ak h)) /σ2 u,v(sk h, ak h) + λId, then xk 2 κ1. Also denote ηk := [f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1)]/σu,v(sk h, ak h), then E[ηk|sk h, ak h] = 0 and
+
+Var[ηk|sk h, ak h] = Var[f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1)|sk h, ak h]
+
+σ2u,v(sk h, ak h)
+
+2Var[f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1)|sk h, ak h]
+
+σ 2 h (sk h, ak h)
+
+=2[Var Ph V h+1](sk h, ak h) σ 2 h (sk h, ak h) 2,
+
+then by Self-normalized Bernstein s inequality (Lemma L.4), with probability 1 δ,
+
+k=1 xk(θ, u, v)ηk
+
+G(θ,u,v) 1 16
+
+d log 1 + Kκ2 1 λd
+
++4ζ log 4K2
+
+where |ηk| ζ with ζ = 2 maxs,a,s |f(θTV h+1,ϕ(s,a)) r V h+1(s )|
+
+σ h(s,a) and the last inequality uses
+
+Step2. Deﬁne h(θ, u, v) := PK k=1 xk(θ, u, v)ηk(u, v) and H(θ, u, v) := h(θ, u, v) Gu,v(θ) 1,
+
+h(θ1, u1, v1) h(θ2, u2, v2) 2 K max k (xk ηk)(θ1, u1, v1) (xk ηk)(θ2, u2, v2) 2
+
+f(θ1, ϕh,k) f(θ2, ϕh,k)
+
+σ2u1,v1(sk h, ak h)
+
+σ2 u1,v1(sk h, ak h) σ2 u2,v2(sk h, ak h) σ2u1,v1(sk h, ak h)σ2u2,v2(sk h, ak h)
+
+KHκ1 θ1 θ2 2 + KHκ1 σ2 u1,v1 σ2 u2,v2 2 Furthermore, Gh(θ1, u1, v1) 1 Gh(θ2, u2, v2) 1 2 Gh(θ1, u1, v1) 1 2 Gh(θ1, u1, v1) Gh(θ2, u2, v2) 2 Gh(θ2, u2, v2) 1 2
+
+f(θ1, ϕh,k) f(θ1, ϕh,k)
+
+σ2u1,v1(sk h, ak h) f(θ2, ϕh,k) f(θ2, ϕh,k)
+
+σ2u2,v2(sk h, ak h)
+
+λ2 Kκ2κ1 θ1 θ2 2 + Kκ2 1 σ2 u1,v1 σ2 u2,v2 2
+
+All the above imply
+
+|H(θ1, u1, v1) H(θ2, u2, v2)| p
+
+|h(θ1, u1, v1) Gu1,v1(θ1) 1h(θ1, u1, v1) h(θ2, u2, v2) Gu2,v2(θ2) 1h(θ2, u2, v2)|
+
+h(θ1, u1, v1) h(θ2, u2, v2) 2 1
+
+KHκ1 Gu1,v1(θ1) 1 Gu2,v2(θ2) 1 2 KHκ1
+
+λ) h(θ1, u1, v1) h(θ2, u2, v2) 2
+
+KHκ1( θ1 θ2 2 + σ2u1,v1 σ2u2,v2 2) 1
+
+K2H2κ2 1 Kκ1
+
+λ2 κ2 θ1 θ2 2 + κ1 σ2u1,v1 σ2u2,v2 2
+
+4K2H2κ2 1/λ + q
+
+K3H2κ3 1κ2/λ2 q
+
+θ1 θ2 2 + q
+
+4K2H2κ2 1/λ + q
+
+K3H2κ4 1/λ2 q σ2u1,v1 σ2u2,v2 2
+
+|σ2 u1,v1(s, a) σ2 u2,v2(s, a)| |f(v1, ϕ(s, a)) f(v2, ϕ(s, a))| + 2H |f(u1, ϕ(s, a)) f(u2, ϕ(s, a))|
+
+κ1 v1 v2 2 + 2Hκ1 u1 u2 2 ,
+
+Then a ϵ-covering net of {H(θ, u, v)} can be constructed by the union of covering net for θ, u, v and by Lemma L.8, the covering number Nϵ satisﬁes (where e O absorbs Polylog terms)
+
+log Nϵ e O(d)
+
+Published as a conference paper at ICLR 2023
+
+Step3. First note by deﬁnition in Step2
+
+f(θTV h+1, ϕh,k) rh,k V h+1(sk h+1) θ f(bθh, ϕh,k)
+
+bσ2 h(sk h, ak h)
+
+= H(bθh, uh, vh)
+
+Now choosing ϵ = O(1/K) in Step2 and union bound over the covering number in Step2, we obtain with probability 1 δ (recall
+
+H(bθh, uh, vh) 16
+
+d log 1 + Kκ2 1 λd
+
++ e O(d)] + 4ζ[log 4K2
+
++ e O(d)] + O( 1
+
+e O(d) + O( 1
+
+where we absorb all the Polylog terms. Combing above with equation 33, we obtain with probability 1 δ,
+
+|I1| f(bθh, ϕ(s, a)) Λ 1 h H(bθh, uh, vh)
+
+f(bθh, ϕ(s, a)) Λ 1 h e O(d) + O( 1
+
+e O d f(bθh, ϕ(s, a)) Λ 1 h
+
++ e O( κ1 κK ),
+
+Combing dominate term I1 (via Lemma J.6) and all other higher order terms we can obtain the ﬁrst result together with Lemma D.3.
+
+The proof of the second result is also very similar to the proofs in Section F.2. Concretely, when picking π = π , we can convert the quantity q
+
+θ f(bθh, ϕ(sh, ah))Λ 1 h θf(bθh, ϕ(sh, ah))
+
+θ f(θ h, ϕ(sh, ah))Λ 1 h θf(θ h, ϕ(sh, ah))
+
+using Theorem J.3, and convert q
+
+θ f(θ h, ϕ(sh, ah))Λ 1 h θf(θ h, ϕ(sh, ah))
+
+θ f(θ h, ϕ(sh, ah))Λ 1 h θf(θ h, ϕ(sh, ah))
+
+using Lemma J.4.
+
+K THE LOWER BOUND
+
+Theorem K.1 (Restatement of Theorem 4.2). Specifying the model to have linear representation f = θ, ϕ . There exist a pair of universal constants c, c > 0 such that given dimension d, horizon H and sample size K > c d3, one can always ﬁnd a family of MDP instances such that for any algorithm bπ
+
+inf bπ sup M M EM v vbπ c
+
+θ f(θ h, ϕ( , ))(Λ ,p h ) 1 θf(θ h, ϕ( , )) , (34)
+
+where Λ ,p h = E h PK k=1 θf(θ h,ϕ(sk h,ak h)) θf(θ h,ϕ(sk h,ak h))
+
+Varh(V h+1)(sk h,ak h)
+
+Remark K.2. Note Theorem 4.2 is a valid lower bound for comparison. This is because the upper bound result holds true for all model f such that the corresponding F satisﬁes Assumption 2.1, 2.3. Therefore, for the lower bound construction it sufﬁces to ﬁnd one model f such that the lower bound equation 34 holds. Here we simply choose the linear function approximation.
+
+Published as a conference paper at ICLR 2023
+
+K.1 REGARDING THE PROOF OF LOWER BOUND
+
+The proof of Theorem 4.2 can be done via a reduction to linear function approximation lower bound. In fact, it can be directly obtained from Theorem 3.5 of Yin et al. (2022), and the original proof comes from Theorem 2 of Zanette et al. (2021).
+
+Concretely, all the proofs in Theorem 3.5 of Yin et al. (2022) follows and the only modiﬁcation is to replace q
+
+Eπ [ϕ] (Λ h) 1 Eπ [ϕ] 1
+
+2 ϕ (+1, uh) (Λ ,p h ) 1 + 1
+
+2 ϕ ( 1, uh) (Λ ,p h ) 1
+
+in Section E.5 by
+
+ϕ( , ) (Λ ,p h ) 1ϕ( , ) i = 1
+
+ϕ(+1, uh) (Λ ,p h ) 1 + 1
+
+ϕ( 1, uh) (Λ ,p h ) 1,
+
+and the ﬁnal result holds with ϕ( , ) = θf(θ h, ϕ( , )) by the reduction f = θ, ϕ .
+
+L AUXILIARY LEMMAS
+
+Lemma L.1 (k-th Order Mean Value Form of Taylor s Expansion). Let k 1 be an integer and let function f : Rd R be k times differentiable and continuous over the compact domain Θ Rd. Then for any x, θ Θ, there exists ξ in the line segment of x and θ, such that
+
+f(x) f(θ) = f(θ) (x θ) + 1
+
+2!(x θ) 2 θθf(θ)(x θ) + . . . + 1 (k 1)! k 1f(θ) O (x θ) k 1
+
+k! kf(ξ) O (x θ) k .
+
+Here kf(θ) denotes k-dimensional tensor and N denotes tensor product. Lemma L.2 (Vector Hoeffding s Inequality). Let X = (X1, . . . , Xd) be d-dimensional vector Random Variable with E[X] = 0 and X 2 R. X(1), . . . , X(n) s are n samples. Then with probability 1 δ, 1 n
+
+Proof of Lemma L.2. Since X 2 R implies |Xj| R, by the univariate Hoeffding s inequality, for a ﬁxed j {1, ..., d}, denote Yj := 1
+
+n Pn i=1 X(i) j . Then with probability 1 δ (note |X(i) j | R),
+
+By a union bound,
+
+i s.t. |Yj| 2
+
+P i Y 2 j 4R2
+
+Lemma L.3 (Hoeffding inequality for self-normalized martingales (Abbasi-Yadkori et al., 2011)). Let {ηt} t=1 be a real-valued stochastic process. Let {Ft} t=0 be a ﬁltration, such that ηt is Ftmeasurable. Assume ηt also satisﬁes ηt given Ft 1 is zero-mean and R-subgaussian, i.e.
+
+λ R, E eληt | Ft 1 eλ2R2/2
+
+Published as a conference paper at ICLR 2023
+
+Let {xt} t=1 be an Rd-valued stochastic process where xt is Ft 1 measurable and xt L. Let Λt = λId + Pt s=1 xsx s . Then for any δ > 0, with probability 1 δ, for all t > 0,
+
+2 log λ + t L
+
+Lemma L.4 (Bernstein inequality for self-normalized martingales (Zhou et al., 2021a)). Let {ηt} t=1 be a real-valued stochastic process. Let {Ft} t=0 be a ﬁltration, such that ηt is Ft-measurable. Assume ηt also satisﬁes
+
+|ηt| R, E [ηt | Ft 1] = 0, E η2 t | Ft 1 σ2.
+
+Let {xt} t=1 be an Rd-valued stochastic process where xt is Ft 1 measurable and xt L. Let Λt = λId + Pt s=1 xsx s . Then for any δ > 0, with probability 1 δ, for all t > 0,
+
+d log 1 + t L2
+
++ 4R log 4t2
+
+Lemma L.5. Let f(θ, ϕ( , )) : S A Rd be a bounded function s.t. supθ Θ f(θ, ϕ( , )) 2 κ1. If K satisﬁes
+
+K max 512κ4 1 κ2
+
+δ ) + d log(1 + 4κ1B2κ2CΘK3
+
+Then with probability at least 1 δ, for all u 2 B simultaneously, it holds that
+
+where Σh = PK k=1 f(bθh, ϕ(sk h, ak h)) f(bθh, ϕ(sk h, ak h)) + λId.
+
+Proof of Lemma L.5. For a ﬁxed θ, deﬁne G = PK k=1 f(θ, ϕ(sk h, ak h)) f(θ, ϕ(sk h, ak h)) + λId, and G = Eµ[ f(θ, ϕ(sh, ah)) f(θ, ϕ(sh, ah)) ], then by Lemma H.5. of Min et al. (2021), as long as
+
+K max{512κ4 1 G 1 2 log(2d
+
+δ ), 4λ G 1 2}, (35)
+
+then with probability 1 δ, for all u Rd simultaneously, u G 1 2
+
+K u G 1. As a corollary, if we constraint u to the subspace u 2 B, then we have: with probability 1 δ, for all {u Rd : u 2 B} simultaneously,
+
+K u G 1 = 2
+
+u G 1u 2B p
+
+Next, for any θ, deﬁne
+
+hu(θ) := u G 1 = p
+
+v u u tu K X
+
+k=1 f(θ, ϕ(sk h, ak h)) f(θ, ϕ(sk h, ak h)) + λId
+
+and G(θ) = PK k=1 f(θ, ϕ(sk h, ak h)) f(θ, ϕ(sk h, ak h)) + λId, we have for any θ1, θ2
+
+G(θ1) G(θ2) 2
+
+f(θ1, ϕ(sk h, ak h)) f(θ2, ϕ(sk h, ak h)) f(θ1, ϕ(sk h, ak h))
+
+k=1 f(θ2, ϕ(sk h, ak h)) f(θ1, ϕ(sk h, ak h)) f(θ2, ϕ(sk h, ak h))
+
+Kκ2κ1 θ1 θ2 2 + Kκ2κ1 θ1 θ2 2 2Kκ2κ1 θ1 θ2 2 .
+
+Published as a conference paper at ICLR 2023
+
+Use the basic inequality for a, b > 0 | a
+
+sup u |hu(θ1) hu(θ2)| sup u
+
+q u G(θ1) 1 G(θ2) 1 u q
+
+B2 G(θ1) 1 G(θ2) 1 2
+
+B2 G(θ1) 1 2 G(θ1) G(θ2) 2 G(θ2) 1 2
+
+λ2Kκ2κ1 θ1 θ2 2 1 λ =
+
+2B2Kκ1κ2 θ1 θ2 2
+
+Therefore, the ϵ-covering net of {h(θ) : θ Θ} is implies by the λ2ϵ2 2KB2κ1κ2 -covering net of {θ : θ Θ}, so by Lemma L.8, the covering number Nϵ satisﬁes
+
+log Nϵ d log(1 + 4B2Kκ1κ2CΘ
+
+Select θ = bθh. Choose ϵ = O(1/K) and by a union bound over equation 36 to get with probability 1 δ, for all u 2 B (note By Assumption 2.3
+
+G 1 2 1/κ),
+
+if (union bound over the condition equation 35)
+
+K max 512κ4 1 κ2
+
+δ ) + d log(1 + 4κ1B2κ2CΘK3
+
+where this condition is satisﬁed by the Lemma statement.
+
+Lemma L.6. let ϕ : S A Rd satisﬁes ϕ(s, a) C for all s, a S A. For any K > 0, λ > 0, deﬁne GK = PK k=1 ϕ(sk, ak)ϕ(sk, ak) + λId where (sk, ak) s are i.i.d samples from some distribution ν. Then with probability 1 δ, GK
+
+Proof of Lemma L.6. See Lemma H.5 of Yin et al. (2022) or Lemma H.4 of Lemma Min et al. (2021) for details.
+
+Lemma L.7 (Lemma H.4 in Yin et al. (2022)). Let Λ1 and Λ2 Rd d are two positive semi-deﬁnite matrices. Then: Λ 1 1 Λ 1 2 + Λ 1 1 Λ 1 2 Λ1 Λ2 and
+
+ϕ Λ 1 1 1 + q Λ 1 2 Λ2 Λ 1 1 Λ1 Λ2 ϕ Λ 1 2 .
+
+for all ϕ Rd.
+
+L.1 COVERING ARGUMENTS
+
+Lemma L.8. (Covering Number of Euclidean Ball) For any ϵ > 0, the ϵ-covering number of the Euclidean ball in Rd with radius R > 0 is upper bounded by (1 + 2R/ϵ)d. Lemma L.9. Deﬁne V to be the class mapping S to R with the parametric form
+
+V ( ) := min{max a f(θ, ϕ( , a)) q
+
+f(θ, ϕ( , a)) A f(θ, ϕ( , a)), H}
+
+where the parameter spaces are {θ : θ 2 CΘ} and {A : A 2 B}. Let N V ϵ be the covering number of ϵ-net with respect to l distance, then we have
+
+log N V ϵ d log 1 + 8CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+Published as a conference paper at ICLR 2023
+
+Proof of Lemma L.9.
+
+sup s |V1(s) V2(s)|
+
+f(θ1, ϕ(s, a)) p
+
+f(θ1, ϕ(s, a)) A1 f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a)) + p
+
+f(θ2, ϕ(s, a)) A2 f(θ2, ϕ(s, a))
+
+f(ξ, ϕ(s, a)) (θ1 θ2) p
+
+f(θ1, ϕ(s, a)) A1 f(θ1, ϕ(s, a)) + p
+
+f(θ2, ϕ(s, a)) A2 f(θ2, ϕ(s, a))
+
+κ1 θ1 θ2 2 + sup s,a
+
+f(θ1, ϕ(s, a)) A1 f(θ1, ϕ(s, a)) p
+
+f(θ2, ϕ(s, a)) A2 f(θ2, ϕ(s, a))
+
+κ1 θ1 θ2 2 + sup s,a
+
+|[ f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a))] A1 f(θ1, ϕ(s, a))|
+
+| f(θ2, ϕ(s, a)) (A1 A2) f(θ1, ϕ(s, a))| + sup s,a
+
+| f(θ2, ϕ(s, a)) A2 [ f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a))]|
+
+κ1 θ1 θ2 2 + 2 sup s,a
+
+f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a)) 2 B κ1 + q
+
+κ2 1 A1 A2 2
+
+κ1 θ1 θ2 2 + 2 sup s,a
+
+f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a)) 2 B κ1 + q
+
+κ2 1 A1 A2 2
+
+κ1 θ1 θ2 2 + 2 sup s,a
+
+f(θ1, ϕ(s, a)) 2 θ1 θ2 2 B κ1 + q
+
+κ2 1 A1 A2 2
+
+κ1 θ1 θ2 2 + 2 q
+
+κ2 θ1 θ2 2 B κ1 + q
+
+κ2 1 A1 A2 2
+
+θ1 θ2 2 + κ1 q
+
+θ1 θ2 2 + κ1 q
+
+Here F is Frobenius norm. Let Cθ be the ϵ2
+
+4(κ1 CΘ+2 Bκ1κ2)2 -net of space {θ : θ 2 CΘ}
+
+and Cw be the ϵ2
+
+4κ2 1 -net of the space {A : A F
+
+d B}, then by Lemma L.8,
+
+|Cw| 1 + 8CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+Therefore, the covering number of space V satisﬁes
+
+log N V ϵ log(|Cw| |CA|) d log 1 + 8CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+Lemma L.10 (Covering of Eµ(X(g, V, f))). Deﬁne
+
+X(θ, θ ) := (f(θ, ϕ(s, a)) r Vθ (s ))2 (f Vθ (s, a) r Vθ (s ))2,
+
+where f V := Ph V +δV and V (s) has form Vθ(s) that belongs to V (as deﬁned in Lemma L.9). Here X(θ, θ ) is a function of s, a, r, s as well, and we suppress the notation for conciseness only. Then the function class H = {h(θ, θ ) := Eµ[X(θ, θ )]| θ 2 CΘ, Vθ V} has the covering number of (ϵ + 4HϵF)-net bounded by
+
+d log(1+24CΘ(H + 1)κ1
+
+ϵ )+d log 1 + 288H2CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+Proof of Lemma L.10. First of all,
+
+X(θ, θ ) =f(θ, ϕ(s, a))2 f Vθ (s, a)2 2f(θ, ϕ(s, a)) (r + Vθ (s )) + 2f Vθ (s, a) (r + Vθ (s )),
+
+Published as a conference paper at ICLR 2023
+
+For any (θ1, θ 1), (θ2, θ 2),
+
+|X(θ1, θ 1) X(θ2, θ 2)| |f(θ1, ϕ(s, a))2 f(θ2, ϕ(s, a))2|
+
++|f Vθ 1 (s, a)2 f Vθ 2 (s, a)2| + 2|f Vθ 1 (s, a) f Vθ 2 (s, a)| (r + Vθ 1(s ))
+
++2f Vθ 2 (s, a) |Vθ 1(s ) Vθ 2(s )| + 2|f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a))| (r + Vθ 1(s ))
+
++2|f(θ2, ϕ(s, a))| |Vθ 1(s ) Vθ 2(s )|
+
+2H |f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a))| + 2H |f Vθ 1 (s, a) f Vθ 2 (s, a)|
+
++4H |Vθ 1(s ) Vθ 2(s )| + 4(H + 1) |f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a))|
+
+(6H + 1) |f(θ1, ϕ(s, a)) f(θ2, ϕ(s, a))| + 2H max s |Vθ 1(s ) Vθ 2(s )| + 4HϵF
+
++4H |Vθ 1(s ) Vθ 2(s )|
+
+(6H + 1) f(ξ, ϕ(s, a)) 2 θ1 θ2 2 + 6H Vθ 1 Vθ 2 + 4HϵF
+
+(6H + 1)κ1 θ1 θ2 2 + 6H Vθ 1 Vθ 2 + 4HϵF
+
+where the second inequality comes from f V = Ph V +δV . Note the above holds true for all s, a, r, s , therefore it implies
+
+|Eµ[X(θ1, θ 1)] Eµ[X(θ2, θ 2)]| sup s,a,s |X(θ1, θ 1) X(θ2, θ 2)|
+
+(6H + 1)κ1 θ1 θ2 2 + 6H Vθ 1 Vθ 2 + 4HϵF
+
+Now let C1 be the ϵ 12(H+1)κ1 -net of {θ : θ 2 CΘ} and C2 be the ϵ/6H-net of V, applying Lemma L.8 and Lemma L.9 to obtain
+
+log |C1| d log(1+24CΘ(H + 1)κ1
+
+ϵ ), log |C2| d log 1 + 288H2CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+which implies the covering number of H to be bounded by
+
+log |C1| |C2| d log(1+24CΘ(H + 1)κ1
+
+ϵ )+d log 1 + 288H2CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
+Lemma L.11. Denote σ2 u,v( , ) := max{1, f(v, ϕ( , ))[0,(H h+1)2] f(u, ϕ( , ))[0,H h+1] 2} and deﬁne
+
+X(θ, θ , u, v) := (f(θ, ϕ(s, a)) r Vθ (s ))2 (f Vθ (s, a) r Vθ (s ))2
+
+σ2u,v(s, a) ,
+
+where f V := Ph V and V (s) has form Vθ(s) that belongs to V (as deﬁned in Lemma L.9). Here X(θ, θ , u, v) is a function of s, a, r, s as well, and we suppress the notation for conciseness only. Then the function class H = {h(θ, θ , u, v) := Eµ[ X(θ, θ , u, v)]| θ 2 CΘ, Vθ V} has the covering number of ϵ-net bounded by
+
+d log(1 + 24CΘ(H + 1)κ1
+
+ϵ ) + d log 1 + 288H2CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
++ d log(1 + 16CΘH2κ1
+
+ϵ ) + d log(1 + 32CΘH3κ1
+
+Proof of Lemma L.11. Recall σ2 u,v( , ) := max{1, f(v, ϕ( , ))[0,(H h+1)2] f(u, ϕ( , ))[0,H h+1] 2}, and since max, truncation are non-expansive operations, then we can achieve for any s, a
+
+|σ2 u1,v1(s, a) σ2 u2,v2(s, a)| |f(v1, ϕ(s, a)) f(v2, ϕ(s, a))| + 2H |f(u1, ϕ(s, a)) f(u2, ϕ(s, a))|
+
+κ1 v1 v2 2 + 2Hκ1 u1 u2 2 ,
+
+Published as a conference paper at ICLR 2023
+
+Hence X(θ1, θ 1, u1, v1) X(θ2, θ 2, u2, v2) = X(θ1, θ 1) σ2u1,v1 X(θ2, θ 2) σ2u2,v2
+
+X(θ1, θ 1) X(θ2, θ 2) σ2u1,v1
+
++ X(θ2, θ 2) σ2u1,v1σ2u2,v2
+
+σ2 u1,v1 σ2 u2,v2
+
+|X(θ1, θ 1) X(θ2, θ 2)| + 2H2 σ2 u1,v1 σ2 u2,v2
+
+|X(θ1, θ 1) X(θ2, θ 2)| + 2H2κ1 v1 v2 2 + 4H3κ1 u1 u2 2 (6H + 1)κ1 θ1 θ2 2 + 6H Vθ 1 Vθ 2 + 2H2κ1 v1 v2 2 + 4H3κ1 u1 u2 2
+
+Note the above holds true for all s, a, r, s , therefore it implies
+
+|Eµ[ X(θ1, θ 1, u1, v1)] Eµ[ X(θ2, θ 2, u2, v2)]|
+
+(6H + 1)κ1 θ1 θ2 2 + 6H Vθ 1 Vθ 2 + 2H2κ1 v1 v2 2 + 4H3κ1 u1 u2 2
+
+and similar to Lemma L.10, the covering number of ϵ-net will be bounded by
+
+d log(1 + 24CΘ(H + 1)κ1
+
+ϵ ) + d log 1 + 288H2CΘ(κ1 CΘ + 2 Bκ1κ2)2
+
++ d log(1 + 16CΘH2κ1
+
+ϵ ) + d log(1 + 32CΘH3κ1
+
+Comparing to Lemma L.10, the last two terms are incurred by covering u, v arguments.
+

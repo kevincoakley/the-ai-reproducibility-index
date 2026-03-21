@@ -1,0 +1,234 @@
+# 191.pdf
+
+Opponent Models with Uncertainty for Strategic Argumentation
+
+Tjitze Rienstra Individual and Collective Reasoning University of Luxembourg, Luxembourg tjitze.rienstra@uni.lu
+
+Matthias Thimm Institute for Web Science and Technologies Universit at Koblenz-Landau, Germany thimm@uni-koblenz.de
+
+Nir Oren Department of Computing Science University of Aberdeen, Scotland, UK n.oren@abdn.ac.uk
+
+This paper deals with the issue of strategic argumentation in the setting of Dung-style abstract argumentation theory. Such reasoning takes place through the use of opponent models recursive representations of an agent s knowledge and beliefs regarding the opponent s knowledge. Using such models, we present three approaches to reasoning. The ﬁrst directly utilises the opponent model to identify the best move to advance in a dialogue. The second extends our basic approach through the use of quantitative uncertainty over the opponent s model. The ﬁnal extension introduces virtual arguments into the opponent s reasoning process. Such arguments are unknown to the agent, but presumed to exist and interact with known arguments. They are therefore used to add a primitive notion of risk to the agent s reasoning. We have implemented our models and we have performed an empirical analysis that shows that this added expressivity improves the performance of an agent in a dialogue.
+
+1 Introduction
+
+Argumentation systems offer a natural, easily understood representation of non-monotonic reasoning, and have been applied to a variety of problem domains including planning and practical reasoning [Toniolo et al., 2011] and legal reasoning [Grabmair and Ashley, 2010]. Critically, many of these domains are adversarial, requiring an agent to identify and advance some set of arguments which are most likely to enable it to achieve its goals. In order to do so, the agent employs a strategy, typically in the form of a heuristic, which selects appropriate arguments given some contextual knowledge. We describe one such strategy, and examine some of its properties. Our strategy assumes that an agent is not only aware of the arguments that it is permitted to advance, as well as what has already been stated, but that it also has a belief regarding its opponent s knowledge, and that this relationship is recursive unto some depth (i. e. an agent a believes some ar-
+
+guments, and believes that b knows some arguments, as well as believing that b believes that a knows some arguments, and so on). While [Oren and Norman, 2009] have previously examined such a strategy, we extend and improve their work along several dimensions.
+
+First, [Oren and Norman, 2009] assume that an agent holds only a single opponent model. However, uncertainty plays a crucial role in strategies, and we capture this uncertainty, associating different opponent models with different likelihoods. Second, agents are often unaware of all arguments in a domain, and we allow an agent to hold an opponent model containing arguments it itself is not aware of through the introduction of virtual arguments. Finally, we consider how an agent should update its knowledge and beliefs while taking part in a dialogue.
+
+In [Prakken and Sartor, 2002] an inﬂuential four layered view of an argumentation system is described. The ﬁrst two levels, consisting of the logical and dialectic layers, specify the content of an argument, and how arguments interact with each other. In our work, these layers are encapsulated within an abstract argumentation framework [Dung, 1995], which we summarise in Sec. 2. We encapsulate Prakken s procedural layer, which speciﬁes how agents exchange arguments (via dialogue) via a general discourse model. This discourse model, described in Sec. 3, assumes only that agents take alternating turns in making moves, and further constrains the dialogue by limiting what moves can be made through a legal moves function. Section 4 then describes the agent model, associating a utility with speciﬁc arguments, and allowing for different types of belief states. This agent model captures Prakken s heuristic layer through the speciﬁcation of agent strategy. We present three instances of the agent model, starting from the one described in [Oren and Norman, 2009], and repeatedly adding further layers of expressivity. Section 5 describes how an agent s beliefs should be updated as the dialogue progresses, following which we compare and empirically evaluate the different models in Sec. 6. Section 7 discusses related work, and we conclude in Sec. 8.
+
+Proceedings of the Twenty-Third International Joint Conference on Artificial Intelligence
+
+2 Formal preliminaries
+
+In abstract argumentation theory, knowledge is represented by an abstract argumentation framework (or AF, in short), which is a set of arguments with an attack relation, cf. [Dung, 1995].
+
+Deﬁnition 1 An AF is a pair (A, R) where A is the set of arguments and R A A is the attack relation.
+
+The goal is to select sets of arguments, called extensions, that represent rational points of view on the acceptability of the arguments of the AF. The ﬁrst condition for an extension to be rational is that it is conﬂict-free. Furthermore, if an argument is a member of an extension, it is assumed that it is defended by the extension. Formally:
+
+Deﬁnition 2 Given an AF F = (A, R), an extension is a set E A. E is said to be conﬂict-free iff x, y E, (x, y) R. Given an argument x A, E is said to defend x iff y A s.t. (y, x) R, z E s.t. (z, y) R. We deﬁne D(A,R)(E) by D(A,R)(E) = {x A | E defends x}.
+
+Using the notions of conﬂict-freeness and defense, we can deﬁne a number of argumentation semantics, each embodying a particular rationality criterion.
+
+Deﬁnition 3 Let F = (A, R) be and E A conﬂict-free extension. E qualiﬁes as: admissible iff E D(A,R)(E), complete iff E = D(A,R)(E), grounded iff E is minimal (w.r.t. set inclusion) among the set of complete extensions of F.
+
+For the intuition behind the different semantics we refer the reader to [Dung, 1995].
+
+3 The Discourse Model
+
+The discourse model provides a way to specify the complete setting in which two agents (proponent P and opponent O) engage in a certain type of dialogue. Recalling the fourlayered model mentioned in the introduction, we ﬁrst need a logical and dialectical layer. Here we use abstract argumentation theory, as presented in the previous section, and leave the logical content of arguments unspeciﬁed. We assume that there is a universal AF (A, R) which contains all arguments relevant to a particular discourse. An agent Ag {P, O} has limited knowledge and is aware only of some subset BAg A of arguments which she can put forward in a dialogue. We assume that the attack relation is determined by the arguments, so that the knowledge of an agent can be identiﬁed with the set BAg, inducing an AF (BAg, R (BAg BAg)). In the remaining deﬁnitions, we assume (A, R) to be given. Next, we need to ﬁll in the procedural layer. The main object with which we are concerned here is a dialogue trace, which represents a dialogue between P and O by a sequence of moves (i. e. sets of arguments M A) made by P and O alternately, with P making the ﬁrst move. Formally:
+
+Deﬁnition 4 (Dialogue trace) A dialogue trace is a ﬁnite sequence π = (M1, . . . , Mn) s.t. M1, . . . , Mn A. Every Mi is called a move. We deﬁne Aπ = M1 . . . Mn and
+
+nπ = |M1|+...+|Mn|. π[n] denotes the dialogue trace consisting of the ﬁrst n moves of π; π[0] is the empty sequence. The set of all possible dialogue traces is denoted by S. The rules of the dialogue are captured by the legal move function legalmoves : S 22A which returns valid followup moves for a particular dialogue trace. The heuristic, or strategic component is captured by an agent model, one for P and one for O. Deﬁnition 5 (Agent model) An abstract agent model is a triple = (K, move, upd) where K is the belief state; move is a function mapping a dialogue trace and belief state to a set of moves, called the move function; and upd is a function mapping a belief state and a move to a new belief state, called the update function. A belief state K captures the agent s knowledge, utility function and opponent model. The function move returns the set of moves for the agent, given her belief state and current dialogue trace and implements the agent s strategy. We assume that an agent s move function returns only legal moves. Note that an agent may be indifferent as to which move is best and can also decide to end the dialogue, i. e., move may return multiple or zero moves. Finally, the function upd takes a belief state K and the move made by the opponent and yields a new belief state K , the idea being that moves made by the opponent may change the agent s knowledge and beliefs. Deﬁnition 6 A dialogue state is a pair ( P, O) where P, O are a proponent s and opponent s agent model. A dialogue trace π = (M1, . . . , Mn) is called valid wrt. a legal move function legalmoves and a dialogue state ( P, O) if and only if there exists a sequence of dialogue states (( 0 P, 0 O), . . . , ( n P, n O)) with i Ag = (Ki Ag, upd Ag, move Ag) such that 0 P = P, 0 O = O and, for i = 1, . . . , n: 1. Mi move P(π[i 1], Ki 1 P ) if i is odd, 2. Mi move O(π[i 1], Ki 1 O ) if i is even, 3. Ki Ag = upd(Ki 1 Ag , Mi) for Ag {P, O}.
+
+No moves can be added to a dialogue trace if an agent decides to end the dialogue. A dialogue trace is then complete: Deﬁnition 7 Let π = (M1, . . . , Mn) be a valid dialogue trace with respect to a legal move function legalmoves and a dialogue state ( P, O). We say π is complete if and only if there is no dialogue trace π = (M1, . . . , Mn, Mn+1) which is valid with respect to legalmoves and ( P, O). Note that, because the move function may return more than one move, there may be more than one valid and complete dialogue trace for a given pair of initial agent models. Our discourse model is thus nondeterministic with respect to how a dialogue evolves. In the following sections we present concrete instantiations of agent models. We demonstrate these models by ﬁxing (A, R), specifying legalmoves, and showing the resulting valid dialogue traces.
+
+4 Agent models for strategic argumentation In this section we present three concrete instantiations of agent models. We focus here on the belief state K and move
+
+function. Each model extends the expressivity of the former. We show, by example, that these extensions are necessary to properly model strategically important beliefs of an agent. In each of the three agent models, the move function is based on a variant of the M* search algorithm [Carmel and Markovitch, 1996]. We postpone the treatment of the third component of an agent model (K, move, upd), namely the update function upd, returning to it in Section 5.
+
+4.1 The simple agent model The simple belief state of an agent (denoted by Ks) consists, ﬁrst, of a set B A containing the arguments that the agent is aware of. The goals of the agent are encoded by the utility function u, that returns the utility (a real number) that the agent assigns to a particular dialogue trace π S (cf. [Thimm and Garcia, 2010]). The agent s beliefs about the knowledge and goals of her opponent and about the beliefs about her opponent s belief about herself, etc., are modeled by simply nesting this structure, so that the third component of the simple belief state is again a simple belief state.
+
+Deﬁnition 8 A simple belief state Ks is a tuple (B, u, E) where: B A is the set of arguments the agent is aware of, u : S R is the utility function, E = (B , u , E ) is a simple belief state called the opponent state, such that B B.
+
+The intuition behind B B in the above stems from the common sense notion that an agent cannot have beliefs about whether or not her opponent is aware of an argument that she herself is not aware of. In other words, If an agent believes that her opponent knows argument a, then surely the agent herself also knows a. We refer to this requirement as the awareness restriction. Except for this restriction, this model is the same as the one presented by Oren and Norman [Oren and Norman, 2009]. They also present a variation of the maxmin algorithm (which is in turn a variation of the M* algorithm [Carmel and Markovitch, 1996]) that determines, given a belief state Ks and legalmoves function, the moves that yield the best expected outcome. We can use the same approach to deﬁne our moves function. The algorithm that deﬁnes the moves function is shown in Algorithm 1. Note that the actual algorithm only needs to return the set of best moves. To simplify the algorithm, however, we deﬁne it to return both the set of best moves and the expected utility of these moves. The algorithm works as follows. Initially the best Moves is empty and max EU, acting as a lower bound on the expected utility to be improved upon, is set to the utility of the current trace. For every legal move M the set of best responses of the opponent is determined on line 5. Then, in lines 6 and 7 the expected utility of M is determined by again calling the move function. On line 8 we divide the expected utility of M by the number of opponent moves, taking into account all possible equally good moves the opponent can make without double counting. Lines 9 13 keep track of the moves, considered so far, that yield maximum expected utility. Note that, if best Moves is empty at the end, not moving yields highest expected utility.
+
+Algorithm 1 moves(π, (B, u, E))
+
+1: max EU=u(π) 2: best Moves= 3: for all M legalmoves(π) do 4: eu = 0 5: (o Util, o Moves) = moves((π, M), E) 6: for all M o Moves do 7: (n Util, n Moves) = moves((π, M, M ), (B, u, E)) 8: eu = eu + n Util 1 |o Moves| 9: if eu > max EU then 10: best Moves = 11: if eu max EU then 12: best Moves = best Moves {M} 13: max EU = eu 14: return (max EU , best Moves)
+
+Note that we assume that the nesting of the belief state is sufﬁciently deep to run the algorithm. Alternatively, the algorithm can easily be adapted (as shown in [Oren and Norman, 2009]) to deal with belief states of insufﬁcient depth, or to terminate at some ﬁxed search depth. In the rest of this text, we use a utility function to the effect that the dialogue is about grounded acceptance of an argument x A. This has been called a grounded game in the literature [Modgil and Caminada, 2009]. We subtract arbitrary small values ϵ, for each move in the dialogue, capturing the idea that shorter traces are preferred, effectively driving the agents to put forward only relevant moves. Formally:
+
+Deﬁnition 9 (Grounded game utility function) Let x A and Ag {P, O}. The grounded game utility function, denoted by u(x,Ag) g , evaluated over a dialogue trace π, is deﬁned by:
+
+u(x,Ag) g (π) =
+
+v nπϵ if x grounded in F v nπϵ if x attacked by gr. extension of F 0 otherwise
+
+where F = (Aπ, R (Aπ Aπ)), and v = 1, if Ag = P and v = 1, if Ag = O.
+
+Following [Modgil and Caminada, 2009], we may refer to x as in if it is within the (uniquely determined) grounded extension, out if it is attacked by an element from this extension, and undecided otherwise. For simplicity, we assume that utility functions are ﬁxed in all models, i. e., both agents have correct beliefs about the opponent s utility function. Furthermore, the legalmoves function that we use simply forces moves to consist of a single argument, and is deﬁned by legalmoves1(π) = {{x} | x A}.
+
+Example 1 Let (A, R), and E, F, G be the AF and belief states as shown in Figure 1. That is, E = (B, u(a,P ) g , F), F = (B , u(a,O) g , G), G = (B , u(a,P ) g , F) with B = {a, b, c, d, e} and B = {a, b, c, d}. We deﬁne the agent models Γ = ( P, O) by P = (E, moves, upd) and O = (F, moves, upd), where upd is deﬁned by upd(K, M) = K. In words, P is aware of all arguments and (correctly) believes that O is aware of only a, b, c and d. There is a single valid dialogue trace w.r.t. Γ, namely
+
+B = {a, b, c, d, e} u = µ(a,P )
+
+B = {a, b, c, d} u = µ(a,O)
+
+B = {a, b, c, d} u = µ(a,P )
+
+Figure 1: An AF and belief state structure.
+
+({a}, {b}, {e}). The ﬁrst move is obvious, i. e., if P would not put forward the argument a under consideration, she loses because the opponent can end the dialogue. The second move b is made because O (not being aware of e) believes she can counter the only possible countermove after b (i. e., c) by d, resulting in a win. As it turns out, P s quickest way to win is by moving e and not c. This ends the dialogue, as O cannot increase utility by putting forward any remaining argument. The utilities of the trace are 1 3ϵ for P and 1 3ϵ for O.
+
+4.2 The uncertain agent model
+
+A limitation of the simple agent model is that it assumes certainty about the opponent model. In the uncertain agent model, denoted Ku, we capture uncertainty by assigning (non-zero) probabilities to possible opponent modes:
+
+Deﬁnition 10 An uncertain belief state Ku is a tuple (B, u, E, P) where: B A is the set of arguments, u : S R is the utility function, E is a set of uncertain belief states (opponent belief states) such that (B , u , E , P ) E: B B, P : E (0, 1] is a probability function s.t. P E E E = 1.
+
+The corresponding moveu function, deﬁned by algorithm 2, is a straightforward generalization of moves, taking into account probabilities of possible opponent models.
+
+Algorithm 2 moveu(π, (B, u, E, P))
+
+1: max EU = u(π) 2: best Moves = 3: for all M legalmoves(π) do 4: eu = 0 5: for all E E do 6: (o Util, o Moves) = (moveu((π, M), E)) 7: for all M o Moves do 8: (n Util, n Moves) = moveu((π, M, M ), (B, u, E, P)) 9: eu = eu + n Util P(E ) 1 |o Moves| 10: if eu > max EU then 11: best Moves = 12: if eu max EU then 13: best Moves = best Moves {M} 14: max EU = eu 15: return (max EU , best Moves)
+
+B = {a, b, c, d} u = µ(d,P )
+
+g E = {F1, F2} P(F1) = 0.3, P(F2) = 0.7
+
+B = {a, c, d} u = µ(d,O)
+
+g E = {G1} P(G1) = 1
+
+B = {b, c, d} u = µ(d,O)
+
+g E = {G2} P(G2) = 1
+
+B = {c, d} u = µ(d,P )
+
+B = {c, d} u = µ(d,P )
+
+Figure 2: An AF (left) and belief state (right).
+
+Example 2 Let (A, R), E, F1, F2, G1 and G2 be the AF and belief states as shown in Figure 2. We deﬁne the agent models P by P = (E, moveu, upd) and O = (F1, moveu, upd), where upd is deﬁned by upd(K, M) = K. In words, P is aware of all arguments and correctly believes O to be aware of c, d, but is uncertain about whether O knows a (p = 0.3) or b (p = 0.7). O in fact is aware of a and not of b. There is a single valid dialogue trace w.r.t. Γ, namely ({d}, {c}, {b}, {a}). Again, P ﬁrst moves the argument d under consideration. O, believing that P does not know a, replies with c, believing this will be successful. Now, P has to choose between putting forward a or b. Putting forward a while O knows b (which O believes to be more likely) will make d undecided. Thus O puts forward b. It turns out that O was in fact aware of a, and thus puts this argument forward, changing the status of d from out to undecided. The result is a tie-break , i. e., both P and O assign a utility of 0 +/- 4ϵ to the trace in which d is neither accepted nor rejected.
+
+4.3 The extended agent model
+
+The two models presented so far assume that an agent cannot have beliefs about whether or not her opponent is aware of an argument that she herself is not aware of. While this is a natural assumption, it limits the kind of situations we can model. An agent can still believe that her opponent knows some argument, even if she is not aware of this argument herself. We model such arguments as virtual arguments. These are believed to exist but cannot put it forward in a dialogue. For example, if one is engaged in a dialogue with a physicist about the speed of light one may assume that the physicist has an argument for the speed of light being larger than 50 kph. However, if one is not expert in physics, the exact nature of this argument might be unknown. Furthermore, we assume that if new argument is put forward, an agent knows whether or not this argument corresponds to a virtual argument she believed to exist. That is, she can recognize a new argument, and map it to a virtual argument. To model this, we add a set G of virtual arguments (such that G A = ), an attack relation R between virtual arguments and regular arguments, and a recognition function rec to the belief state. Formally:
+
+Deﬁnition 11 Given a set of virtual arguments G, an extended belief state Ke is a tuple (B, u, G, R, rec, E, P) where: B A is the set of arguments,
+
+B = {b, d, e, f}, u = µ(f,P )
+
+g G = {x, y}, R = {(x, b), (y, d)} rec(x) = a, rec(y) = b E = {F1, F2} P(F1) = 0.3, P(F2) = 0.7
+
+B = {b, d, e, f}, u = µ(f,O)
+
+g G = {x}, R = {(x, b)} rec(x) = a, . . .
+
+B = {b, d, e, f}, u = µ(f,O)
+
+g G = {y}, R = {(y, d)} rec(y) = d, . . .
+
+Figure 3: An AF and belief state structure.
+
+u : S R is the utility function, G G is the set of virtual arguments believed to exist, R G A A G G G is the attack relation, rec : A 2G is the recognition function, E is a set of extended belief states, called opponent belief states, s.t. (B , u , G , R , rec, E , P ) E: B B, P : E (0, 1] is a probability function s.t. P E E = 1.
+
+Except for the added items, extended and uncertain belief states are similar and the movee function is, except for having differently typed parameters, is identical to moveu.
+
+Example 3 Let (A, R), E, F1 and F2 be the AF and belief states shown in Figure 3. We deﬁne the agent models P by P = (E, movee, upd), where upd is deﬁned by upd(K, M) = K. In words, P is aware of b, d, e and f and believes O is also aware of these arguments. In addition, P believes O may have counterarguments to b and d, with probability 0.3 and 0.7 respectively. In the belief state of P, not being aware of b and d, they are modeled as virtual arguments, i. e., x and y mapping to a and b respectively. A possible dialogue trace is ({f}, {e}, {b}). Here, P puts forward f and O counters with e, believing this may be successful. For P, the choice of whether to put forward b or d depends on her beliefs about (virtual) counterarguments. P believes it more likely (with p = 0.7) that O can counter d and therefore b is P s best move.
+
+5 Updating Opponent Models
+
+When an opponent puts forward a move, an opponent model needs to be updated to take into account the knowledge conveyed by this move. We propose a number of upd functions to model such updates. (Again, we assume that utility functions are ﬁxed and therefore do not change.)
+
+Deﬁnition 12 Let Ks = (B, u, E) be a simple belief state and M A a move. The simple update function upds is deﬁned by upds(Ks, M) = (B M, u, upds(E, M)).
+
+Note that, if Ks satisﬁes the awareness restriction then upds(Ks, M) does, too.
+
+Deﬁnition 13 Let Ku = (B, u, E, P) be an uncertain belief state and M A a move. The uncertain update function
+
+updu is deﬁned by updu(Ku, M) = (B M, u, E , P ) where
+
+E E updu(E, M) (1)
+
+E E,updu(e,M)=E P(E ) for E E (2)
+
+In the above deﬁnition o we assume that arguments are observed independently of one another and, thus, probabilities stay robust in the light of observing unexpected moves. However, consider what occurs if the proponent believes that the opponent is aware of only of b with p = 0.3 and only of c with p = 0.7 how should those probabilities be adjusted when the opponent moves with argument a? The problem is that this observation is inconsistent with the two opponent models considered possible. two ways exist to deal with this. First, we could switch to a uniform distribution, e. g. giving both states a probability of 0.5. Second, we could assume that the observations of arguments are probabilistically independent events. Taking the latter approach, we then add the observed move to every opponent model considered possible before, cf. Equation (1). Furthermore, some opponent models may collapse into one, so that we have to sum up probabilities for such states, cf. Equation (2).
+
+Deﬁnition 14 Let Ke = (B, u, G, R, rec, E, P) be an extended belief state and M A a move. The extended update function upde is deﬁned via upde(Ke, M) = (B M, u, G , R , rec, E , P ) where
+
+a M rec(a) (3)
+
+R = R (G B B G G G ) (4)
+
+E E upd3(E, M) (5)
+
+E E,upd3(E ,M)=E P(E ) for all E E (6)
+
+The following proposition establishes a strict hierarchy of our three models w.r.t. expressivity. For example, our approaches for strategic argument selection and update coincide when restricting to less expressive models. For that, we say that a simple belief state E = (A, u, ˆE) and an uncertain belief state E = (A , u , E, P) are equivalent, denoted E E , if A = A , u = u , E = { ˆE }, P( ˆE ) = 1, and ˆE ˆE recursively. In other words, E E if E does not provide any information beyond E. Similarly, we deﬁne equivalence to an extended belief state E if E adds no virtual arguments.
+
+Proposition 1 1. If E = (A, u, E) is a simple belief state then (a) E = (A, u, E, P) with E = {E} and P(E) = 1 is an uncertain belief state and
+
+moves(π, E) = moveu(π, E ) for every π
+
+upds(E, M) updu(E , M) for every M
+
+(b) E = (A, u, G, R, rec, E, P) with G = R = , rec(a) = for every a A, E = {E} and
+
+P(E) = 1 is an extended belief state and
+
+moves(π, E) = movee(π, E ) for every π
+
+upds(E, M) upde(E , M) for every M
+
+2. If E = (A, u, E, P) is an uncertain belief state then E = (A, u, G, R, rec, E, P) with G = R = and rec(a) = for every a A is an extended belief state and
+
+moveu(π, E) = movee(π, E ) for every π
+
+updu(E, M) upde(E , M) for every M
+
+Proofs are omitted due to space restrictions.
+
+6 Implementation and Evaluation We implemented the three different opponent models using Java in the Tweety library for artiﬁcial intelligence1. Our AF allows for the automatic generation of random abstract argumentation theories and simulates a dialogue between multiple agents. We used this AF to conduct experiments with our models and to evaluate their effectiveness in practice. For evaluating performance we generated a random abstract argumentation theory with 10 arguments, ensuring that the argument under consideration is in its grounded extension, i. e. under perfect information the proponent should win the dialogue. However, from these 10 arguments only 50 % are known by the proponent but 90 % by the opponent. We used a proponent without opponent model and generated an extended belief state for the opponent (with maximum recursion depth 3). From this extended belief state we derived an uncertain belief state by simply removing the virtual arguments. From this uncertain belief state we derived a simple belief state by sampling a nested opponent model from the probability function in the uncertain belief state. For each belief state we simulated a dialogue against the same opponent and counted the number of wins. We repeated the experiment 5000 times, with Figure 4 showing our results. As seen, increasing the complexity of the belief state yields better overall performance. In particular, note that the difference between the performances of the simple and uncertain belief states is larger than between uncertain and extended belief states. However, this observation is highly depended on the actual number of virtual arguments used (which was around 30 % of all arguments in this experiment) and is different for larger values (due to space restrictions we do not report on the results of those experiments).
+
+7 Related Work Recently, interest has arisen in combining probability with argumentation. [Hunter, 2012] describes two systems which concern themselves with the likelihood that an agent knows a speciﬁc argument, and we can view the possible argument AFs that can be induced from these likelihoods as possible models of agent knowledge. [Thimm, 2012] investigates probabilistic interpretations of abstract argumentation and relationships to approaches for probabilistic reasoning. Furthermore, [Oren et al., 2012] investigated strategies in such
+
+1http://tinyurl.com/tweety-opp
+
+Type of belief state
+
+Figure 4: Performance of the simple (T1), uncertain (T2), and extended (T3) belief states in comparison (with Binomial proportion conﬁdence intervals)
+
+a probabilistic setting but concerned themselves with monologues rather than dialogues. Our work concerns itself with identifying the arguments an agent should advance at any point in a dialogue. Other work in this vein includes [Oren et al., 2006], which aims to minimise the cost of moves, with no concern to the opponent s knowledge, and without looking more than one step ahead when reasoning. Such a strategy can easily be encoded by our approach. By assigning probabilities to arguments, [Roth et al., 2007] constructed a game tree allowing dialogue participants to maximise the likelihood of some argument being accepted or rejected. The probabilities in that system arose from a priori knowledge, and no consideration was given to the possibility of an opponent model. [Rahwan and Larson, 2008; Rahwan et al., 2009] consider a very different aspect of strategy, attempting to identify situations which are strategy-proof, that is, when full revelation of arguments is the best course of action to follow. Similarly, [Thimm and Garcia, 2010] extends that work to structured AFs and also proposes some simple dominant strategies for other speciﬁc situations. This can be contrasted with our work, where e. g. withholding information can result in a better outcome for the agent than revealing all its arguments.
+
+8 Conclusions and Future Work
+
+We proposed three structures for modeling an opponents belief in strategic argumentation. Our simple model uses a recursive structure to hold the beliefs an agent has on the other agent s beliefs. We extended this model to incorporate quantitative uncertainty on the actual opponent model and qualitative uncertainty on the set of believed arguments. All our models have been implemented and we tested their performance in a series of experiments. As expected, increasing the complexity of the opponent modelling structure resulted in improved outcomes for the agent. We consider several avenues of future work. First, agents using our strategies attempt to maximise their outcome, with
+
+no consideration for risk. We seek to extend our work to cater for this notion by introducing second order probabilities into our system. We also intend to investigate whether virtual arguments are equivalent to a simpler system wherein no attacks between virtual arguments can exist. Furthermore, while it is difﬁcult to obtain large scale argument graphs obtained from real world domains, we hope to validate our approach over such corpora. Finally, while our results (for clarity of presentation) focus on abstract argument, [Hadjinikolis et al., 2012] has highlighted the need for strategies when structured argumentation is used. Since the work presented here can easily be extended to this domain, we are in the process of adapting our algorithms to deal with dialogues built on top of structured argumentation.
+
+[Carmel and Markovitch, 1996] David Carmel and Shaul Markovitch. Learning and using opponent models in adversary search. Technical Report CIS9609, Technion, 1996.
+
+[Dung, 1995] P. M. Dung. On the Acceptability of Arguments and its Fundamental Role in Nonmonotonic Reasoning, Logic Programming and n-Person Games. Artiﬁcial Intelligence, 77(2):321 358, 1995.
+
+[Grabmair and Ashley, 2010] Matthias Grabmair and Kevin D. Ashley. Argumentation with value judgments - an example of hypothetical reasoning. In Radboud Winkels, editor, JURIX, volume 223 of Frontiers in Artiﬁcial Intelligence and Applications, pages 67 76. IOS Press, 2010.
+
+[Hadjinikolis et al., 2012] Christos Hadjinikolis, Sanjay Modgil, Elizabeth Black, Peter Mc Burney, and Michael Luck. Investigating strategic considerations in persuasion dialogue games. In STAIRS 2012 - Proceedings of the Sixth Starting AI Researchers Symposium, pages 137 148, 2012.
+
+[Hunter, 2012] Anthony Hunter. Some foundations for probabilistic abstract argumentation. In Verheij et al. [2012], pages 117 128.
+
+[Modgil and Caminada, 2009] Sanjay Modgil and Martin Caminada. Proof Theories and Algorithms for Abstract Argumentation Frameworks. In Guillermo Simari and Iyad Rahwan, editors, Argumentation in Artiﬁcial Intelligence, chapter 6, pages 105 129. Springer US, Boston, MA, 2009.
+
+[Oren and Norman, 2009] Nir Oren and Timothy J. Norman. Arguing using opponent models. In Proceedings of the 6th international conference on Argumentation in Multi-Agent Systems, Arg MAS 09, pages 160 174, Berlin, Heidelberg, 2009. Springer-Verlag.
+
+[Oren et al., 2006] Nir Oren, Timothy J. Norman, and Alun Preece. Arguing with conﬁdential information. In Proceedings of the 18th European Conference on Artiﬁcial Intelligence, pages 280 284, Riva del Garda, Italy, August 2006.
+
+[Oren et al., 2012] Nir Oren, Katie Atkinson, and Hengfei Li. Group persuasion through uncertain audience modelling. In Verheij et al. [2012], pages 350 357. [Prakken and Sartor, 2002] Henry Prakken and Giovanni Sartor. Computational Logic: Logic Programming and Beyond. Essays In Honour of Robert A. Kowalski, Part II, volume 2048 of LNCS, pages 342 380. Springer-Verlag, 2002. [Rahwan and Larson, 2008] Iyad Rahwan and Kate Larson. Mechanism design for abstract argumentation. In Proceedings of AAMAS 2008, 2008. [Rahwan et al., 2009] Iyad Rahwan, Kate Larson, and Fernando A. Tohm e. A characterisation of strategy-proofness for grounded argumentation semantics. In IJCAI 2009, Proceedings of the 21st International Joint Conference on Artiﬁcial Intelligence, pages 251 256, July 2009. [Roth et al., 2007] B. Roth, R. Riveret, A. Rotolo, and G. Governatori. Strategic Argumentation: A Game Theoretical Investigation. In ICAIL 07: Proceedings of the 11th International Conference on Artiﬁcial Intelligence and Law, pages 81 90, New York, NY, USA, 2007. ACM Press. [Thimm and Garcia, 2010] Matthias Thimm and Alejandro J. Garcia. Classiﬁcation and Strategical Issues of Argumentation Games on Structured Argumentation Frameworks. In Wiebe van der Hoek, Gal A. Kaminka, Yves Lesp erance, Michael Luck, and Sandip Sen, editors, Proceedings of the Ninth International Joint Conference on Autonomous Agents and Multi-Agent Systems 2010 (AAMAS 10), May 2010. [Thimm, 2012] Matthias Thimm. A probabilistic semantics for abstract argumentation. In Proceedings of the 20th European Conference on Artiﬁcial Intelligence (ECAI 12), August 2012. [Toniolo et al., 2011] Alice Toniolo, Timothy J. Norman, and Katia P. Sycara. Argumentation schemes for collaborative planning. In David Kinny, Jane Yung jen Hsu, Guido Governatori, and Aditya K. Ghose, editors, PRIMA, volume 7047 of Lecture Notes in Computer Science, pages 323 335. Springer, 2011. [Verheij et al., 2012] Bart Verheij, Stefan Szeider, and Stefan Woltran, editors. Computational Models of Argument - Proceedings of COMMA 2012, Vienna, Austria, September 10-12, 2012, volume 245 of Frontiers in Artiﬁcial Intelligence and Applications. IOS Press, 2012.
+

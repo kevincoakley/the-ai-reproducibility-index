@@ -1,0 +1,324 @@
+# integrated_latent_heterogeneity_and_invariance_learning_in_kernel_space__c9645d3c.pdf
+
+Kernelized Heterogeneous Risk Minimization
+
+Jiashuo Liu1, , Zheyuan Hu2,*, Peng Cui1, , Bo Li3 and Zheyan Shen1
+
+1 Department of Computer Science & Technology, Tsinghua University, Beijing, China 2Department of Computer Science, National University of Singapore, Singapore 3School of Economics and Management, Tsinghua University, Beijing, China {liujiashuo77,zyhu2001}@gmail.com, cuip@tsinghua.edu.cn, libo@sem.tsinghua.edu.cn, shenzy17@mails.tsinghua.edu.cn
+
+The ability to generalize under distributional shifts is essential to reliable machine learning, while models optimized with empirical risk minimization usually fail on non-i.i.d testing data. Recently, invariant learning methods for out-of-distribution (OOD) generalization propose to ﬁnd causally invariant relationships with multienvironments. However, modern datasets are frequently multi-sourced without explicit source labels, rendering many invariant learning methods inapplicable. In this paper, we propose Kernelized Heterogeneous Risk Minimization (Ker HRM) algorithm, which achieves both the latent heterogeneity exploration and invariant learning in kernel space, and then gives feedback to the original neural network by appointing invariant gradient direction. We theoretically justify our algorithm and empirically validate the effectiveness of our algorithm with extensive experiments.
+
+1 Introduction
+
+Traditional machine learning algorithms which optimize the empirical risk often suffer from poor generalization performance under distributional shifts caused by latent heterogeneity or selection biases that widely exist in real-world data[9, 20]. How to guarantee a machine learning algorithm with good generalization ability on data drawn out-of-distribution is of paramount signiﬁcance, especially in high-stake applications such as ﬁnancial analysis, criminal justice and medical diagnosis, etc.[13, 18], which is known as the out-of-distribution(OOD) generalization problem[1].
+
+To ensure the OOD generalization ability, invariant learning methods assume the existence of the causally invariant correlations and exploit them through given environments, which makes their performances heavily dependent on the quality of environments. Further, the requirements for the environment labels are too strict to meet with, since real-world datasets are frequently assembled by merging data from multiple sources without explicit source labels. Recently, several works[5, 15] to relax such restrictions have been proposed. Creager et al.[5] directly infer the environments according to a given biased model ﬁrst and then performs invariant learning. But the two stages cannot be jointly optimized and the quality of inferred environments depends heavily on the pre-provided biased model. Further, for complicated data, using invariant representation for environment inference is harmful, since the environment-speciﬁc features are gradually discarded, causing the extinction of latent heterogeneity and rendering data from different latent environments undistinguishable. Liu et al.[15] design a mechanism where two interactive modules for environment inference and invariant learning respectively can promote each other. However, it can only deal with scenarios where invariant and variant features are decomposed on raw feature level, and will break down when the decomposition can only be performed in representation space(e.g., image data).
+
+Equal Contributions Corresponding Author
+
+35th Conference on Neural Information Processing Systems (Neur IPS 2021).
+
+This paper focuses on the integration of latent heterogeneity exploration and invariant learning on representation level. In order to incorporate representation learning with theoretical guarantees, we introduce Neural Tangent Kernel(NTK[10]) into our algorithm. According to NTK theory[10], training the neural network is equivalent to linear regression using Neural Tangent Features(NTF), which converts non-linear neural networks into linear regression in NTF space and makes the integration possible. Based on this, our Kernelized Heterogeneous Risk Minimization (Ker HRM) algorithm is proposed, which synchronously optimizes the latent heterogeneity exploration module Mc and invariance learning module Mp in NTF space. Speciﬁcally, we propose our novel Invariant Gradient Descent(IGD) for Mp, which performs invariant learning in NTF space and then feeds back to neural networks with appointed invariant gradient direction. For Mc, we construct an orthogonal heterogeneity-aware kernel to capture the environment-speciﬁc features and to further accelerate the heterogeneity exploration. Theoretically, we demonstrate our heterogeneity exploration algorithm for Mc with rate-distortion theory and justify the orthogonality property of the built kernel, which jointly can illustrate the mutual promotion between the two modules. Empirically, experiments on both synthetic and real-world data validate the superiority of Ker HRM in terms of good out-of-distribution generalization performance.
+
+2 Preliminaries
+
+Following [1, 3], we consider data D = {De}e supp(Etr) with different sources data De = {Xe, Y e} collected from multiple training environments Etr. Here environment labels are unavailable as in most of the real applications. Etr is a random variable on indices of training environments and P e is the distribution of data and label in environment e. The goal of this work is to ﬁnd a predictor f( ) : X Y with good out-of-distribution generalization performance, which is formalized as:
+
+arg min f max e supp(E) L(f|e) (1)
+
+where L(f|e) = Ee[ℓ(Xe, Y e)] represents the risk of predictor f on environment e, and ℓ( , ) : Y Y R+ the loss function. Note that E is the random variable on indices of all possible environments such that supp(Etr) supp(E). Usually, for all e supp(E) \ supp(Etr), the data and label distribution P e(X, Y ) can be quite different from that of training environments Etr. Therefore, the problem in equation 1 is referred to as Out-of-Distribution (OOD) Generalization problem [1]. Since it is impossible to characterize the latent environments E without any prior knowledge or structural assumptions, the invariance assumption is proposed for invariant learning: Assumption 2.1. There exists random variable Ψ S(X) such that the following properties hold: a. Invariance property: for all e, e supp(E), we have P e(Y |Ψ S(X)) = P e (Y |Ψ S(X)) holds. b. Suﬃciency property: Y = f(Ψ S) + ϵ, ϵ X.
+
+This assumption indicates invariance and sufﬁciency for predicting the target Y using Ψ S, which is known as invariant representations with stable relationships with Y across E. To acquire such Ψ S, a branch of works[4, 11, 15] proposes to ﬁnd the maximal invariant predictor(MIP) of an invariance set, which are deﬁned as follows: Deﬁnition 2.1. The invariance set I with respect to E is deﬁned as:
+
+IE = {ΨS(X) : Y E|ΨS(X)} = {ΨS(X) : H[Y |ΨS(X)] = H[Y |ΨS(X), E]} (2)
+
+where H[ ] is the Shannon entropy of a random variable. The corresponding maximal invariant predictor (MIP) of IE is deﬁned as S = arg maxΦ IE I(Y ; Φ), where I( ; ) measures Shannon mutual information between two random variables.
+
+Firstly, we propose that using the maximal invariant predictor S of IE can guarantee OOD optimality in Theorem 2.1. The formal statement is similar to [15] and can be found in Appendix A.3. Theorem 2.1. (Optimality Guarantee, informal) For predictor Φ (X) satisfying Assumption 2.1, Ψ S is the maximal invariant predictor with respect to E and the solution to OOD problem in equation 1 is EY [Y |Ψ S] = arg minf supe supp(E) E[L(f)|e].
+
+However, recent works[4, 11] on ﬁnding MIP solutions rely on the availability of data from multiple training environments Etr, which is hard to meet with in practice. Further, their validity is highly determined by the given Etr. Since IE IEtr, the invariance regularized by Etr is often too large and the learned MIP may contain variant components and fails to generalize well. Based on this,
+
+Figure 1: The framework for Ker HRM. The middle block diagram shows the overall ﬂow of the algorithm, which consists of two modules named heterogeneity exploration module Mc and invariant prediction module Mp. The whole algorithm runs iteratively between Mc and Mp, where one iteration consists of three steps, which we illustrate in section 3.1, 3.2 and 3.3 respectively.
+
+Heterogeneous Risk Minimization(HRM[15]) proposes to generate environments Etr with minimal |IEtr| and to conduct invariant prediction with learned Etr. However, the proposed HRM can only deal with simple scenarios where X = [Ψ S, Ψ V ]T on raw feature level (Ψ S are invariant features and Ψ V variant ones), and will break down where X = h(Ψ S, Ψ V ) (h( , ) is an unknown transformation function), since the decomposition can only be performed in representation space. In this work, we focus on the integration of latent heterogeneity exploration and invariant learning in general scenarios where invariant features are latent in X, which can be easily fulﬁlled in real applications.
+
+Problem 1. (Problem Setting) Assume that X = h(Ψ S, Ψ V ) Rd, where Ψ S satisﬁes Assumption 2.1, h( ) is an unknown transformation function and Ψ S Ψ V (following functional representation lemma[7]), given heterogeneous dataset D = {De}e supp(Elatent) without environment labels, the task is to generate environments Elearn with minimal |IElearn| and meanwhile learn invariant models.
+
+Remark. Following the analysis in section 2, to generate environments Elearn with minimal |IElearn| is equivalent to generate environments with as varying P(Y |Ψ V ) as possible, so as to exclude variant parts Ψ V from the invariant set IElearn.
+
+In spite of such insight, the latent Ψ S, Ψ V make it impossible to directly generate Elearn. In this work, we propose our Kernelized Heterogeneous Risk Minimization (Ker HRM) algorithm with two interactive modules, the frontend Mc for heterogeneity exploration and backend Mp for invariant prediction. Speciﬁcally, given pooled data, the algorithm starts with the heterogeneity exploration module Mc with a learned heterogeneity-aware kernel κc to generate Elearn. The learned environments are used by Mp to produce invariant direction θinv in Neural Tangent Feature(NTF) space that captures the invariant components ΨS, and then θinv is used to guide the gradient descent of neural networks. After that, we update the kernel κc to orthogonalize with the invariant direction θinv so as to better capture the variant components ΨV and realize the mutual promotion between Mc and Mp iteratively. The whole framework is jointly optimized, so that the mutual promotion between heterogeneity exploration and invariant learning can be fully leveraged. For smoothness we
+
+Algorithm 1 Kernelized Heterogeneous Risk Minimization (Ker HRM) Algorithm
+
+Input: Heterogeneous dataset D = {De = (Xe, Y e)}e Etr Initialization: MLP model fw( ) with initialized w0, Neural Tangent Feature Φ(X) = wfw0(X)(ﬁxed in following), clustering kernel initialized as κ(0) c (x1, x2) = x T 1 x2 for t = 1 to T do
+
+1. Generate E(t) learn with clustering kernel κ(t 1) c : E(t) learn = Mc((Φ(X), Y ), κ(t 1) c ) 2. Learn invariant model parameters θ(t) inv with E(t) learn in NTF space: θ(t) inv = Mp(E(t) learn) 3. Feedback to Neural Network fw( ) with θ(t) inv: w(t) inv = arg minw L(w; X, Y ) + Reg(w, θ(t) inv) 4. Update the clustering kernel κ(t) c with θ(t) inv: κ(t) c Orthogonal Transform(κ(t 1) c , θ(t) inv) end for
+
+begin with the invariant prediction step to illustrate our algorithm, and the ﬂow of whole algorithm is shown in ﬁgure 1.
+
+3.1 Mp: Invariant Gradient Descent with Elearn (Step 1)
+
+For our invariant learning module Mp, we propose Invariant Gradient Descent (IGD) algorithm. Taking the learned environments Elearn as input, our IGD ﬁrstly performs invariant learning in Neural Tangent Feature (NTF[10]) space to obtain the invariant direction θinv, and then guides the whole neural network fw( ) with θinv to learn the invariant model(neural network) s parameters winv.
+
+Neural Tangent Feature Space The NTK theory[10] shows that training the neural network is equivalent to linear regression using non-linear NTFs φ(x), as in equation 4. For each data point x Rd, where d is the feature dimension, the corresponding feature is given by φ(x) = wfw(x) Rp, where p is the number of neural network s parameters. Firstly, we would like to dissect the feature components within φ(x) by decomposing the invariant and variant components hidden in φ(x). Therefore, we propose to perform Singular Value Decomposition (SVD) on the NTF matrix:
+
+Φ(X)T | {z } Rn p U |{z} Rn k S |{z} Rk k V T |{z} Rk p where p n k (3)
+
+Intuitively, in equation 3, each row V T j,: of V T represents the j-th feature component of Rp and we take k such different feature components with the top k largest singular values to represent the data, and the rationality of low rank decomposition is guaranteed theoretically[21, 16] and empirically[2]. Since SVD ensures every feature components orthogonal, the neural tangent feature of the i-th data point can be decomposed into φ(xi)T Pk j=1 Ui,j Sj,j V T j,:, where Ui,j Sj,j denotes the strength of the j-th feature component in the i-th data. However, since neural networks have millions of parameters, the high dimension prevents us from learning directly on high dimensional NTFs Φ(X). Therefore, we rewrite the initial formulation of linear regression into:
+
+fw(X) fw0(X) + Φ(X)T (w w0) fw0(X) + USV T (w w0) (4)
+
+= fw0(X) + Ψ(X) V T (w w0) = fw0(X) + Ψ(X)θ (5)
+
+where we let θ = V T (w w0) Rk which reﬂects how the model parameter w utilizes the k feature components. Since V T is orthogonal, ﬁtting w w0 with features Φ(X) is equivalent to ﬁtting θ using reduced NTFs Ψ(X). In this way, we convert the original high-dimensional regression problem into the low-dimensional one in equation 5, since in wide neural networks, we have p n k.
+
+Invariant Learning with Reduced NTFs Ψ(X) We could perform invariant learning on reduced NTFs Ψ(X) in linear space. In this work, we adopt the invariant regularizer proposed in [11] to learn θ = V T (w w0) due to its optimality guarantees, and the objective function is:
+
+θinv = arg min θ
+
+e Elearn Le(θ; Ψ, Y ) + α Var Elearn ( θLe) (6)
+
+Guide Neural Network with invariant direction θinv With the learned θinv, it remains to feed back to the neural network s parameters w. Since for neural networks with millions of parameters whose p 108, it is difﬁcult to directly obtain w as w = w0 + V θinv. Therefore, we design a loss function to approximate the projection (w w0//V θinv). Note that fw(X) = fw0(X)+USV T (w w0) = fw0(X) + USθinv, we have
+
+S 1U T (fw(X) fw0(X)) = θinv (7)
+
+Therefore, we can ensure the updated parameters w satisfy that S 1U T (fw(X) fw0(X)) Rk is parallel to θinv, which leads to the following loss function:
+
+winv = arg min w L(w; X, Y ) + λ
+
+1 | θinv, S 1U T (fw(X) fw0(X)) | θinv S 1U T (fw(X) fw0(X))
+
+where L(w; X, Y ) is the empirical prediction loss over training data and the second term is to force the invariance property of the neural network.
+
+3.2 Variant Component Decomposition with θinv (Step 2)
+
+The core of our Ker HRM is the mutual promotion of the heterogeneity exploration module Mc and the invariant learning module Mp. From our insight, we should leverage the variant components ΨV
+
+to exploit the latent heterogeneity. Therefore, with the better invariant direction θinv learned by Mp that captures the invariant components in data, it remains to capture better variant components ΨV so as to further accelerate the heterogeneity exploration procedure, for which we design a clustering kernel κc on the reduce NTF space of Rk with the help of θinv learned in section 3.1. Recall the NTF decomposition in equation 3, the initial similarity of two data points xi and xj can be decomposed as:
+
+κ(0) c (xi, xj) = φ(xi)T φ(xj) = Ui S, Uj S (9)
+
+With the invariant direction θ(t) inv learned by Mp in iteration t, we can wipe out the invariant components used by θ(t) inv via Ψ(t+1) V (xi) Ui S D Ui S, θ(t) inv E θ(t) inv/ θ(t) inv 2 (10)
+
+which gives a new heterogeneity-aware kernel that better captures the variant components Ψ V as κ(t+1) c (xi, xj) = Ψ(t+1) V (xi)T Ψ(t+1) V (xj).
+
+3.3 Mc: Heterogeneity exploration with κc (Step 3)
+
+Mc takes one heterogeneous dataset as input, and outputs a learned multi-environment partition Elearn for invariant prediction module Mp, and we implement it as a clustering algorithm with kernel regression given the heterogeneity-aware κc(xi, xj) = ΨV (xi)T ΨV (xj) that captures the variant components in data. Following the analysis above, only the variant components Ψ V should be leveraged to identify the latent heterogeneity, and therefore we use the kernel κc as well as ΨV (X) learned in section 3.2 to capture the different relationship between Ψ V and Y , for which we use P(Y |ΨV ) as the clustering centre. Speciﬁcally, we assume the j-th cluster centre PΘj(Y |ΨV (X)) to be a Gaussian around f(Θj; ΨV (X)) as:
+
+hj(ΨV (X), Y ) = PΘj(Y |ΨV (X)) = (
+
+2πσ) 1 exp( (Y f(Θj; ΨV (X)))2/2σ2) (11)
+
+For the given N = P
+
+e supp(Elatent) |De| data points D = {ψV (xi), yi}N i=1, the empirical distri-
+
+bution can be modeled as ˆPN = 1 N PN i=1 δψV (xi),yi. Under this setting, we propose one convex clustering algorithm, which aims at ﬁnding a mixture distribution in distribution set Q deﬁned as:
+
+j [K] qjhj(ΨV (X), Y ), q K} (12)
+
+to ﬁt the empirical data best. Therefore, the original objective function and the simpliﬁed one are:
+
+min Q Q DKL( ˆPN Q) min Θ,q
+
+j [K] qjhj(ψV (xi), yi)
+
+Note that our clustering algorithm differs from others since the cluster centres are learned models parameterized with Θ. As for optimization, we use EM algorithm to optimize the centre parameters Θ and the mixture weights q iteratively. Speciﬁcally, when optimizing the cluster centre model f(Θj; ), we use kernel regression with κc( , ) to avoid computing ΨV (X) and allow large k. For generating the learned environments Elearn, we assign i-th point to j-th cluster with probability Pi,j = qjhj(ψV (xi), yi)/ P
+
+l [K] qlhl(ψV (xi), yi).
+
+4 Theoretical Analysis
+
+In this section, we provide theoretical justiﬁcations of the mutual promotion between Mc and Mp. Since our algorithm does not violate the theoretical analysis in [11] and [10] which proves that better Elearn from Mc beneﬁts the MIP learned by Mp, to ﬁnish the mutual promotion, we only need to justify that better θinv from Mp beneﬁts the learning of Elearn in Mc.
+
+1. Using ΨV beneﬁts the clustering. Firstly, we introduce Lemma 4.1 from [15] to show that using Ψ V beneﬁts the clustering in terms of larger between-cluster distance. Lemma 4.1. For ei, ej supp(Elatent), assume that X satisfying Assumption 2.1, then under reasonable assumption([15]), we have DKL(P ei(Y |X) P ej(Y |X)) DKL(P ei(Y |Ψ V ) P ej(Y |Ψ V )).
+
+Then similar to [14], we use the rate-distortion theory to demonstrate why larger DKL between cluster centres beneﬁts our convex clustering as well as the quality of Elearn.
+
+Theorem 4.1. (Rate-Distortion) For the proposed convex clustering algorithm, we have:
+
+min Q Q DKL( ˆPN||Q) = min Θ I(I; J) + (1/2σ2)EI,J[d(ψV (xi), yi, Θj)] + Const (14)
+
+where rij = P(j|ψV (xi), yi) is a discrete random variable over the space {1, 2, ..., N} {1, 2, ..., K} which denotes the probability of i-th data point belonging to j-th cluster, I, J are the marginal distribution of random variable rij respectively, d(ψV (xi), yi, Θj) = (fΘj(ψV (xi)) yi)2
+
+and I( ; ) the Shannon mutual information. Note that the optimal r can be obtained by the optimal Θ and therefore we only minimize the r.h.s with respect to Θ.
+
+Actually d models the conditional distribution P(Y |ΨV ). If in the underlying distribution of the empirical data P(Y |ΨV ) differs a lot between different clusters, the optimizer will put more efforts in optimizing EI,J[d(ψV (xi), yi, Θj)] to avoid inducing larger error, resulting in smaller efforts put on optimization of I(I; J) and a relatively larger I(I; J). This means data sample points I have a larger mutual information with cluster index J, thus the clustering is prone to be more accurate.
+
+2. Orthogonality Property: Better θinv for better ΨV . Firstly, we prove the orthogonality property between θinv(equation 6) and parameters Θ of clustering centres fΘj( ).
+
+Theorem 4.2. (Orthogonality Property) Denote the data matrix of j-th environment Xj and Ψj V = ΨV (Xj), then for each Θj(j [K]) = ((Ψj V )T Ψj V ) 1(Ψj V )T Y j, we have Span(Θ) Ker(θinv) and Span(Ψj V ) Ker(θinv), where Span denotes the column space and Ker the null space.
+
+Theorem 4.2 justiﬁes that the parameter space for clustering model fΘ( ) as well as the space of learned variant components ΨV is orthogonal to the invariant direction θinv, which indicates that better invariant direction θinv regulates better variant components ΨV and therefore better heterogeneity. Taking (1) and (2) together, we conclude that better results(θinv) of Mp promotes the latent heterogeneity exploration in Mc because of larger between-cluster distance. Finally, we use a linear but general setting for further clariﬁcation.
+
+Example. Assume that data points from environments e E are generated as follows:
+
+X = Y (Ψ S + βeΨ V ) + N(0, Σ) Rd (15)
+
+where Y = 1 with equal probability, the coefﬁcient βe varies across environment e, Ψ S Rd is the invariant feature and following functional representation lemma [7] Ψ V is the variant feature with Ψ V Ψ S Rd and its relationship with the target Y relies on the environment-speciﬁc βe.
+
+Remark. In example 4, when Mp achieves optimal, we have θinv = Ψ S, which is the mid vertical hyperplane of the two Gaussian distribution. Then following equation 10, we have ΨV = X (XT θinv)θinv = Y βeΨ V , which directly shows that in the next iteration, Mc uses solely variant components Ψ V in X to learn environments Elearn with diverse P(Y |X) = P(Y |Ψ V ), which by lemma 4.1 and theorem 4.1 gives the best clustering results.
+
+5 Experiments
+
+In this section, we validate the effectiveness of our method on synthetic data and real-world data.
+
+Baselines We compare our proposed Ker HRM with the following methods:
+
+Empirical Risk Minimization(ERM): minθ EPtr[ℓ(θ; X, Y )]
+
+Distributionally Robust Optimization(DRO [6]): minθ sup Q Df (Q,Ptr) ρ EQ[ℓ(θ; X, Y )]
+
+Environment Inference for Invariant Learning(EIIL [5]):
+
+min Φ max u
+
+i ui(e)ℓ(w Φ(xi), yi)+λ w|w=1.0 1 Ne
+
+i ui(e)ℓ(w Φ(xi), yi) 2 (16)
+
+Heterogeneous Risk Minimization(HRM [15])
+
+Invariant Risk Minimization(IRM [1]) with environment Etr labels:
+
+e Etr Le + λ w|w=1.0Le(w Φ) 2 (17)
+
+We choose one typical method[6] of DRO as DRO is another main branch of methods for OOD generalization problem of the same setting with us (no environment labels). And HRM and EIIL are another methods for inferring environments for invariant learning without environment labels. We choose IRM as another baseline for its fame in invariant learning, but note that IRM is based on multiple training environments and we provide Etr labels for it, while the others do not need. Further, for ablation study, we run Ker HRM for only one iteration without the feedback loop and denote it as Static Ker HRM(Ker HRMs). For all experiments, we use a two-layer MLP with 1024 hidden units.
+
+Evaluation Metrics To evaluate the prediction performance, for task with only one testing environment, we simply use the prediction accuracy of the testing environment. While for tasks with multiple environments, we introduce Mean_Error deﬁned as Mean_Error = 1 |Etest| P
+
+e Etest Le, Std_Error
+
+deﬁned as Std_Error = q
+
+1 |Etest| 1 P
+
+e Etest(Le Mean_Error)2, which are mean and standard deviation error across Etest. And we use the average mean square error for Le.
+
+5.1 Synthetic Data
+
+Classiﬁcation with Spurious Correlation Following [19], we induce the spurious correlation between the label Y {+1, 1} and a spurious attribute A {+1, 1}. Speciﬁcally, each environment is characterized by its bias rate r (0, 1], where the bias rate r represents that for 100 r% data, A = Y , and for the other 100 (1 r)% data, A = Y . Intuitively, r measures the strength and direction of the spurious correlation between the label Y and spurious attribute A, where larger |r 0.5| signiﬁes higher spurious correlation between Y and A, and sign(r 0.5) represents the direction of such spurious correlation, since there is no spurious correlation when r = 0.5. We assume X = H[S, V ]T R2d, where S Rd is the invariant feature generated from label Y and V the variant feature generated from spurious attribute A:
+
+S|Y N(Y 1, σ2 s Id), V |A N(A1, σ2 v Id) (18)
+
+and H R2d 2d is an random orthogonal matrix to scramble the invariant and variant component, which makes it more practical. Typically, we set σ2 v σ2 s to let the model more prone to use spurious V since V is more informative.
+
+In training, we set d = 5 and generate 2000 data points, where 50% points are from environment e1 with r1 = 0.9 and the other from environment e2 with r2. For our method, we set the cluster number K = 2. In testing, we generate 1000 data points from environment e3 with r3 = 0.1 to induce distributional shifts from training. In this experiments, we vary the bias rate r2 of environment e2 and the scrambled matrix H which can be an orthogonal or identity matrix (as done in [1]), and results after 10 runs are reported in Table 1.
+
+From the results, we have the following observations and analysis: ERM suffers from the distributional shifts between training and testing, which yields the worst performance in testing. DRO can only provide slight resistance to distributional shifts, which we think is due to the over-pessimism problem[8]. EIIL achieves the best training performance but also performs poorly in testing. HRM outperforms the above three baselines, but its testing accuracy is just around the random guess(0.50), which is due to the disturbance of the simple raw feature setting in [15]. IRM performs better when the heterogeneity between training environments is large(r2 is small), which veriﬁes our analysis in section 2 that the performance of invariant learning methods highly depends on the quality of the given Etr. Compared to all baselines, our Ker HRM performs the best with respect to highest testing accuracy and lowest (Train_Acc Test_Acc), showing its superiority to IRM and original HRM.
+
+Further, we also empirically analyze the sensitivity to the choice of cluster number K of our Ker HRM. We set r2 = 0.80 and test the performance with K = {2, 3, 4, 5} respectively. Results compared with IRM are shown in Table 2. From the results, we can see that the cluster number of our methods does not need to be the ground truth number(ground truth is 2) and our Ker HRM is not sensitive to the choice of cluster number K. Intuitively, we only need the learned environments to reﬂect the variance of relationships between P(Y |Ψ V ), but do not require the environments to be ground truth. However, we notice that when K is far away from the proper one, the convergence of clustering algorithm is much slower.
+
+Regression with Selection Bias In this setting, we induce the spurious correlation between the label Y and spurious attributes V through selection bias mechanism, which is similar to that in [12]. We assume X = H[S, V ]T
+
+Table 1: Results in classiﬁcation simulation experiments of different methods with varying bias rate r2, and scrambled matrix H, and each result is averaged over ten times runs.
+
+r2 r2 = 0.70 r2 = 0.75 r2 = 0.80 Methods Train_Acc Test_Acc Train_Acc Test_Acc Train_Acc Test_Acc ERM 0.850 0.400 0.862 0.325 0.875 0.254 DRO 0.857 0.473 0.870 0.432 0.883 0.395 EIIL 0.927 0.523 0.925 0.470 0.946 0.463 HRM 0.836 0.543 0.832 0.519 0.852 0.488 IRM(with Etr label) 0.836 0.606 0.853 0.544 0.877 0.401 Ker HRMs 0.764 0.671 0.782 0.632 0.663 0.619 Ker HRM 0.759 0.724 0.760 0.686 0.741 0.693
+
+Table 2: Ablation study on the cluster number K. Each result is averaged over ten times runs.
+
+IRM HRM Ker HRM (K = 2)
+
+Ker HRM (K = 3)
+
+Ker HRM (K = 4)
+
+Ker HRM (K = 5) Train_Acc 0.877 0.852 0.741 0.758 0.756 0.753 Test_Acc 0.401 0.488 0.693 0.687 0.698 0.668
+
+Rd and Y = f(S) + ϵ, where f( ) is a non-linear function such that P(Y |S) remains invariant across environments while P(Y |V ) changes arbitrarily. For simplicity, we select data (xi, yi) with probability P(xi, yi) according to a certain variable Vb V :
+
+ˆP(xi, yi) = |r| 5 |yi sign(r) Vb| (19)
+
+where |r| > 1. Intuitively, r eventually controls the strengths and direction of the spurious correlation between Vb and Y (i.e. if r > 0, a data point whose Vb is close to its y is more probably to be selected.). The larger value of |r| means the stronger spurious correlation between Vb and Y , and r > 0 means positive correlation and vice versa. Therefore, here we use r to deﬁne different environments.
+
+In training, we generate 1000 points from environment e1 with a predeﬁned r and 100 points from e2 with r = 1.1. In testing, to simulate distributional shifts, we generate data points for 6 environments with r [ 2.9, 2.7, . . . , 1.9]. We compare our Ker HRM with ERM, DRO, EIIL and IRM. We conduct experiments with different settings on r and the scrambled matrix H.
+
+From the results in Table 3, we have the following analysis: ERM, DRO and EIIL performs poor with respect to high average and stability error, which is similar to that in classiﬁcation experiments(Table 1). The results of HRM are quite different in two scenarios, where Scenario 1 corresponds to the simple raw feature setting(H = I) in [15] but Scenario 2 violates such simple setting with random orthogonal H and greatly harms HRM. Compared to all baselines, our Ker HRM achieves lowest average error in 5/6 settings, and its superiority is especially obvious in our more general setting(Scenario 2).
+
+Colored MNIST To further validate our method s capacity under general settings, we use the colored MNIST dataset, where data X are high-dimensional non-linear transformation from invariant features(digits Y ) and variant features(color C). Following [1], we build a synthetic binary classiﬁcation task, where each image is colored either red or green in a way that strongly and spuriously correlates with the class label Y . Firstly, a binary label Y is assigned to each images according to its digits: Y = 0 for digits 0 4 and Y = 1 for digits 5 9. Secondly, we sample the color id C by ﬂipping Y with probability e and therefore forms environments, where e = 0.1 for the ﬁrst training environment, e = 0.2 for the second training environments and e = 0.9 for the testing environment. Thirdly, we induce noisy labels by randomly ﬂipping the label Y with probability 0.2.
+
+We randomly sample 2500 images for each environments, and the two training environments are mixed without environment label Etr for ERM, DRO, EIIL, HRMs and HRM, while for IRM, the Etr labels are provided. For IRM, we sample 1000 data from the two training environments respectively and select the hyper-parameters which maximize the minimum accuracy of two validation environments. Note that we have no access to the testing environment while training, therefore we cannot resort to testing data to select the best one, which is more reasonable and different from that in [1]. For the others, since we have no access to E labels, we simply pool the 2000 data points for validation. The results are shown in Table 4, where Perfect Inv. Model represents the oracle
+
+Table 3: Results in selection bias simulation experiments of different methods with varying selection bias r, and scrambled matrix H, and each result is averaged over ten times runs.
+
+Scenario 1: Non-Scrambled Setting (H = I, varying r) r r = 1.5 r = 1.9 r = 2.3 Methods Mean_Error Std_Error Mean_Error Std_Error Mean_Error Std_Error ERM 5.056 0.223 5.442 0.204 5.503 0.234 DRO 4.571 0.205 4.908 0.180 5.081 0.209 EIIL 5.006 0.211 5.252 0.172 5.428 0.205 HRM 3.625 0.057 3.901 0.050 4.017 0.082 IRM(with Etr label) 3.873 0.176 4.536 0.172 4.509 0.194 Ker HRMs 4.384 0.191 3.989 0.195 3.527 0.178 Ker HRM 4.112 0.182 3.659 0.186 3.409 0.174 Scenario 2: Scrambled Setting (random orthogonal H, varying r) r r = 1.5 r = 1.9 r = 2.3 Methods Mean_Error Std_Error Mean_Error Std_Error Mean_Error Std_Error ERM 5.059 0.229 5.285 0.207 5.478 0.211 DRO 4.494 0.212 4.717 0.175 4.978 0.207 EIIL 4.945 0.215 5.207 0.187 5.294 0.220 HRM 4.397 0.096 4.801 0.142 4.721 0.096 IRM(with Etr label) 4.269 0.218 4.477 0.174 4.392 0.178 Ker HRMs 4.379 0.205 3.543 0.169 3.571 0.164 Ker HRM 4.122 0.195 3.375 0.163 3.473 0.160
+
+results that can be achieved under this setting. We run each method for 5 times and report the average accuracy, and since the variance of all methods are relatively small, we omit it in the table.
+
+Table 4: Colored MNIST results. The ﬁrst row indicates whether each method needs the environment label. The Perfect Inv. Model represents the oracle results that can be achieved. The Generalization Gap is deﬁned as (Test Accuracy Train Accuracy).
+
+Method ERM DRO EIIL HRM IRM Ker HRMs Ker HRM Perfect Inv. Model Need Etr Label? % % % % ! % % - Train Accuracy 0.845 0.644 0.777 0.835 0.766 0.802 0.654 0.800 Test Accuracy 0.106 0.419 0.542 0.282 0.468 0.296 0.648 0.800 Generalization Gap -0.739 -0.223 -0.235 -0.553 -0.298 -0.506 -0.006 -
+
+From the results, our Ker HRM generalize the HRM to much more complicated data and consistently achieves the best performances. Ker HRM even outperforms IRM signiﬁcantly in an unfair setting where we provide perfect environment labels for IRM, which shows the limitation of manually labeled environments. Further, to best show the mutual promotion between Mc and Mp, we plot the training and testing accuracy as well as the KL-divergence DKL of P(Y |C) between the learned Elearn over iterations in ﬁgure 2. From ﬁgure 2, we ﬁrstly validate the mutual promotion between Mc and Mp since DKL and testing accuracy escalate synchronously over iterations. Secondly, ﬁgure 2 corresponds to our analysis in section 2 that the performance of invariant learning method is highly correlated to the heterogeneity of Etr, which sheds lights to the importance of how to leverage the intrinsic heterogeneity in training data for invariant learning.
+
+5.2 Real-world Data
+
+In this experiment, we test our method on a real-world regression dataset (Kaggle) of house sales prices from King County, USA3, where the target variable is the transaction price of the house and each sample contains 17 predictive variables, such as the built year, number of bedrooms, and square footage of home, etc. Since it is fairly reasonable to assume the relationships between predictive variables and the target vary along the time (for example, the pricing mode may change along the time), there exist distributional shifts in the price-prediction task with respect to the build year of houses. Speciﬁcally, the houses in this dataset were built between 1900 2015, and we divide the whole dataset into 6 periods, where each contains a time span of two decades. Notice that the later periods have larger distributional shifts. We train all methods on the ﬁrst period where built_year [1900, 1920) and test on the other 5 periods and report the average results over 10 runs in ﬁgure 3. For IRM, we further divide the period 1 into two decades for the Etr provided.
+
+3https://www.kaggle.com/c/house-prices-advanced-regression-techniques/data
+
+0 5 10 15 20 25 30 Whole-Iteration
+
+KL-divergence between learn
+
+Figure 2: Results for the Colored MNIST task. We plot the training and testing accuracy, as well as the KL-divergence between learned Etr.
+
+Figure 3: Results for the real-word regression task. We train all methods on e1 and test on the others, and report the average results over 10 runs.
+
+Analysis The testing errors of ERM and DRO increase sharply across environments, indicating the existence of the distributional shifts between environments. IRM performs better than ERM and DRO, which shows the usefulness of environment labels for OOD generalization and the possibility of learning invariant predictor from multiple environments. The proposed Ker HRM outperforms EIIL and HRM, which validates its superiority of heterogeneity exploration. Ker HRM even outperforms IRM, which indicates the limitation of manually labeled environments in invariant learning and the necessity of latent heterogeneity exploration.
+
+6 Limitations
+
+Although the proposed Ker HRM is a competitive method, it has several limitations. Firstly, since in Mc we take the model parameters as cluster centres, the strict convergence guarantee for our clustering algorithm Mc is quite hard to analyze. And empirically, we ﬁnd when the pre-deﬁned cluster number K is far away from the ground-truth, the convergence of Mc will become quite slow. Further, such restriction also affects the analysis of the mutual promotion between Mc and Mp, which we can only empirically provide some veriﬁcation. Besides, although we incorporate Neural Tangent Kernel to deal with data beyond raw feature level, how to deal with more complicated data still remains unsolved. Also, how to reduce the randomness induced by Neural Tangent Kernel and how to incorporate deep learning with the mutual promotion between the two modules needs further investigation, and we left it for future work.
+
+7 Conclusion
+
+In this paper, we propose the Ker HRM algorithm for the OOD generalization problem, which achieves both the latent heterogeneity exploration and invariant prediction. From our theoretical and empirical analysis, we ﬁnd that the heterogeneity of environments plays a key role in invariant learning, which is consistent with some recent analysis[17] and opens a new line of research for OOD generalization problem. Our code is available at https://github.com/LJSthu/Kernelized-HRM.
+
+Acknowledgements
+
+This work was supported National Key R&D Program of China (No. 2018AAA0102004).
+
+[1] Martín Arjovsky, Léon Bottou, Ishaan Gulrajani, and David Lopez-Paz. Invariant risk minimization. Co RR, abs/1907.02893, 2019.
+
+[2] Sanjeev Arora, Simon S. Du, Wei Hu, Zhiyuan Li, and Ruosong Wang. Fine-grained analysis of optimization and generalization for overparameterized two-layer neural networks. In Kamalika Chaudhuri and Ruslan Salakhutdinov, editors, Proceedings of the 36th International Conference on Machine Learning, ICML 2019, 9-15 June 2019, Long Beach, California, USA, volume 97 of Proceedings of Machine Learning Research, pages 322 332. PMLR, 2019.
+
+[3] Shiyu Chang, Yang Zhang, Mo Yu, and Tommi S. Jaakkola. Invariant rationalization. In Proceedings of the 37th International Conference on Machine Learning, ICML 2020, 13-18 July 2020, Virtual Event, volume 119 of Proceedings of Machine Learning Research, pages 1448 1458. PMLR, 2020.
+
+[4] Shiyu Chang, Yang Zhang, Mo Yu, and Tommi S. Jaakkola. Invariant rationalization. In Proceedings of the 37th International Conference on Machine Learning, ICML 2020, 13-18 July 2020, Virtual Event, volume 119 of Proceedings of Machine Learning Research, pages 1448 1458. PMLR, 2020.
+
+[5] Elliot Creager, Jörn-Henrik Jacobsen, and Richard Zemel. Environment inference for invariant learning. In ICML Workshop on Uncertainty and Robustness, 2020.
+
+[6] John C. Duchi and Hongseok Namkoong. Learning models with uniform performance via distributionally robust optimization. Forthcoming in Annals of Statistics, abs/1810.08750, 2018.
+
+[7] Abbas El Gamal and Young-Han Kim. Network information theory. Network Information Theory, 12 2011.
+
+[8] Charlie Frogner, Sebastian Claici, Edward Chien, and Justin Solomon. Incorporating unlabeled data into distributionally robust learning. Co RR, abs/1912.07729, 2019.
+
+[9] Hal Daumé III and Daniel Marcu. Domain adaptation for statistical classiﬁers. J. Artif. Intell. Res., 26:101 126, 2006.
+
+[10] Arthur Jacot, Clément Hongler, and Franck Gabriel. Neural tangent kernel: Convergence and generalization in neural networks. In Samy Bengio, Hanna M. Wallach, Hugo Larochelle, Kristen Grauman, Nicolò Cesa-Bianchi, and Roman Garnett, editors, Advances in Neural Information Processing Systems 31: Annual Conference on Neural Information Processing Systems 2018, Neur IPS 2018, December 3-8, 2018, Montréal, Canada, pages 8580 8589, 2018.
+
+[11] Masanori Koyama and Shoichiro Yamaguchi. Out-of-distribution generalization with maximal invariant predictor. Co RR, abs/2008.01883, 2020.
+
+[12] Kun Kuang, Ruoxuan Xiong, Peng Cui, Susan Athey, and Bo Li. Stable prediction with model misspeciﬁcation and agnostic distribution shift. In The Thirty-Fourth AAAI Conference on Artiﬁcial Intelligence, AAAI 2020, The Thirty-Second Innovative Applications of Artiﬁcial Intelligence Conference, IAAI 2020, The Tenth AAAI Symposium on Educational Advances in Artiﬁcial Intelligence, EAAI 2020, New York, NY, USA, February 7-12, 2020, pages 4485 4492. AAAI Press, 2020.
+
+[13] Matjaz Kukar. Transductive reliability estimation for medical diagnosis. Artif. Intell. Medicine, 29(1-2):81 106, 2003.
+
+[14] Danial Lashkari and Polina Golland. Convex clustering with exemplar-based models. In John C. Platt, Daphne Koller, Yoram Singer, and Sam T. Roweis, editors, Advances in Neural Information Processing Systems 20, Proceedings of the Twenty-First Annual Conference on Neural Information Processing Systems, Vancouver, British Columbia, Canada, December 3-6, 2007, pages 825 832. Curran Associates, Inc., 2007.
+
+[15] Jiashuo Liu, Zheyuan Hu, Peng Cui, Bo Li, and Zheyan Shen. Heterogeneous risk minimization. In Proceedings of the 38th International Conference on Machine Learning, ICML 2021, Virtual Event, Proceedings of Machine Learning Research. PMLR, 2021.
+
+[16] Samet Oymak, Zalan Fabian, Mingchen Li, and Mahdi Soltanolkotabi. Generalization guarantees for neural networks via harnessing the low-rank structure of the jacobian. Co RR, abs/1906.05392, 2019.
+
+[17] Elan Rosenfeld, Pradeep Kumar Ravikumar, and Andrej Risteski. The risks of invariant risk minimization. In 9th International Conference on Learning Representations, ICLR 2021, Virtual Event, Austria, May 3-7, 2021. Open Review.net, 2021.
+
+[18] Cynthia Rudin and Berk Ustun. Optimized scoring systems: Toward trust in machine learning for healthcare and criminal justice. Interfaces, 48(5):449 466, 2018.
+
+[19] Shiori Sagawa, Aditi Raghunathan, Pang Wei Koh, and Percy Liang. An investigation of why overparameterization exacerbates spurious correlations. In Proceedings of the 37th International Conference on Machine Learning, ICML 2020, 13-18 July 2020, Virtual Event, volume 119 of Proceedings of Machine Learning Research, pages 8346 8356. PMLR, 2020.
+
+[20] Antonio Torralba and Alexei A. Efros. Unbiased look at dataset bias. In The 24th IEEE Conference on Computer Vision and Pattern Recognition, CVPR 2011, Colorado Springs, CO, USA, 20-25 June 2011, pages 1521 1528. IEEE Computer Society, 2011.
+
+[21] Madeleine Udell and Alex Townsend. Why are big data matrices approximately low rank? SIAM J. Math. Data Sci., 1(1):144 160, 2019.
+

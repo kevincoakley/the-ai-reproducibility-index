@@ -1,0 +1,182 @@
+# 139.pdf
+
+Active Learning for Level Set Estimation
+
+Alkis Gotovos ETH Zurich Nathalie Casati ETH Zurich & IBM Research Zurich
+
+Gregory Hitz ETH Zurich Andreas Krause ETH Zurich
+
+Many information gathering problems require determining the set of points, for which an unknown function takes value above or below some given threshold level. We formalize this task as a classiﬁcation problem with sequential measurements, where the unknown function is modeled as a sample from a Gaussian process (GP). We propose LSE, an algorithm that guides both sampling and classiﬁcation based on GP-derived conﬁdence bounds, and provide theoretical guarantees about its sample complexity. Furthermore, we extend LSE and its theory to two more natural settings: (1) where the threshold level is implicitly deﬁned as a percentage of the (unknown) maximum of the target function and (2) where samples are selected in batches. We evaluate the effectiveness of our proposed methods on two problems of practical interest, namely autonomous monitoring of algal populations in a lake environment and geolocating network latency.
+
+1 Introduction
+
+Many information gathering problems require accurately determining the regions where the value of some unknown function lies above or below a given threshold level. Moreover, evaluating the function is usually a costly procedure and the measurements returned are noisy. As a concrete example of such an application, consider the task of monitoring a lake environment for algal bloom, a phenomenon that is potentially harmful to other organisms of the ecosystem. One way to accomplish this, is by determining the regions of the lake where the levels of algae-produced chlorophyll are above some threshold value determined by ﬁeld experts. These regions can be estimated by sampling at various locations of the lake using a mobile sensing device. However, each measurement is costly in terms of time and sensor battery power, therefore the sampling locations have to be picked carefully, in order to reduce the total number of measurements required. Other example applications in the context of environmental monitoring [Rahimi et al., 2004] include estimating level sets
+
+of quantities such as solar radiation, humidity, etc., and determining the extent of hazardous phenomena, e.g. air pollution or oil spills [Galland et al., 2004]. In a different category are applications that consist in determining the subset of a parameter space that represents acceptable hypotheses [Bryan et al., 2005] or designs [Ramakrishnan et al., 2005]. We consider the problem of estimating some function level set in a sequential decision setting, where, at each time step, the next sampling location is to be selected given all previous measurements. For solving this problem, we propose the Level Set Estimation (LSE) algorithm, which utilizes Gaussian processes [Rasmussen and Williams, 2006] to model the target function and exploits its inferred conﬁdence bounds to drive the selection process. We also provide an informationtheoretic bound on the number of measurements needed to achieve a certain accuracy, when the underlying function is sampled from a Gaussian process. Furthermore, we extend the LSE algorithm to two more settings that naturally arise in practical applications. In the ﬁrst setting, we do not a priori have a speciﬁc threshold level at our disposal, but would still like to perform level set estimation with respect to an implicit level that is expressed as a percentage of the function maximum. In the second setting, we want to select at each step a batch of next samples. A reason for doing so is that, in problems such as the lake sensing example outlined above, apart from the cost of actually making each measurement, we also have to take into account the cost incurred by traveling from one sampling location to the next. Traveling costs can be dramatically reduced, if we plan ahead by selecting multiple points at a time. Another reason is that some problems allow for running multiple function evaluations in parallel, in which case selecting batches of points can lead to a signiﬁcant increase in sampling throughput. Related work. Previous work on level set [Dantu and Sukhatme, 2007; Srinivasan et al., 2008] and boundary [Singh et al., 2006] estimation and tracking in the context of mobile sensor networks has primarily focused on controlling the movement and communication of sensor nodes, without giving much attention to individual sampling locations and the choice thereof. In contrast, we consider the problem of level set estimation in the setting of pool-based active learning [Settles, 2009], where we need to make sequential decisions by choosing sampling locations from a given set. For this problem, Bryan
+
+Proceedings of the Twenty-Third International Joint Conference on Artificial Intelligence
+
+et al. [2005] have proposed the straddle heuristic, which selects where to sample by trading off uncertainty and proximity to the desired threshold level, both estimated using GPs. However, no theoretical justiﬁcation has been given for the use of straddle, neither for its extension to composite functions [Bryan and Schneider, 2008]. Garnett et al. [2012] consider the problem of active search, which is also about sequential sampling from a domain of two (or more) classes (in our case the superand sublevel sets). In contrast to our goal of detecting the class boundaries, however, their goal is to sample as many points as possible from one of the classes. In the setting of multi-armed bandit optimization, which is similar to ours in terms of sequential sampling, but different in terms of objectives, GPs have been used both for modeling, as well as for sample selection [Brochu et al., 2010]. In particular, the GP-UCB algorithm makes use of GP-inferred upper conﬁdence bounds for selecting samples and has been shown to achieve sublinear regret [Srinivas et al., 2010]. An extension of GP-UCB to the multi-objective optimization problem has been proposed by Zuluaga et al. [2013], who use a similar GP-based classiﬁcation scheme to ours to classify points as being Pareto-optimal or not. Existing approaches for performing multiple evaluations in parallel in the context of GP optimization, include simulation matching [Azimi et al., 2010], which combines GP modeling with Monte-Carlo simulations, and the GP-BUCB [Desautels et al., 2012] algorithm, which obtains similar regret bounds to GP-UCB, and from which we borrow the main idea for performing batch sample selection. To our knowledge, there has been no previous work on actively estimating level sets with respect to implicitly deﬁned threshold levels. Contributions. The main contributions of this paper can be summarized as follows:
+
+We introduce the LSE algorithm for sequentially estimating level sets of unknown functions and also extend it to select samples in batches.
+
+We consider for the ﬁrst time the problem of estimating level sets under implicitly deﬁned threshold levels and propose an extension of LSE for this problem.
+
+We prove theoretical convergence bounds for LSE and its two extensions when the target function is sampled from a known GP.
+
+We evaluate LSE and its extensions on two real-world datasets and show that they are competitive with the state-of-the-art.
+
+2 Background and Problem Statement
+
+Given a function f : D R, where D is a ﬁnite subset of Rd, and a threshold level h R, we deﬁne the level set estimation problem as the problem of classifying every point x D into a superlevel set H = {x D | f(x) > h} and a sublevel set L = {x D | f(x) h}. In the strictly sequential setting, at each step t 1, we select a point xt D to be evaluated and obtain a noisy measurement yt = f(xt) + nt. In the batch setting we select
+
+B points at a time and only obtain the resulting measurements after all of the B points have been selected. When an explicit level is not available, we can deﬁne an implicit threshold level with respect to the function maximum in either absolute or relative terms. We use the relative deﬁnition in our exposition with h = ω maxx D f(x) and ω (0, 1). Gaussian processes. Without any assumptions about the function f, attempting to estimate level sets from few samples is a hopeless endeavor. Modeling f as a sample from a Gaussian process (GP) provides an elegant way for specifying properties of the function in a nonparametric fashion. A GP is deﬁned as a collection of random variables, any ﬁnite subset of which is distributed according to a multivariate Gaussian in a consistent way [Rasmussen and Williams, 2006], and is denoted as GP(µ(x), k(x, x )). It is completely speciﬁed by its mean function µ(x), which can be assumed to be zero w.l.o.g., and its covariance function or kernel k(x, x ), which encodes smoothness properties of functions sampled from the GP. Assuming a GP prior GP(0, k(x, x )) over f and given t noisy measurements yt = [y1, . . . , yt]T for points in At = {x1, . . . , xt}, where yi = f(xi) + ni and ni N(0, σ2) (Gaussian i.i.d. noise) for i = 1, . . . , t, the posterior over f is also a GP and its mean, covariance, and variance functions are given by the following analytic formulae:
+
+µt(x) = kt(x)T Kt + σ2I 1 yt (1)
+
+kt(x, x ) = k(x, x ) kt(x)T Kt + σ2I 1 kt(x)
+
+σ2 t (x) = kt(x, x), (2)
+
+where kt(x) = [k(x1, x), . . . , k(xt, x)]T and Kt is the kernel matrix of already observed points, deﬁned as Kt = [k(x, x )]x,x At.
+
+3 The LSE Algorithm
+
+We now present our proposed Level Set Estimation (LSE) algorithm for the strictly sequential setting with explicit thresholds. LSE is similar in spirit to the GP-UCB [Srinivas et al., 2010] bandit optimization algorithm in that it uses a GP to model the underlying function and facilitates the inferred mean and variance of the GP to guide the selection of points to be evaluated. More concretely, the inferred mean and variance of (1) and (2) can be used to construct a conﬁdence interval
+
+Qt(x) = h µt 1(x) β1/2 t σt 1(x) i
+
+for any point x D, which captures our uncertainty about f(x) after having already obtained noisy evaluations of f at points {x1, . . . , xt}. The parameter βt acts as a scaling factor and its choice is discussed later. The above-deﬁned conﬁdence intervals serve two purposes in our algorithm: ﬁrst, they allow us to judge whether a point can be classiﬁed into the superor sublevel sets or whether the decision should be deferred until more information is available; second, they guide the sampling process towards points that are likely to be informative with respect to the desired level set.
+
+퐶푡(푥 ) 퐶푡(푥)
+
+0 400 1,000 1,400
+
+0 400 1,000 1,400
+
+(d) Figure 1: (a) Example of the three possible conﬁgurations of conﬁdence regions. (b) Ambiguities of two example points. (c) Chlorophyll concentration in relative ﬂuorescence units (RFU) inferred from 2024 measurements on a vertical transect plane of Lake Zurich (the level set at h = 1.3 RFU is shown dashed). (d) LSE after t = 50 iterations on a grid of 100 100 points: regions of already classiﬁed points in orange (Ht) and blue (Lt), of yet unclassiﬁed points (Ut) in black, and observed points ({xi}1 i t) as white marks. Note how the sampling process focuses on the ambiguous regions around the desired level set.
+
+The pseudocode of Algorithm 1 depicts in detail the operation of LSE. Our algorithm maintains a set of yet unclassiﬁed points Ut, as well as a superlevel set Ht and a sublevel set Lt, which are updated at each iteration. Furthermore, the algorithm maintains for each x a monotonically decreasing conﬁdence region Ct(x), which results from intersecting successive conﬁdence intervals, i.e.
+
+i=1 Qi(x) = Ct 1(x) Qt(x).
+
+Initially, all points x D are unclassiﬁed and the conﬁdence regions have inﬁnite range (line 1). At each iteration, the conﬁdence regions of all unclassiﬁed points are updated (line 6) and each of these points is either classiﬁed into one of Ht or Lt, or is left unclassiﬁed (lines 7 10). Then, the next point is selected and evaluated (lines 11 12) and the new GP posterior is computed (line 13). The algorithm terminates when all points in D have been classiﬁed, in which case the estimated superand sublevel sets ˆH and ˆL are returned (line 16). Classiﬁcation. The classiﬁcation of a point x into Ht or Lt depends on the position of its conﬁdence region with respect to the threshold level h. Intuitively, if all of Ct(x) lies above h, then with high probability f(x) > h and x should
+
+Algorithm 1 The LSE algorithm
+
+Input: sample set D, GP prior (µ0 = 0, k, σ0), threshold value h, accuracy parameter ϵ Output: predicted sets ˆH, ˆL 1: H0 , L0 , U0 D, C0(x) R, for all x D 2: t 1 3: while Ut 1 = do 4: Ht Ht 1, Lt Lt 1, Ut Ut 1 5: for all x Ut 1 do 6: Ct(x) Ct 1(x) Qt(x) 7: if min(Ct(x)) + ϵ > h then 8: Ut Ut \ {x}, Ht Ht {x} 9: else if max(Ct(x)) ϵ h then 10: Ut Ut \ {x}, Lt Lt {x} 11: xt argmaxx Ut(at(x)) 12: yt f(xt) + nt 13: Compute µt(x) and σt(x) for all x Ut 14: t t + 1 15: ˆH Ht 1, ˆL Lt 1
+
+be moved into Ht. Similarly, if Ct(x) lies below h, then x should be moved into Lt. Otherwise, we are still uncertain about the class of x, therefore it should, for the moment, remain unclassiﬁed. As can be seen in the classiﬁcation rules of lines 7 and 9, we relax these conditions by introducing an accuracy parameter ϵ, which trades off classiﬁcation accuracy for sampling cost. The resulting classiﬁcation scheme is illustrated by the example of Figure 1a, in which point x would be classiﬁed into Ht and point x into Lt, while point x would remain in Ut as unclassiﬁed. Note that LSE uses a monotonic classiﬁcation scheme, meaning that once a point has been classiﬁed, it stays so until the algorithm terminates. Sample selection. For selecting the next point to be evaluated at each iteration, we deﬁne the following quantity at(x) = min{max(Ct(x)) h, h min(Ct(x))}, which we call ambiguity and, as it names suggests, quantiﬁes our uncertainty about whether x belongs to Ht or Lt (see Figure 1b). The intuition of sampling at areas of the sample space with large classiﬁcation uncertainty, expecting to gain more information about the problem at hand when sampling at those areas, manifests itself in LSE by choosing to evaluate at each iteration the point with the largest ambiguity amongst the yet unclassiﬁed (see Figures 1c and 1d). We can make an interesting observation at this point. If we use the conﬁdence intervals Qt(x) instead of the conﬁdence regions Ct(x) in the deﬁnition of ambiguity, we get a t(x) = min{max(Qt(x)) h, h min(Qt(x))}
+
+= β1/2 t σt 1(x) |µt 1(x) h|.
+
+For β1/2 t = 1.96, this is identical to the straddle [Bryan et al., 2005] selection rule, which can thus be intuitively explained in terms of classiﬁcation ambiguity. Theoretical analysis. The convergence analysis of LSE rests on quantifying the complexity of the GP prior for f in information-theoretic terms. The information gain [Cover and Thomas, 2006] about f from observing t noisy measurements yt = (yi)1 i t is I(yt; f) = H(yt) H(yt | f). Srinivas et al. [2010] used the maximum information gain over all possible sets of t observations γt = max yt I(yt; f)
+
+for bounding the regret of the GP-UCB algorithm. Even though the problem we consider is different, we can use the same quantity to bound the number of LSE iterations required to achieve a certain classiﬁcation quality. To quantify the quality of a solution ( ˆH, ˆL) with respect to a single point x D we use the misclassiﬁcation loss
+
+ℓh(x) = max{0, f(x) h} , if x ˆL max{0, h f(x)} , if x ˆH .
+
+The overall quality of a solution can then be judged by the largest misclassiﬁcation loss among all points in the sample space, i.e. maxx D ℓh(x). Intuitively, having a solution with maxx D ℓh(x) ϵ means that every point x is correctly classiﬁed with respect to a threshold level that deviates by at most ϵ from the true level h; we call such a solution ϵaccurate. The following theorem establishes a convergence bound for LSE in terms of γt for any given accuracy ϵ. Theorem 1. For any h R, δ (0, 1), and ϵ > 0, if βt = 2 log(|D|π2t2/(6δ)), LSE terminates after at most T iterations, where T is the smallest positive integer satisfying T βT γT C1
+
+where C1 = 8/ log(1 + σ 2). Furthermore, with probability at least 1 δ, the algorithm returns an ϵ-accurate solution, that is
+
+Pr max x D ℓh(x) ϵ 1 δ.
+
+The proof of Theorem 1 can be outlined as follows. The choice of βt guarantees the inclusion of f(x) in the conﬁdence regions Ct(x) for all x D. From the monotonic classiﬁcation scheme and the maximum ambiguity selection rule, it follows that the ambiguities of the selected points, at(xt), are decreasing with t and, using γt, they can be shown to decrease as O(( βtγt
+
+t ) 1 2 ). Finally, the classiﬁcation rules of LSE connect the number of iterations to the accuracy parameter ϵ and guarantee an ϵ-accurate solution with high probability. Note that bounds on γT have been established for commonly used kernels [Srinivas et al., 2010] and can be plugged into Theorem 1 to obtain concrete bounds on T. For example, for a d-dimensional sample space and a squared exponential GP kernel, γT = O((log T)d+1), and the expression in the bound of Theorem 1 becomes T/(log T)d+2 C/ϵ2, where, for any given sample space and kernel hyperparameters, C depends only on the choice of δ.
+
+4 Extensions We now extend LSE to deal with the two problem variants introduced in Section 2. We highlight the key differences in the extended versions of the algorithm and the resulting implications about the convergence bound of Theorem 1.
+
+4.1 Implicit Threshold Level The substitution of the explicit threshold level by an implicit level h = ω maxx D f(x) requires modifying the classiﬁcation rules as well as the selection rule of LSE, which results in what we call the LSEimp algorithm.
+
+Algorithm 2 The LSEimp extension
+
+Input: sample set D, GP prior (µ0 = 0, k, σ0), threshold ratio ω, accuracy parameter ϵ Output: predicted sets ˆH, ˆL 1: // initialization as in LSE; in addition: Z0 D 2: while Ut 1 = do 3: // new set deﬁnitions as in LSE 4: for all x Ut 1 do 5: Ct(x) Ct 1(x) Qt(x) 6: hopt t ω maxx Zt 1 max(Ct(x)) 7: f pes t maxx Zt 1 min(Ct(x)), hpes t ωfpes 8: if min(Ct(x)) + ϵ hopt t then 9: Ut Ut \ {x} 10: if max(Ct(x)) < f pes t then Ht Ht {x} 11: else M H t M H t {x} 12: else if max(Ct(x)) ϵ hpes t then 13: Ut Ut \ {x} 14: if max(Ct(x)) < f pes t then Lt Lt {x} 15: else M L t M L t {x} 16: Zt Ut M H t M L t 17: xt argmaxx Zt(wt(x)) 18: // GP inference as in LSE 19: ˆH Ht 1 M H t 1, ˆL Lt 1 M L t 1
+
+Since h is now an estimated quantity that depends on the function maximum, we have to take into account the uncertainty associated with it when making classiﬁcation decisions. Concretely, we can obtain an optimistic estimate of the function maximum as f opt t = maxx Ut max(Ct(x)) and, analogously, a pessimistic estimate as f pes t = maxx Ut min(Ct(x)). The corresponding estimates of the implicit level are deﬁned as hopt t = ωf opt t and hpes t = ωf pes t , and can be used in a similar classiﬁcation scheme to that of LSE. However, for the above estimates to be correct, we have to ensure that Ut always contains all points that could be maximizers of f, i.e. all points that satisfy max(Ct(x)) f pes t . For that purpose, points that should be classiﬁed, but are still possible function maximizers according to the above inequality, are kept in two sets M H t and M L t respectively, while a new set Zt = Ut M H t M L t is used in place of Ut to obtain the optimistic and pessimistic estimates hopt t and hpes t . The resulting classiﬁcation rules are shown in Algorithm 2, where the conditions are again relaxed by an accuracy parameter ϵ. In contrast to LSE, which solely focuses on sampling the most ambiguous points, in LSEimp it is also of importance to have a more exploratory sampling policy in order to obtain more accurate estimates f opt t and f pes t . To this end, we select at each iteration the point with the largest conﬁdence region width, deﬁned as
+
+wt(x) = max(Ct(x)) min(Ct(x)).
+
+If conﬁdence intervals were not intersected, this would be equivalent to maximum variance sampling (within Zt). Theoretical analysis. The main challenge in extending the results of Theorem 1 to the implicit threshold level setting, stems from the fact that achieving a certain level of classiﬁcation accuracy, now also depends on having accurate estimates
+
+of h. This translates into appropriately bounding hopt t hpes t , while, at the same time, guaranteeing that classiﬁcation is still being performed correctly (by showing that hopt t > h and hpes t < h). The following theorem expresses the resulting convergence bound for LSEimp.
+
+Theorem 2. For any ω (0, 1), δ (0, 1), and ϵ > 0, if βt = 2 log(|D|π2t2/(6δ)), LSEimp terminates after at most T iterations, where T is the smallest positive integer satisfying
+
+T βT γT C1(1 + ω)2
+
+where C1 = 8/ log(1 + σ 2). Furthermore, with probability at least 1 δ, the algorithm returns an ϵ-accurate solution with respect to the implicit level h = ω maxx D f(x), that is
+
+Pr max x D ℓh(x) ϵ 1 δ.
+
+Note that the sample complexity bound of Theorem 2 is a factor (1 + ω)2 4 larger than that of Theorem 1, and that ω = 0 actually reduces to an explicit threshold of 0.
+
+4.2 Batch Sample Selection In the batch setting, the algorithms are only allowed to use the observed values of previous batches when selecting samples for the current batch. A naive way of extending LSE (resp. LSEimp) to this setting would be to modify the selection rule so that, instead of picking the point with the largest ambiguity (resp. width), it chooses the B highest ranked points. However, this approach tends to select clusters of closely located samples with high ambiguities (resp. widths), ignoring the decrease in the estimated variance of a point resulting from sampling another point nearby. Fortunately, we can handle the above issue by exploiting a key property of GPs, namely that the predictive variances (2) depend only on the selected points xt and not on the observed values yt at those points. Therefore, even if we do not have available feedback for each selected point up to iteration t, we can still obtain the following useful conﬁdence intervals
+
+Qb t(x) = h µfb[t](x) η1/2 t σt 1(x) i ,
+
+which combine the most recent available mean estimate (fb[t] being the index of the last available observation) with the always up-to-date variance estimate. Conﬁdence regions Cb t (x) are deﬁned as before by intersecting successive conﬁdence intervals and are used without any further changes in the algorithms. However, to guarantee convergence we must compensate for using outdated mean estimates, by employing a more conservative (i.e., larger) scaling parameter ηt compared to βt, in order to ensure that the resulting conﬁdence regions Cb t (x) still contain f(x) with high probability.
+
+5 Experiments
+
+In this section, we evaluate our proposed algorithms on two real-world datasets and compare them to the state-of-the-art. In more detail, the algorithms and their setup are as follows.
+
+LSE/LSEimp: Since the bound of Theorem 1 is fairly conservative, in our experiments we used a constant value of β1/2 t = 3, which is somewhat smaller than the values suggested by the theorem.
+
+LSEbatch/LSEimp-batch: We used η1/2 t = 4 and B = 30. STR: The state-of-the-art straddle heuristic, as proposed by Bryan et al. [2005], with the selection rule xt = argmaxx D (1.96σt 1(x) |µt 1(x) h|). STRimp: For the implicit threshold setting, we have deﬁned a variant of the straddle heuristic that uses at each step the implicitly deﬁned threshold level with respect to the maximum of the inferred mean, i.e. ht = ω maxx D µt 1(x). STRrank/STRbatch: We have deﬁned two batch versions of the straddle heuristic: STRrank selects the B = 30 points with the largest straddle score, while STRbatch follows a similar approach to LSEbatch by using the selection rule xt = argmaxx D 1.96σt 1(x) |µfb[t](x) h| . VAR: The max. variance rule xt = argmaxx D σt 1(x).
+
+We assess the classiﬁcation accuracy for all algorithms using the F1-score, i.e. the harmonic mean of precision and recall, by considering points in the superand sublevel sets as positives and negatives respectively. Finally, in all evaluations of LSE and its extensions, the accuracy parameter ϵ is chosen to increase exponentially from 2% up to 20% of the maximum value of each dataset. Dataset 1: Network latency. Our ﬁrst dataset consists of round-trip time (RTT) measurements obtained by pinging 1768 servers spread around the world. The sample space consists of the longitude and latitude coordinates of each server, as determined by a commercial geolocation database1. Example applications for geographic RTT level set estimation, include monitoring global networks and improving quality of service for applications such as internet telephony or online games. Furthermore, selecting samples in batches results in signiﬁcant time savings, since sending out and receiving multiple ICMP packets can be virtually performed in parallel. We used 200 randomly selected measurements to ﬁt suitable hyperparameters for an anisotropic Mat ern5 [Rasmussen and Williams, 2006] kernel by maximum likelihood and the remaining 1568 for evaluation. The threshold level we chose for the experiments was h = 200 ms. Dataset 2: Environmental monitoring. Our second dataset comes from the domain of environmental monitoring of inland waters and consists of 2024 in situ measurements of chlorophyll concentration within a vertical transect plane, collected by an autonomous surface vessel in Lake Zurich [Hitz et al., 2012]. Since chlorophyll levels can vary throughout the year, in addition to having a ﬁxed threshold concentration, it can also be useful to be able to detect relative hotspots of chlorophyll, i.e. regions of high concentration with respect to the current maximum. Furthermore, selecting batches of points can be used to plan sampling paths and reduce the required traveling distances. In our evaluation, we used 10, 000 points sampled in a 100 100 grid from the GP posterior that was derived using the 2024 original measurements (see Figure 1c). Again, an
+
+1http://www.maxmind.com
+
+0 100 200 0.65
+
+STR VAR LSE
+
+(a) [N] Explicit threshold sequential
+
+0 100 200 300 400
+
+STR VAR LSE
+
+(b) [E] Explicit threshold sequential
+
+0 100 200 300 400 0.4
+
+LSE STRrank STRbatch LSEbatch
+
+(c) [E] Explicit threshold batch
+
+0 100 200 0.6
+
+LSE STRrank STRbatch LSEbatch
+
+(d) [N] Explicit threshold batch
+
+0 200 400 600 800
+
+LSE STRimp LSEimp LSEimp-batch
+
+(e) [E] Implicit threshold
+
+Normalized travel length
+
+B = 1 B = 30 B = 5 B = 60 B = 15
+
+(f) [E] Travel lengths for varying batch sizes Figure 2: Results for the network latency [N] and environmental monitoring [E] datasets. (a), (b) LSE is competitive with STR, while both clearly outperform VAR. (c), (d) LSEbatch and STRbatch are only slightly worse than STR, while the naive STRrank is far inferior. (e) LSEimp and LSEimp-batch achieve high accuracy at a slower rate than the explicit threshold algorithms, while STRimp fails to do so. (f) Using larger batch sizes for planning dramatically reduces the traveled path lengths.
+
+anisotropic Mat ern-5 kernel was used and suitable hyperparameters were ﬁtted by maximizing the likelihood of a second available chlorophyll dataset from Lake Zurich. We used an explicit threshold level of h = 1.3 RFU and chose ω = 0.74 for the implicit threshold case, so that the resulting implicit level is identical to the explicit one, which enables us to compare the two settings on equal ground. We evaluated the effect of batch sampling on the required traveling distance using an approximate Euclidean TSP solver to create paths connecting each batch of samples selected by LSEbatch. Results and discussion. Figures 2a and 2b compare the performance of the strictly sequential algorithms on the two datasets. In both cases, LSE and STR are comparable in performance, which is expected given the similarity of their selection rules (see Section 3). Although VAR is commonly used for estimating functions over their entire domain, it is clearly outperformed by both algorithms and, thus, deemed unsuitable for the task of level set estimation. In Figures 2c and 2d we show the performance of the batch algorithms on the two datasets. The LSEbatch and STRbatch algorithms, which use the always up-to-date variance estimates for selecting batches, achieve similar performance. Furthermore, there is only a slight performance penalty when compared to the strictly sequential STR, which can easily be outweighed by the beneﬁts of batch point selection (e.g. in the network latency example, the batch algorithms would have about B = 30 times higher throughput). As expected, the STRrank algorithm, performs signiﬁcantly worse than the other two batch algorithms, since it selects a lot of redundant samples in areas of high straddle score (cf. Section 4.2). Figure 2e shows the results of the implicit threshold experiments on the environmental monitoring dataset. The difﬁculty of estimating the function maximum at the same time as performing classiﬁcation with respect to the implicit threshold level is manifested in the notably larger sampling cost of LSEimp required to achieve high accuracy compared to the
+
+explicit threshold experiments. As before, the batch version of LSEimp is only slightly worse that its sequential counterpart. More importantly, the naive STRimp algorithm completely fails to achieve high accuracy, as it gets stuck with a wrong estimate of the maximum and never recovers, since the straddle rule is not sufﬁciently exploratory. Finally, Figure 2f displays the dramatically lower required travel length by using batches of samples for path planning: to achieve an F1-score of 0.95 using sequential sampling requires more than six times larger traveling distance than planning ahead with B = 30 samples per batch.
+
+6 Conclusion
+
+We presented LSE, an algorithm for estimating level sets, which operates based on conﬁdence bounds derived by modeling the target function as a GP. We considered for the ﬁrst time the challenge of implicitly deﬁned threshold levels and extended LSE to this more complex setting. We also showed how both algorithms can be extended to select samples in batches. In addition, we provided theoretical bounds on the number of iterations required to obtain an ϵ-accurate solution when the target function is sampled from a known GP. The experiments on two real-world applications showed that LSE is competitive with the state-of-the-art, while its extensions are successful in handling the corresponding problem variants and perform signiﬁcantly better than naive baselines. We believe our results provide an important step towards addressing complex real-world information gathering problems.
+
+Acknowledgments. We would like to thank the Limnological Station of University of Zurich and the Autonomous Systems Lab of ETH Zurich for providing the environmental monitoring datasets. This research was supported in part by SNSF grants 200021 137971 and CR22I2-130023, ERC St G 307036, and a Microsoft Research Faculty Fellowship.
+
+References [Azimi et al., 2010] Javad Azimi, Alan Fern, and Xiaoli Fern. Batch bayesian optimization via simulation matching. In Neural Information Processing Systems (NIPS), 2010. [Brochu et al., 2010] Eric Brochu, Vlad M. Cora, and Nando de Freitas. A tutorial on bayesian optimization of expensive cost functions, with application to active user modeling and hierarchical reinforcement learning. ar Xiv:1012.2599, 2010. [Bryan and Schneider, 2008] Brent Bryan and Jeff Schneider. Actively learning level-sets of composite functions. In International Conference on Machine Learning (ICML), 2008. [Bryan et al., 2005] Brent Bryan, Jeff Schneider, Robert Nichol, Christopher Miller, Christopher Genovese, and Larry Wasserman. Active learning for identifying function threshold boundaries. In Neural Information Processing Systems (NIPS), 2005. [Cover and Thomas, 2006] Thomas M. Cover and Joy A. Thomas. Elements of Information Theory. Wiley Interscience, 2006. [Dantu and Sukhatme, 2007] Karthik Dantu and Gaurav S. Sukhatme. Detecting and tracking level sets of scalar ﬁelds using a robotic sensor network. In International Conference on Robotics and Automation (ICRA), 2007. [Desautels et al., 2012] Thomas Desautels, Andreas Krause, and Joel Burdick. Parallelizing exploration-exploitation tradeoffs with gaussian process bandit optimization. In International Conference on Machine Learning (ICML), 2012. [Galland et al., 2004] Fr ed eric Galland, Philippe R ofr ogier, and Olivier Germain. Synthetic aperture radar oil spill segmentation by stochastic complexity minimization. IEEE Geoscience and Remote Sensing Letters (GRSL), 2004. [Garnett et al., 2012] Roman Garnett, Yamuna Krishnamurthy, Xuehan Xiong, Jeff Schneider, and Richard Mann. Bayesian optimal active search and surveying. In International Conference on Machine Learning (ICML), 2012. [Hitz et al., 2012] Gregory Hitz, Franc ois Pomerleau, Marie-Eve Garneau, C edric Pradalier, Thomas Posch, Jakob Pernthaler, and Roland Y. Siegwart. Autonomous inland water monitoring: Design and application of a surface vessel. Robotics & Automation Magazine (RAM), 2012. [Rahimi et al., 2004] Mohammad Rahimi, Richard Pon, William J. Kaiser, Gaurav S. Sukhatme, Deborah Estrin, and Mani Srivastava. Adaptive sampling for environmental robotics. In International Conference on Robotics and Automation (ICRA), 2004. [Ramakrishnan et al., 2005] Naren Ramakrishnan, Chris Bailey-Kellogg, Satish Tadepalli, and Varun N. Pandey. Gaussian processes for active data mining of spatial aggregates. In SIAM International Conference on Data Mining (SDM), 2005.
+
+[Rasmussen and Williams, 2006] Carl Edward Rasmussen and Christopher K. I. Williams. Gaussian Processes for Machine Learning. MIT Press, 2006. [Settles, 2009] Burr Settles. Active Learning Literature Survey. Computer Sciences Technical Report 1648, University of Wisconsin Madison, 2009. [Singh et al., 2006] Aarti Singh, Robert Nowak, and Parmesh Ramanathan. Active learning for adaptive mobile sensing networks. In International Conference on Information Processing in Sensor Networks (IPSN), 2006. [Srinivas et al., 2010] Niranjan Srinivas, Andreas Krause, Sham Kakade, and Matthias Seeger. Gaussian process optimization in the bandit setting: No regret and experimental design. In International Conference on Machine Learning (ICML), 2010. [Srinivasan et al., 2008] Sumana Srinivasan, Krithi Ramamritham, and Purushottam Kulkarni. Ace in the hole: Adaptive contour estimation using collaborating mobile sensors. In International Conference on Information Processing in Sensor Networks (IPSN), 2008. [Zuluaga et al., 2013] Marcela Zuluaga, Andreas Krause, Guillaume Sergent, and Markus P uschel. Active learning for multi-criterion optimization. In International Conference on Machine Learning (ICML), 2013.
+

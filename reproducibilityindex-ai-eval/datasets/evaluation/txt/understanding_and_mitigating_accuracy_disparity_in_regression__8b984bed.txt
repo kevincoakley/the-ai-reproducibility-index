@@ -1,0 +1,498 @@
+# understanding_and_mitigating_accuracy_disparity_in_regression__8b984bed.pdf
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+Jianfeng Chi 1 Yuan Tian 1 Geoffrey J. Gordon 2 Han Zhao 3
+
+With the widespread deployment of large-scale prediction systems in high-stakes domains, e.g., face recognition, criminal justice, etc., disparity in prediction accuracy between different demographic subgroups has called for fundamental understanding on the source of such disparity and algorithmic intervention to mitigate it. In this paper, we study the accuracy disparity problem in regression. To begin with, we ﬁrst propose an error decomposition theorem, which decomposes the accuracy disparity into the distance between marginal label distributions and the distance between conditional representations, to help explain why such accuracy disparity appears in practice. Motivated by this error decomposition and the general idea of distribution alignment with statistical distances, we then propose an algorithm to reduce this disparity, and analyze its game-theoretic optima of the proposed objective functions. To corroborate our theoretical ﬁndings, we also conduct experiments on ﬁve benchmark datasets. The experimental results suggest that our proposed algorithms can effectively mitigate accuracy disparity while maintaining the predictive power of the regression models.
+
+1. Introduction
+
+Recent progress in machine learning has led to its widespread use in many high-stakes domains, such as criminal justice, healthcare, student loan approval, and hiring. Meanwhile, it has also been widely observed that accuracy disparity could occur inadvertently under various scenarios in practice (Barocas and Selbst, 2016). For example, errors are inclined to occur for individuals of certain underrepresented demographic groups (Kim, 2016). In other
+
+1Department of Computer Science, University of Virginia 2Machine Learning Department, Carnegie Mellon University 3Department of Computer Science, University of Illinois at Urbana-Champaign. Correspondence to: Jianfeng Chi <jc6ub@virginia.com>, Han Zhao <hanzhao@illinois.edu>.
+
+Proceedings of the 38 th International Conference on Machine Learning, PMLR 139, 2021. Copyright 2021 by the author(s).
+
+cases, Buolamwini and Gebru (2018) showed that notable accuracy disparity exists across different racial and gender demographic subgroups on several real-world image classiﬁcation systems. Moreover, Bagdasaryan et al. (2019) found out that a differentially private model even exacerbates such accuracy disparity. Such accuracy disparity across demographic subgroups not only raises concerns in high-stake applications but also can be utilized by malicious parties to cause information leakage (Yaghini et al., 2019; Zhao et al., 2020).
+
+Despite the ample needs of accuracy parity, most prior work limits its scope to studying the problem in binary classiﬁcation settings (Hardt et al., 2016; Zafar et al., 2017b; Zhao and Gordon, 2019; Jiang et al., 2019). Compared to the accuracy disparity problem in classiﬁcation settings, accuracy disparity1 in regression is a more challenging but less studied problem, due to the fact that many existing algorithmic techniques designed for classiﬁcation cannot be extended in a straightforward way when the target variable is continuous (Zhao et al., 2019). In a seminal work, Chen et al. (2018) analyzed the impact of data collection on accuracy disparity in general learning models. They provided a descriptive analysis of such parity gaps and advocated for collecting more training examples and introducing more predictive variables. While such a suggestion is feasible in applications where data collection and labeling is cheap, it is not applicable in domains where it is time-consuming, expensive, or even infeasible to collect more data, e.g., in autonomous driving, education, etc.
+
+Our Contributions In this paper, we provide a prescriptive analysis of accuracy disparity and aim at providing algorithmic interventions to reduce the disparity gap between different demographic subgroups in the regression setting. To start with, we ﬁrst formally characterize why accuracy disparity appears in regression problems by depicting the feasible region of the underlying group-wise errors. Next, we derive an error decomposition theorem that decomposes the accuracy disparity into the distance between marginal label distributions and the distance between conditional rep-
+
+1Technically, accuracy disparity refers to (squared) error difference in our paper. We would like to use accuracy disparity throughout our paper since it is a more commonly used term in fairness problems.
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+Figure 1: Geometric interpretation of accuracy disparity in regression. The green area corresponds to the feasible region of Err D0 and Err D1 under the hypothesis class H. For any optimal hypothesis h which is solely designed to minimize the overall error, the best the hypothesis h can do is to intersect with one of the two bottom vertices of the green area, leading to accuracy disparity if the width of the feasible region is nonzero. See section 3.1 for more details.
+
+resentations. We also provide a lower bound on the joint error across groups. Based on these results, we illustrate why regression models aiming to minimize the global loss will inevitably lead to accuracy disparity if the marginal label distributions or conditional representations differ across groups. See Figure 1 for illustration.
+
+Motivated by the error decomposition theorem, we propose two algorithms to reduce accuracy disparity via joint distribution alignment with the total variation distance and the Wasserstein distance, respectively. Furthermore, we analyze the game-theoretic optima of the objective functions and illustrate the principle of our algorithms from a gametheoretic perspective. To corroborate the effectiveness of our proposed algorithms in reducing accuracy disparity, we conduct experiments on ﬁve benchmark datasets. Experimental results suggest that our proposed algorithms help to mitigate accuracy disparity while maintaining the predictive power of the regression models. We believe our theoretical results contribute to the understanding of why accuracy disparity occurs in machine learning models, and the proposed algorithms provides an alternative for intervention in real-world scenarios where accuracy parity is desired but collecting more data/features is time-consuming or infeasible.
+
+2. Preliminaries
+
+Notation We use X Rd and Y R to denote the input and output space. We use X and Y to denote random variables which take values in X and Y, respectively. Lower case letters x and y denote the instantiation of X and Y . We use H(X) to denote the Shannon entropy of random
+
+variable X, H(X | Y ) to denote the conditional entropy of X given Y , and I(X; Y ) to denote the mutual information between X and Y . To simplify the presentation, we use A 2 {0, 1} as the sensitive attribute, e.g., gender, race, etc. Let H be the hypothesis class of regression models. In other words, for h 2 H, h : X ! Y is a predictor. Note that even if the predictor does not explicitly take the sensitive attribute A as an input variable, the prediction can still be biased due to the correlations with other input variables. In this work we study the stochastic setting where there is a joint distribution D over X, Y and A from which the data are sampled. For a 2 {0, 1} and y 2 R, we use Da to denote the conditional distribution of D given A = a and Dy to denote the conditional distribution of D given Y = y. For an event E, D(E) denotes the probability of E under D. Given a feature transformation function g : X ! Z that maps instances from the input space X to feature space Z, we deﬁne g]D := D g 1 to be the induced (pushforward) distribution of D under g, i.e., for any event E0 Z, g]D(E0) := D({x 2 X | g(x) 2 E0}). We deﬁne ( )+ to be max{ , 0}.
+
+For regression problems, given a joint distribution D, the error of a predictor h under D is deﬁned as Err D(h) := ED[(Y h(X))2]. To make the notation more compact, we may drop the subscript D when it is clear from the context. Furthermore, we also use MSED(b Y , Y ) to denote the mean squared loss between the predicted variable b Y = h(X) and the true label Y over the joint distribution D. Similarly, we also use CED(A k b A) to denote the cross-entropy loss between the predicted variable b A and the true label A over the joint distribution D. Throughout the paper, we make the following standard boundedness assumption:
+
+Assumption 2.1. There exists M > 0, such that for any hypothesis H 3 h : X ! Y, khk1 M and |Y | M.
+
+Problem Setup Our goal is to learn a regression model that is fair in the sense that the errors of the regressor are approximately equal across the groups given by the sensitive attribute A. We assume that the sensitive attribute A is only available to the learner during the training phase and is not visible during the inference phase. We would like to point out that there are many other different and important deﬁnitions of fairness (Narayanan, 2018) even in the sub-category of group fairness, and our discussion is by no means comprehensive. For example, two frequently used deﬁnitions of fairness in the literature are the so-called statistical parity (Dwork et al., 2012) and equalized odds (Hardt et al., 2016). Nevertheless, throughout this paper we mainly focus accuracy parity as our fairness notion, due to the fact that machine learning systems have been shown to exhibit substantial accuracy disparities between different demographic subgroups (Barocas and Selbst, 2016; Kim, 2016; Buolamwini and Gebru, 2018). This observation has already
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+brought huge public attention (e.g., see New York Times, The Verge, and Insurance Journal) and calls for machine learning systems that (at least approximately) satisfy accuracy parity. For example, in a healthcare spending prediction system, stakeholders do not want the prediction error gaps to be too large among different demographic subgroups. Formally, accuracy parity is deﬁned as follows:
+
+Deﬁnition 2.1. Given a joint distribution D, a predictor h satisﬁes accuracy parity if Err D0(h) = Err D1(h).
+
+In practice the exact equality of accuracy between two groups is often hard to ensure, so we deﬁne error gap to measure how well the model satisﬁes accuracy parity:
+
+Deﬁnition 2.2. Given a joint distribution D, the error gap of a hypothesis h is Err(h) := |Err D0(h) Err D1(h)|.
+
+By deﬁnition, if a model satisﬁes accuracy parity, Err(h) will be zero. Next we introduce two distance metrics that will be used in our theoretical analysis and algorithm design:
+
+Total variation distance: it measures the largest possible
+
+difference between the probabilities that the two probability distributions can assign to the same event E. We use d TV(P, Q) to denote the total variation:
+
+d TV(P, Q) := sup
+
+|P(E) Q(E)|.
+
+Wasserstein distance: the Wasserstein distance between
+
+two probability distributions is
+
+W1(P, Q) = sup f2{f:kfk L 1}
+
+where kfk L is the Lipschitz semi-norm of a real-valued function of f and is the sample space over which two probability distributions P and Q are deﬁned. By the Kantorovich-Rubinstein duality theorem (Villani, 2008), we recover the primal form of the Wasserstein distance, deﬁned as
+
+W1(P, Q) := inf γ2Γ(P,Q)
+
+d(X, Y ) dγ(X, Y ),
+
+where Γ(P, Q) denotes the collection of all couplings of P and Q, and X and Y denote the random variables with law P and Q respectively. Throughout this paper we use L1 distance for d( , ), but extensions to other distances, e.g., L2 distance, is straightforward.
+
+3. Main Results
+
+In this section, we ﬁrst characterize why accuracy disparity arises in regression models. More speciﬁcally, given a hypothesis h 2 H, we ﬁrst prove a lower bound of joint errors. Then, we provide an error decomposition theorem
+
+which upper bounds the accuracy disparity and decompose it into the distance between marginal label distributions and the distance between conditional representations. Based on these results, we give a geometric interpretation to visualize the feasible region of Err D0 and Err D1 and illustrate how error gap arises when learning a hypothesis h that minimizes the global square error. Motivated by the error decomposition theorem, we propose two algorithms to reduce accuracy disparity, connect the game-theoretic optima of the objective functions in our algorithms with our theorems, and describe the practical implementations of the algorithms. Due to the space limit, we defer all the detailed proofs to the appendix.
+
+3.1. Bounds on Conditional Errors and Accuracy
+
+Disparity Gap
+
+Before we provide the prescriptive analysis of the accuracy disparity problem in regression, it is natural to ask whether accuracy parity is achievable in the ﬁrst place. Hence, we ﬁrst provide a sufﬁcient condition to achieve accuracy parity in regression.
+
+Proposition 3.1. Assume both EDa[Y ] and EDa[Y 2] are equivalent for any A = a, then using a constant predictor ensures accuracy parity in regression.
+
+Proposition 3.1 states if the ﬁrst two order moments of marginal label distributions are equal across different groups, then using a constant predictor leads to accuracy parity in regression. Proposition 3.1 is a relaxation of our proposed error decomposition theorem (Theorem 3.2) which requires the total variation distance between group-wise marginal label distributions to be zero. However, the condition rarely holds in real-world scenarios and it does not provide any insights to algorithm design. Next we provide more in-depth analysis to understand why accuracy disparity appears in regression models and provide algorithm interventions to mitigate the problem.
+
+When we learn a predictor, the prediction function induces X
+
+h ! b Y , where b Y is the predicted target variable given by hypothesis h. Hence for any distribution D0 (D1) of X, the predictor also induces a distribution h]D0 (h]D1) of b Y . Recall that the Wasserstein distance is metric, hence the following chain of triangle inequalities holds:
+
+W1(D0(Y ), D1(Y )) W1(D0(Y ), h]D0) + W1(h]D0, h]D1)
+
++ W1(h]D1, D1(Y ))
+
+Intuitively, W1(Da(Y ), h]Da) measures the distance between the true marginal label distribution and the predicted one when A = a. This distance is related to the prediction error of function h conditioned on A = a:
+
+Lemma 3.1. Let b Y = h(X), then for a 2 {0, 1}, W1(Da(Y ), h]Da)
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+Now we can get the following theorem that characterizes the lower bound of joint error on different groups:
+
+Theorem 3.1. Let b Y = h(X) be the predicted variable, then Err D0(h) + Err D1(h) 1
+
+W1(D0(Y ), D1(Y ))
+
+W1(h]D0, h]D1)
+
+In Theorem 3.1, we see that if the difference between marginal label distributions across groups is large, then statistical parity could potentially lead to a large joint error. Moreover, Theorem 3.1 could be extended to give a lower bound on the joint error incurred by h as well:
+
+Corollary 3.1. Let b Y = h(X) and = D(A = 0) 2 [0, 1], we have Err D(h) 1 2 min{ , 1 } &
+
+W1(D0(Y ), D1(Y )) W1(h]D0, h]D1)
+
+Now we upper bound the error gap. We ﬁrst relate the error gap to marginal label distributions and the predicted distributions conditioned on Y = y:
+
+Theorem 3.2. If Assumption 2.1 holds, then for 8h 2 H, let b Y = h(X), the following inequality holds:
+
+Err(h) 8M 2d TV(D0(Y ), D1(Y ))
+
++ 3M min{ED0[|EDy
+
+0 [b Y ] EDy
+
+1 [b Y ]|],
+
+0 [b Y ] EDy
+
+1 [b Y ]|]}.
+
+Remark We see that the error gap is upper bounded by two terms: the distance between marginal label distributions and the discrepancy between conditional predicted distributions across groups. Given a dataset, the distance between marginal label distributions is a constant since the marginal label distributions are ﬁxed. For the second term, if we can minimize the discrepancy of the conditional predicted distribution across groups, we then have a model that is free of accuracy disparity when the marginal label distributions are well aligned.
+
+Geometric Interpretation By Theorem 3.1 and Theorem 3.2, we can visually illustrate how accuracy disparity arises given data distribution and the learned hypothesis that aims to minimize the global square error. In Figure 1, given the hypothesis class H, we use the line Err D0 +Err D1 = B to denote the lower bound in Theorem 3.1 and the two lines |Err D0 Err D1| = A to denote the upper bound in Theorem 3.2. These three lines form a feasible region (the green area) of Err D0 and Err D1 under the hypothesis class H. For any optimal hypothesis h which is solely designed to minimize the overall error, the best the hypothesis h can do is to intersect with one of the two bottom vertices. For example, the hypotheses (the red dotted line and the blue dotted line) trying to minimize overall error intersect with the two vertices of the region to achieve the smallest Err D0-intercept (Err D1-intercept), due to the imbalance between these two
+
+groups. However, since these two vertices are not on the diagonal of the feasible region, there is no guarantee that the hypothesis can satisfy accuracy parity (Err D0 = Err D1), unless we can shrink the width of green area to zero.
+
+3.2. Algorithm Design
+
+Inspired by Theorem 3.2, we can mitigate the error gap by aligning the group distributions via minimizing the distance of the conditional distributions across groups. However, it is intractable to do so explicitly in regression problems since Y can take inﬁnite values on R. Next we will present two algorithms to approximately solve the problem through adversarial representation learning.
+
+Given a Markov chain X
+
+h ! b Y , we are interested in learning group-invariant conditional representations so that the discrepancy between the induced conditional distributions DY
+
+0 (Z = g(X)) and DY
+
+1 (Z = g(X)) is minimized. In this case, the second term of the upper bound in Theorem 3.2 is minimized. However, it is in general not feasible since Y is a continuous random variable. Instead, we propose to learn the representations of Z to minimize the discrepancy between the joint distributions D0(Z = g(X), Y ) and D1(Z = g(X), Y ). Next, we will show the distances between conditional predicted distributions DY
+
+0 (Z = g(X)) and DY
+
+1 (Z = g(X)) are minimized when we minimize the joint distributions D0(Z = g(X), Y ) and D1(Z = g(X), Y ) in Theorem 3.3 and Theorem 3.4.
+
+To proceed, we ﬁrst consider using the total variation distance to measure the distance between two distributions. In particular, we can choose to learn a binary discriminator f : Z Y ! b A that achieves minimum binary classiﬁcation error on discriminating between points sampled from two distributions. In practice, we use the cross-entropy loss as a convex surrogate loss. Formally, we are going to consider the following minimax game between g and f:
+
+min f2F max
+
+g CED(A k f(g(X), Y )) (1)
+
+Interestingly, for the above equation, the optimal feature transformation g corresponds to the one that induces invariant conditional feature distributions.
+
+Theorem 3.3. Consider the minimax game in (1). The equilibrium (g , f ) of the game is attained when 1). Z = g (X) is independent of A conditioned on Y ; 2). f (Z, Y ) = D(A = 1 | Y, Z).
+
+Since in the equilibrium of the game Z is independent of A conditioned on Y , the optimal f (Z, Y ) could also be equivalently written as f (Z, Y ) = D(A = 1 | Y ), i.e., the only useful information for the discriminator in the equilibrium is through the external information Y . In Theorem 3.3, the minimum cross-entropy loss that the discriminator (the
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+equilibrium of the game) can achieve is H(A | Z, Y ) (see Proposition A.1 in Appendix A). For any feature transform g, by the basic property of conditional entropy, we have:
+
+min f2F CED(A k f(g(X), Y )) = H(A | Z, Y )
+
+= H(A | Y ) I(A; Z | Y ).
+
+We know that H(A | Y ) is a constant given the data distribution. The maximization of g in (1) is equivalent to the minimization of min Z=g(X) I(A; Z | Y ), and it follows that the optimal strategy for the transformation g is the one that induces conditionally invariant features, e.g., I(A; Z | Y ) = 0. Formally, we arrive at the following minimax problem:
+
+f2F MSED(h(g(X)), Y ) λ CED(A k f(g(X), Y ))
+
+In the above formulation, the ﬁrst term corresponds to the minimization of prediction loss of the target task and the second term is the loss incurred by the adversary f. As a whole, the minimax optimization problem expresses a tradeoff (controlled by the hyper-parameter λ > 0) between accuracy and accuracy disparity through the representation learning function g.
+
+Wasserstein Variant Similarly, if we choose to align joint distributions via minimizing Wasserstein distance, the following theorem holds.
+
+Theorem 3.4. Let the optimal feature transformation g := arg ming W1(D0(g(X), Y ), D1(g(X), Y )), then DY
+
+0 (Z = g (X)) = DY
+
+1 (Z = g (X)) almost surely.
+
+One notable advantage of using the Wasserstein distance instead of the TV distance is that, the Wasserstein distance is a continuous functional of both the feature map g as well as the discriminator f (Arjovsky et al., 2017). Furthermore, if both g and f are continuous functions of their corresponding model parameters, which is the case for models we are going to use in experiments, the objective function will be continuous in both model parameters. This property of the Wasserstein distance makes it more favorable from an optimization perspective. Using the dual formulation, equivalently, we can learn a Lipschitz function f : Z Y ! R as a witness function:
+
+min h,g,Z0 g]D0,Z1 g]D1 max f:kfk L 1MSED(h(g(X)), Y )
+
+""f(Z0, Y ) f(Z1, Y )
+
+Game-Theoretic Interpretation We provide a gametheoretic interpretation of our algorithms in Figure 2 to make our algorithms easier to follow.
+
+Transformed Representation
+
+Y External Information
+
+Figure 2: The game-theoretic illustration of our algorithms. Bob s goal is to guess the group membership A of each feature Z sent by Alice with the corresponding labels Y as the external information, while Alice s goal is to ﬁnd a transformation from X to Z to confuse Bob.
+
+As illustrated in Figure 2, consider Alice (encoder) and Bob (discriminator) participate a two-player game: upon receiving a set of inputs X, Alice applies a transformation to the inputs to generate the corresponding features Z and then sends them to Bob. Besides the features sent by Alice, Bob also has access to the external information Y , which corresponds to the corresponding labels for the set of features sent by Alice. Once having both the features Z and the corresponding labels Y from external resources, Bob s goal is to guess the group membership A of each feature sent by Alice, and to maximize his correctness as much as possible. On the other hand, Alice s goal is to compete with Bob, i.e., to ﬁnd a transformation to confuse Bob as much as she can. Different from the traditional game without external information, here due to the external information Y Bob has access to, Alice cannot hope to fully fool Bob, since Bob can gain some insights about the group membership A of features from the external label information anyway. Nevertheless, Theorem 3.3 and Theorem 3.4 both state that when Bob uses a binary discriminator or a Wasstertein discriminator to learn A, the best Alice could do is to to learn a transformation g so that the transformed representation Z is insensitive to the values of A conditioned on any values of Y = y.
+
+4. Experiments
+
+Inspired by our theoretical results that decompose accuracy disparity into the distance between marginal label distributions and the distance between conditional representations, we propose two algorithms to mitigate it. In this section, we conduct experiments to evaluate the effectiveness of our
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+(a) Adult (b) COMPAS (c) Crime
+
+(d) Law (e) Insurance
+
+Figure 3: Overall results: R2 regression scores and error gaps of different methods in ﬁve datasets. Our goal is to achieve high R2 scores with small error gap values (i.e., the most desirable points are located in the upper-left corner). Our proposed methods achieve the best trade-offs in Adult, COMPAS, Crime and Insurance datasets.
+
+proposed algorithms in reducing the accuracy disparity.
+
+4.1. Experimental Setup
+
+Datasets We conduct experiments on ﬁve benchmark datasets: the Adult dataset (Dua and Graff, 2017), COMPAS dataset (Dieterich et al., 2016), Communities and Crime dataset (Dua and Graff, 2017), Law School dataset (Wightman and Ramsey, 1998) and Medical Insurance Cost dataset (Lantz, 2013). All datasets contain binary sensitive attributes (e.g., male/female, white/non-white). We refer readers to Appendix B for detailed descriptions of the datasets and the data pre-processing pipelines. Note that although the Adult and COMPAS datasets are for binary classiﬁcation tasks, recent evidences (Que and Belkin, 2016; Muthukumar et al., 2020; Hui and Belkin, 2021) suggest that square loss achieves comparable performance with crossentropy loss and hinge loss. In this regard, we take them as regression tasks with two distinctive ordinal values.
+
+Methods We term the proposed algorithms CENET and WASSERSTEINNET for our two proposed algorithms respectively and implement them using Pytorch (Paszke et al., 2019).2 To the best of our knowledge, no previous study aims to minimize accuracy disparity in regression using representation learning. However, there are other similar fairness notions and mitigation techniques proposed for regression and we add them as our baselines: (1) Bounded group loss (BGL) (Agarwal et al., 2019), which asks for the prediction errors for any groups to remain below a predeﬁned level ; (2) Coefﬁcient of determination (COD) (Komiyama et al., 2018), which asks for the coefﬁcient of determination between the sensitive attributes and the predictions to remain below a predeﬁned level .
+
+For each dataset, we perform controlled experiments by
+
+2Our code is publicly available at: https://github.com/JFChi/Understanding-and -Mitigating-Accuracy-Disparity-in-Regressi
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+(a) Adult (b) COMPAS (c) Crime
+
+(d) Law (e) Insurance
+
+Figure 4: R2 regression scores and error gaps when λ changes in CENET and WASSERSTEINNET. The general trend is that with the increase of λ, the error gap values and R2 scores gradually decrease, except the cases where λ increases in CENET in Adult, Crime and Insurance dataset. The exceptions are caused by the instability of the training processes of CENET (Arjovsky and Bottou, 2017).
+
+ﬁxing the regression model architectures to be the same. We train the regression models via minimizing mean squared loss. Among all methods, we vary the trade-off parameter (i.e., λ in CENET and WASSERSTEINNET and in BGL and COD) and report and the corresponding R2 scores and the error gap values. For each experiment, we average the results for ten different random seeds. Note that COD cannot be implemented on the Adult dataset since the size of the Adult dataset is large and the QCQP optimization algorithm to solve COD needs a quadratic memory usage of the dataset size. We refer readers to Appendix B for detailed hyper-parameter settings in our experiments and Appendix C for additional experimental results.
+
+4.2. Results and Analysis
+
+The overall results are visualized in Figure 3. The following summarizes our observations and analyses: (1) Our proposed methods WASSERSTEINNET and CENET are most effective in reducing the error gap values in all datasets compared to the baselines. Our proposed methods also achieve the best trade-offs in Adult, COMPAS, Crime and Insurance
+
+datasets: with the similar error gap values (R2 scores), our methods achieve the highest R2 scores (lowest error gap values). In the Law dataset, the error gap values decrease with high utility losses in our proposed methods due the signiﬁcant trade-offs between the predictive power of the regressors and accuracy parity. We suspect this is because the feature noise distribution in one group differs signiﬁcantly than the others in the Law dataset. (2) Among our proposed methods, WASSERSTEINNET are more effective in reducing the error gap values while CENET might fail to decrease the error gaps in Adult, Crime and Insurance datasets and might even cause non-negligible reductions in the predictive performance of the regressors in Adult and Crime datasets. The reason behind it is that the minimax optimization in the training of CENET could lead to an unstable training process under the presence of a noisy approximation to the optimal discriminator (Arjovsky and Bottou, 2017). We will provide more analysis in Figure 4 next. (3) Compared to our proposed methods, BGL and COD can also decrease error gaps to a certain extent. This is because: (i) BGL aims to keep errors remaining relatively low in each group, which helps to reduce accuracy disparity; (ii) Co D aims to reduce
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+the correlation between the sensitive attributes and the predictions (or the inputs) in the feature space, which might somehow reduce the dependency between the distributions of these two variables.
+
+We further analyze how the trade-off parameter λ in the objective functions affect the performance of our methods. Figure 4 shows R2 regression scores and error gaps when λ changes in CENET and WASSERSTEINNET. We see the general trend is that with the increase of the trade-off parameter λ, the error gap values and R2 scores gradually decrease. Plus, the increase of λ generally leads to the instability of training processes with larger variances of both R2
+
+scores and error gap values. In Adult, Crime and Insurance datasets, WASSERSTEINNET is more effective in mitigating accuracy disparity when λ increases, while CENET fails to decrease the error gap values and might suffer from significant accuracy loss. The failure to decrease the error gap values with signiﬁcant accuracy loss and variance indicates the estimation of total variation in minimax optimization for CENET could lead to a highly unstable training process (Arjovsky and Bottou, 2017).
+
+5. Related Work
+
+Algorithmic Fairness In the literature, two main notions of fairness, i.e., group fairness and individual fairness, has been widely studied (Dwork et al., 2012; Zemel et al., 2013; Feldman et al., 2015; Zafar et al., 2017a; Hardt et al., 2016; Zafar et al., 2017b; Hashimoto et al., 2018; Madras et al., 2019). In particular, Chen et al. (2018) analyzed the impact of data collection on discrimination (e.g., false positive rate, false negative rate, and zero-one loss) from the perspectives of bias-variance-noise decomposition, and they suggested collecting more training examples and collect additional variables to reduce discrimination. Khani and Liang (2019) argued that the loss difference among different groups is determined by the amount of latent (unobservable) feature noise and the difference between means, variances, and sizes of the groups with an assumption that there are a latent random feature and a noise feature that are involved in the generation of the observable features. Khani and Liang (2020) further found out that spurious features from inputs can hurt accuracy and affect groups disproportionately. Zhao and Gordon (2019) proposed an error decomposition theorem which upper bounds accuracy disparity in the classiﬁcation setting by three terms: the sum of group-wise noise, the distance of marginal input distributions across groups and the discrepancy of group-wise optimal decision functions. However, their error decomposition theorem does not lead to any mitigation approaches in classiﬁcation: minimizing the distance of marginal input distributions across groups does not necessarily mitigate accuracy disparity since it could possibly exacerbate the noise
+
+term and the discrepancy of group-wise optimal decision functions in the meantime. Besides, the optimal group-wise decision functions are unknown and intractable to approximate in the feature spaces, which also adds to the difﬁculty of applying their upper bound directly. In comparison, our work only assumes that there is a joint distribution where all variables are sampled and precisely characterizes disparate predictive accuracy in regression in terms of the distance between marginal label distributions and the distance between conditional representations. Inspired by our theoretical results, we also propose practical algorithms to mitigate the problem when collecting more data becomes infeasible.
+
+Fair Regression A series of works focus on fairness under the regression problems (Calders et al., 2013; Johnson et al., 2016; Berk et al., 2018; Komiyama et al., 2018; Chzhen et al., 2020b; Bigot, 2020). To the best of our knowledge, no previous study aimed to minimize accuracy disparity in regression from representation learning. However, there are different fairness notions and techniques proposed for regression: Agarwal et al. (2019) proposed fair regression with bounded group loss (i.e., it asks that the prediction error for any protected group remains below some pre-deﬁned level) and used exponentiated-gradient approach to satisfy BGL. Komiyama et al. (2018) aimed to reduce the coefﬁcient of determination between the sensitive attributes between the predictions to some pre-deﬁned level and used an off-the-shelf convex optimizer to solve the problem. Mary et al. (2019) used the Hirschfeld-Gebelein-Rényi Maximum Correlation Coefﬁcient to generalize fairness measurement to continuous variables and ensured equalized odds (demographic parity) constraint by minimizing the χ2 divergence between the predicted variable and the sensitive variable (conditioned on target variable). Zink and Rose (2020) considered regression problems in health care spending and proposed ﬁve fairness criteria (e.g., covariance constraint, net compensation penalization, etc.) in the healthcare domain. Narasimhan et al. (2020) proposed pairwise fairness notions (e.g., pairwise equal opportunity requires each pair from two arbitrary different groups to be equally-likely to be ranked correctly) for ranking and regression models. Chzhen et al. (2020a) studied the regression problem with demographic parity constraint and showed the optimal fair predictor is achieved in the Wasserstein barycenter of group distributions. In contrast, we source out the root of accuracy disparity in regression through the lens of information theory and reduce it via distributional alignment using TV distance and Wasserstein distance in the minimax games.
+
+Fair Representation A line of works focus on building algorithmic fair decision making systems using adversarial techniques to learn fair representations (Edwards and Storkey, 2015; Beutel et al., 2017; Zhao et al., 2019). The main idea behind is to learn a good representation of the
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+data so that the data owner can maximize the accuracy while removing the information related to the sensitive attribute. Madras et al. (2018) proposed a generalized framework to learn adversarially fair and transferable representations and suggests using the label information in the adversary to learn equalized odds or equal opportunity representations in the classiﬁcation setting. Apart from adversarial representation, recent work also proposed to use distance metrics, e.g., the maximum mean discrepancy (Louizos et al., 2015) and the Wasserstein distance (Jiang et al., 2019) to remove group-related information. Prior to this work, it is not clear aligning conditional distributions via adversarial representation learning could lead to (approximate) accuracy parity. Our analysis is the ﬁrst work to connect accuracy parity and (conditional) distributional alignment in regression and we also provide algorithm interventions to mitigate the problem where it is challenging to align conditional distributions in regression problems.
+
+6. Conclusion
+
+In this paper, we theoretically and empirically study accuracy disparity in regression problems. Speciﬁcally, we prove an information-theoretic lower bound on the joint error and a complementary upper bound on the error gap across groups to depict the feasible region of group-wise errors. Our theoretical results indicate that accuracy disparity occurs inevitably due to the marginal label distributions differ across groups. To reduce such disparity, we further propose to achieve accuracy parity by learning conditional group-invariant representations using statistical distances. The game-theoretic optima of the objective functions in our proposed methods are achieved when the accuracy disparity is minimized. Our empirical results on ﬁve benchmark datasets demonstrate that our proposed algorithms help to reduce accuracy disparity effectively. We believe our results take an important step towards better understanding accuracy disparity in machine learning models.
+
+Acknowledgements
+
+We thank anonymous reviewers for their insightful feedback and suggestions. JC and YT would like to acknowledge support from NSF CNS 1823325, NSF CNS 1850479, and NSF OAC 2002985. HZ thanks the DARPA XAI project, contract #FA87501720152, for support. GG thanks Microsoft Research for support.
+
+Alekh Agarwal, Miroslav Dudik, and Zhiwei Steven Wu.
+
+Fair regression: Quantitative deﬁnitions and reductionbased algorithms. In International Conference on Machine Learning, pages 120 129, 2019.
+
+Martin Arjovsky and Léon Bottou. Towards principled meth-
+
+ods for training generative adversarial networks. arxiv e-prints, art. ar Xiv preprint ar Xiv:1701.04862, 2017.
+
+Martin Arjovsky, Soumith Chintala, and Léon Bottou.
+
+Wasserstein generative adversarial networks. In International Conference on Machine Learning, pages 214 223, 2017.
+
+Eugene Bagdasaryan, Omid Poursaeed, and Vitaly Shmatikov. Differential privacy has disparate impact on model accuracy. In Advances in Neural Information Processing Systems, pages 15453 15462, 2019.
+
+Solon Barocas and Andrew D Selbst. Big data s disparate
+
+impact. Calif. L. Rev., 104:671, 2016.
+
+Richard Berk, Hoda Heidari, Shahin Jabbari, Michael
+
+Kearns, and Aaron Roth. Fairness in criminal justice risk assessments: The state of the art. Sociological Methods & Research, page 0049124118782533, 2018.
+
+Alex Beutel, Jilin Chen, Zhe Zhao, and Ed H Chi.
+
+Data decisions and theoretical implications when adversarially learning fair representations. ar Xiv preprint ar Xiv:1707.00075, 2017.
+
+Jérémie Bigot. Statistical data analysis in the wasserstein
+
+space. ESAIM: Proceedings and Surveys, 68:1 19, 2020.
+
+Sarah Bird, Miro Dudík, Richard Edgar, Brandon Horn,
+
+Roman Lutz, Vanessa Milan, Mehrnoosh Sameki, Hanna Wallach, and Kathleen Walker. Fairlearn: A toolkit for assessing and improving fairness in AI. Technical Report MSR-TR-2020-32, Microsoft, May 2020.
+
+Joy Buolamwini and Timnit Gebru. Gender shades: In-
+
+tersectional accuracy disparities in commercial gender classiﬁcation. In Conference on fairness, accountability and transparency, pages 77 91, 2018.
+
+Toon Calders, Asim Karim, Faisal Kamiran, Wasif Ali, and
+
+Xiangliang Zhang. Controlling attribute effect in linear regression. In 2013 IEEE 13th international conference on data mining, pages 71 80. IEEE, 2013.
+
+Irene Chen, Fredrik D Johansson, and David Sontag. Why
+
+is my classiﬁer discriminatory? In Advances in Neural Information Processing Systems, pages 3539 3550, 2018.
+
+Evgenii Chzhen, Christophe Denis, Mohamed Hebiri,
+
+Luca Oneto, and Massimiliano Pontil. Fair regression with wasserstein barycenters. ar Xiv preprint ar Xiv:2006.07286, 2020a.
+
+Evgenii Chzhen, Christophe Denis, Mohamed Hebiri, Luca
+
+Oneto, and Massimiliano Pontil. Fair regression via plugin estimator and recalibration with statistical guarantees.
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+Advances in Neural Information Processing Systems, 33,
+
+Constantinos Daskalakis and Ioannis Panageas. The limit
+
+points of (optimistic) gradient descent in min-max optimization. In Advances in Neural Information Processing Systems, pages 9236 9246, 2018.
+
+William Dieterich, Christina Mendoza, and Tim Brennan.
+
+Compas risk scales: Demonstrating accuracy equity and predictive parity. Northpointe Inc, 2016.
+
+Dheeru Dua and Casey Graff. UCI machine learning repos-
+
+itory, 2017. URL http://archive.ics.uci.ed u/ml.
+
+Cynthia Dwork, Moritz Hardt, Toniann Pitassi, Omer Rein-
+
+gold, and Richard Zemel. Fairness through awareness. In Proceedings of the 3rd innovations in theoretical computer science conference, pages 214 226, 2012.
+
+Harrison Edwards and Amos Storkey. Censoring representa-
+
+tions with an adversary. ar Xiv preprint ar Xiv:1511.05897, 2015.
+
+Michael Feldman, Sorelle A Friedler, John Moeller, Carlos
+
+Scheidegger, and Suresh Venkatasubramanian. Certifying and removing disparate impact. In Proceedings of the 21th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, pages 259 268. ACM, 2015.
+
+Yaroslav Ganin, Evgeniya Ustinova, Hana Ajakan, Pascal
+
+Germain, Hugo Larochelle, François Laviolette, Mario Marchand, and Victor Lempitsky. Domain-adversarial training of neural networks. The Journal of Machine Learning Research, 17(1):2096 2030, 2016.
+
+Moritz Hardt, Eric Price, Nati Srebro, et al. Equality of
+
+opportunity in supervised learning. In Advances in neural information processing systems, pages 3315 3323, 2016.
+
+Tatsunori B Hashimoto, Megha Srivastava, Hongseok
+
+Namkoong, and Percy Liang. Fairness without demographics in repeated loss minimization. ar Xiv preprint ar Xiv:1806.08010, 2018.
+
+Markus Hittmeir, Andreas Ekelhart, and Rudolf Mayer. Util-
+
+ity and privacy assessments of synthetic data for regression tasks. In 2019 IEEE International Conference on Big Data (Big Data), pages 5763 5772. IEEE, 2019.
+
+Like Hui and Mikhail Belkin. {EVALUATION} {of} {neu-
+
+ral} {architectures} {trained} {with} {square} {loss} {vs} {cross}-{entropy} {in} {classiﬁcation} {tasks}. In
+
+International Conference on Learning Representations, 2021. URL https://openreview.net/for um?id=hs FN92e QEla.
+
+Ray Jiang, Aldo Pacchiano, Tom Stepleton, Heinrich Jiang,
+
+and Silvia Chiappa. Wasserstein fair classiﬁcation. ar Xiv preprint ar Xiv:1907.12059, 2019.
+
+Kory D Johnson, Dean P Foster, and Robert A Stine. Impar-
+
+tial predictive modeling: Ensuring fairness in arbitrary models. ar Xiv preprint ar Xiv:1608.00528, 2016.
+
+Fereshte Khani and Percy Liang. Noise induces loss discrep-
+
+ancy across groups for linear regression. ar Xiv preprint ar Xiv:1911.09876, 2019.
+
+Fereshte Khani and Percy Liang. Removing spurious fea-
+
+tures can hurt accuracy and affect groups disproportionately. ar Xiv preprint ar Xiv:2012.04104, 2020.
+
+Pauline T Kim. Data-driven discrimination at work. Wm. &
+
+Mary L. Rev., 58:857, 2016.
+
+Junpei Komiyama, Akiko Takeda, Junya Honda, and Ha-
+
+jime Shimao. Nonconvex optimization for regression with fairness constraints. In International conference on machine learning, pages 2737 2746, 2018.
+
+Brett Lantz. Machine learning with R. Packt publishing ltd,
+
+Christos Louizos, Kevin Swersky, Yujia Li, Max Welling,
+
+and Richard Zemel. The variational fair autoencoder. ar Xiv preprint ar Xiv:1511.00830, 2015.
+
+David Madras, Elliot Creager, Toniann Pitassi, and Richard
+
+Zemel. Learning adversarially fair and transferable representations. ar Xiv preprint ar Xiv:1802.06309, 2018.
+
+David Madras, Elliot Creager, Toniann Pitassi, and Richard
+
+Zemel. Fairness through causal awareness: Learning causal latent-variable models for biased data. In Proceedings of the Conference on Fairness, Accountability, and Transparency, pages 349 358, 2019.
+
+Jérémie Mary, Clément Calauzènes, and Noureddine
+
+El Karoui. Fairness-aware learning for continuous attributes and treatments. In International Conference on Machine Learning, pages 4382 4391, 2019.
+
+Vidya Muthukumar, Adhyyan Narang, Vignesh Subra-
+
+manian, Mikhail Belkin, Daniel Hsu, and Anant Sahai. Classiﬁcation vs regression in overparameterized regimes: Does the loss function matter? ar Xiv preprint ar Xiv:2005.08054, 2020.
+
+Harikrishna Narasimhan, Andrew Cotter, Maya R Gupta,
+
+and Serena Wang. Pairwise fairness for ranking and regression. In AAAI, pages 5248 5255, 2020.
+
+Arvind Narayanan. Translation tutorial: 21 fairness deﬁni-
+
+tions and their politics. In Proc. Conf. Fairness Accountability Transp., New York, USA, 2018.
+
+Understanding and Mitigating Accuracy Disparity in Regression
+
+Yangchen Pan, Ehsan Imani, Amir-massoud Farahmand,
+
+and Martha White. An implicit function learning approach for parametric modal regression. Advances in Neural Information Processing Systems, 33, 2020.
+
+Belisario Panay, Nelson Baloian, José A Pino, Sergio
+
+Peñaﬁel, Horacio Sanson, and Nicolas Bersano. Predicting health care costs using evidence regression. In Multidisciplinary Digital Publishing Institute Proceedings, volume 31, page 74, 2019.
+
+Adam Paszke, Sam Gross, Francisco Massa, Adam Lerer,
+
+James Bradbury, Gregory Chanan, Trevor Killeen, Zeming Lin, Natalia Gimelshein, Luca Antiga, et al. Pytorch: An imperative style, high-performance deep learning library. Advances in Neural Information Processing Systems, 32:8026 8037, 2019.
+
+Qichao Que and Mikhail Belkin. Back to the future: Radial
+
+basis function networks revisited. In Arthur Gretton and Christian C. Robert, editors, Proceedings of the 19th International Conference on Artiﬁcial Intelligence and Statistics, volume 51 of Proceedings of Machine Learning Research, pages 1375 1383, Cadiz, Spain, 09 11 May 2016. PMLR. URL http://proceedings.mlr. press/v51/que16.html.
+
+Cédric Villani. Optimal transport: old and new, volume
+
+338. Springer Science & Business Media, 2008.
+
+Linda F Wightman and Henry Ramsey. LSAC national
+
+longitudinal bar passage study. Law School Admission Council, 1998.
+
+Mohammad Yaghini, Bogdan Kulynych, and Carmela Tron-
+
+coso. Disparate vulnerability: On the unfairness of privacy attacks against machine learning. ar Xiv preprint ar Xiv:1906.00389, 2019.
+
+Muhammad Bilal Zafar, Isabel Valera, Manuel Gomez Ro-
+
+driguez, and Krishna P Gummadi. Fairness beyond disparate treatment & disparate impact: Learning classiﬁcation without disparate mistreatment. In Proceedings of the 26th International Conference on World Wide Web, pages 1171 1180. International World Wide Web Conferences
+
+Steering Committee, 2017a.
+
+Muhammad Bilal Zafar, Isabel Valera, Manuel Gomez Ro-
+
+griguez, and Krishna P Gummadi. Fairness constraints: Mechanisms for fair classiﬁcation. In Artiﬁcial Intelligence and Statistics, pages 962 970, 2017b.
+
+Rich Zemel, Yu Wu, Kevin Swersky, Toni Pitassi, and Cyn-
+
+thia Dwork. Learning fair representations. In International Conference on Machine Learning, pages 325 333, 2013.
+
+Han Zhao and Geoffrey J Gordon. Inherent tradeoffs in
+
+learning fair representations. In Advances in neural information processing systems, 2019.
+
+Han Zhao, Amanda Coston, Tameem Adel, and Geoffrey J
+
+Gordon. Conditional learning of fair representations. ar Xiv preprint ar Xiv:1910.07162, 2019.
+
+Han Zhao, Jianfeng Chi, Yuan Tian, and Geoffrey J Gordon.
+
+Trade-offs and guarantees of adversarial representation learning for information obfuscation. Advances in Neural Information Processing Systems, 33, 2020.
+
+Anna Zink and Sherri Rose. Fair regression for health care
+
+spending. Biometrics, 76(3):973 982, 2020.
+

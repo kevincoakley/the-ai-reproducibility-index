@@ -1,0 +1,262 @@
+# 28.pdf
+
+Dr MAD: Distilling Reverse-Mode Automatic Differentiation
+
+for Optimizing Hyperparameters of Deep Neural Networks
+
+Jie Fuˆ* Hongyin Luoˆ Jiashi Fengˆ* Kian Hsiang Lowˆ* Tat-Seng Chuaˆ*
+
+ˆ* National University of Singapore, Singapore
+
+ˆ Tsinghua University, China
+
+The performance of deep neural networks is wellknown to be sensitive to the setting of their hyperparameters. Recent advances in reverse-mode automatic differentiation allow for optimizing hyperparameters with gradients. The standard way of computing these gradients involves a forward and backward pass of computations. However, the backward pass usually needs to consume unaffordable memory to store all the intermediate variables to exactly reverse the forward training procedure. In this work we propose a simple but effective method, Dr MAD, to distill the knowledge of the forward pass into a shortcut path, through which we approximately reverse the training trajectory. Experiments on two image benchmark datasets show that Dr MAD is at least 45 times faster and consumes 100 times less memory compared to stateof-the-art methods for optimizing hyperparameters with minimal compromise to its effectiveness. To the best of our knowledge, Dr MAD is the ﬁrst research attempt to make it practical to automatically tunethousands of hyperparameters of deep neural networks. The code can be downloaded from https://github.com/bigaidream-projects/drmad/
+
+1 Introduction
+
+Modern machine learning algorithms are rarely hyperparameter-free. Hyperparameters, such as learning rate or L2-norm penalties are important for training deep models. Many works [Bergstra et al., 2011; Shahriari et al., 2016; Snoek et al., 2012] have shown that the performance of large-sized deep models is sensitive to the setting of their hyperparameters. So, tuning hyperparameters is now recognized as a crucial step in the process of applying machine learning algorithms to achieve best performance and drive industrial applications [Shahriari et al., 2016]. For decades, the de-facto standard for hyperparameter tuning in machine learning has been a simple grid search [Shahriari et al., 2016]. Recently, it has been shown that optimizing hyperparameter in a principled and automatic way can reach or surpass human expert-level hyperparameter settings for
+
+deep neural networks in a variety of benchmark datasets [Shahriari et al., 2016; Snoek et al., 2012].
+
+A common choice for hyperparameter optimization is gradient-free Bayesian optimization [Wang et al., 2013]. Bayesian optimization builds a probability model to describe the distribution of validation loss conditioned on speciﬁc hyperparameters, which is obtained by multiple observations over the pairs of hyperparameter and validation loss. This probability model is then used to optimize the validation loss after complete training of the model s elementary1 parameters. Although those techniques have been shown to achieve good performance with a variety of models on benchmark datasets [Shahriari et al., 2016], they can hardly scale up to handle more than 20 hyperparameters [Maclaurin et al., 2015; Shahriari et al., 2016]. Here we mean effective hyperparameters. It has been shown in [Wang et al., 2013] that Bayesian optimization can handle high-dimensional inputs only if the number of effective hyperparameters is small. Due to this inability, hyperparameters are often considered nuisances, encouraging researchers to develop machine learning algorithms with fewer of them. We argue that being able to richly hyperparameterize our models is more than a pedantic trick. For example we can set a separate L2-norm penalty for each layer,which has been shown to improve the performance of deep models on several benchmark datasets [Snoek et al., 2012].
+
+On the other hand, automatic differentiation (AD), as a mechanical transformation of an objective function, can calculate gradients with respect to hyperparameters (thus called hypergradients) accurately [Baydin et al., 2015; Maclaurin et al., 2015]. Although hypergradients enable us to optimize thousands of hyperparameters, all the prior attempts [Bengio, 2000; Baydin et al., 2015; Maclaurin et al., 2015] insist on exactly tracing the training trajectory backwards, which is impossible for real-world data and deep models from a memory perspective. Suppose we are to train a neural network on MNIST dataset, the iteration number is 200,000, and every elementary parameter vector takes up 0.1 GB. In order to trace the training trajectory backwards, a naïve solution has to store all the intermediate variables (e.g. weights) at every iteration,
+
+1Following the convention in [Maclaurin et al., 2015], we use elementary to unambiguously denote the traditional parameters updated by back-propagation, e.g. weights and biases in a neural network.
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+thus costing memory up to 200, 000 0.1 GB = 20 TB. The improved method proposed in [Maclaurin et al., 2015] needs at least 100 GB memory even for this small-scale dataset.
+
+The high memory cost stems from pursuing the exact reverse of the training procedure. In this work, we propose Distilling Reverse-Mode Automatic Differentiation (Dr MAD), to reduce the memory cost and make the hyperparameter optimization feasible in practice. Compared with exact reverse methods, Dr MAD chooses to reverse training dynamics in an approximate manner. Doing so allows us to reduce the memory consumption of tuning hyperparameters by a factor of 100,000 at least. On the MNIST dataset, our method only needs 0.2 GB memory, thus enabling the use of modern GPUs. More importantly, the memory consumption is independent of the problem size as long as the deep model has converged. Our convergence requirement is reasonable, as it has been demonstrated that modern deep neural networks are relatively easy to converge in practice [Choromanska et al., 2014; Goodfellow and Vinyals, 2014]. In addition, Dr MAD only incurs negligible performance drop. Section 2 and Section 3 describe this problem and our solution in detail respectively, which is the main technical contribution of this paper.
+
+In short, we make the following contributions in this work: We propose an algorithm that approximately reverses
+
+stochastic gradient descent to compute gradients w.r.t. hyperparameters. Our method can reduce memory consumption signiﬁcantly without sacriﬁcing its effectiveness, compared with state-of-the-art methods based on automatic differentiation. We propose a hyperparameter server framework to solve
+
+distributed hyperparameter optimization problems.
+
+2 Background and Related Work We review the general framework of automatic hyperparameter tuning and previous work on automatic differentiation for hyperparameters of machine learning models.
+
+A learning algorithm Aw,λ is described by a vector of m elementary parameters w = (w1, ..., wm) 2 W , where W = W1 ... Wm deﬁne the parameter space, and a vector of n hyperparameters λ = (λ1, ..., λn) 2 , where = 1 ... n deﬁne the hyperparameter space. We further use ltrain = L(Aw,λ, Xtrain) to denote the training loss, and lvalid = L(Aw,λ, Xvalid; Xtrain) to denote the validation loss that Aw,λ achieves on validation data Xvalid when trained on training data Xtrain. An automatic hyperparameter tuning algorithm then tries to ﬁnd λ 2 that minimizes lvalid in an efﬁcient and principled way.
+
+To make the deﬁnitions more concrete and concise, we further denote the training objective function as: ltrain = L(w|λ, Xtrain) = C(w|λ, Xtrain) + P(w, λ) = Ctrain + P(w, λ), where C( ) is the cost function on either training (denoted by Ctrain) or validation (denoted by Cvalid) data, and P( ) is the penalty term.
+
+2.1 Automatic differentiation (AD) Most training of machine learning models is driven by the evaluation of derivatives, which can be handled by automatic differentiation (AD). AD systematically applies the chain rule
+
+Forward Pass v 1 = x1 = 3 v0 = x2 = 6 v1 = ln(v0) = ln(6) v2 = v2
+
+1 = 32 v3 = cos(v 1) cos(3) v4 = v1 + v2 = 1.79 + 9
+
+v5 = v4 + v3 = 10.79 0.98
+
+y = v5 = 9.80
+
+Backward Pass x1 = v 1 = 5.86 x2 = v0 = 0.16 v 1 = v 1 + v2 @v2
+
+@v 1 = 5.86 v0 = v1 @v1
+
+@v0 = 0.16 v 1 = v3 @v3
+
+@v 1 = 0.14 v1 = v4 @v4
+
+@v1 = 1 v2 = v4 @v4
+
+@v2 = 1 v3 = v5 @v5
+
+@v3 = 1 v4 = v5 @v5
+
+@v4 = 1 v5 = y = 1
+
+Table 1: Reverse-mode automatic differentiation example, with y = f(x1, x2) = ln(x2) + x2
+
+1 + cos(x1) at (x1, x2) = (3, 6). Setting y = 1, @y/@x1 and @y/@x2 are computed in one backward pass.
+
+of calculus at the elementary operator level [Griewank and Walther, 2008]. It also guarantees the accuracy of evaluation of derivatives with a small constant factor of computational overhead and ideal asymptotic efﬁciency [Baydin et al., 2015].
+
+AD has two modes: forward and reverse [Griewank and Walther, 2008]. Here we only consider the reverse-mode automatic differentiation (RMAD) [Baydin et al., 2015]. RMAD is a generalization of the back-propagation [Goodfellow et al., 2015] used in the deep learning community. In fact, one of the most popular deep learning libraries, Theano [Bastien et al., 2012], can be described as a limited version of RMAD and a heavily optimized version of symbolic differentiation [Baydin et al., 2015]. RMAD allows the gradient of a scalar loss with respect to its parameters to be computed in a single backward pass after a forward pass [Baydin et al., 2015]. Table 1 shows an example of RMAD for y = f(x1, x2) = ln(x2) + x2
+
+1 + cos(x1), using the threepart notation in [Griewank and Walther, 2008], a trace of f : RN ! RM is constructed from (a) vi N = xi, i=1,...,N input variables, (b) vi,i = 1, ..., l working variables, and (c) y M i = vl i, i = M 1, ..., 0 output variables.
+
+2.2 Gradient-based methods for hyperparameters In this paper we focus on studying the tuning of continuous hyperparameters. However, we can still hyperparameterize certain discrete designs using our proposed method, which will be shown in Section 4.3. We consider stochastic gradient descent (SGD), as it is widely used to opti-
+
+mize large-sized neural networks [Goodfellow et al., 2015]. The elementary parameters updating formula is: wt+1 = wt + wrw L(wt|λ, Xtrain), where the subscript t denotes the count of iteration (i.e. one forward and backward pass over one mini-batch), and w is the learning rate for elementary parameters.
+
+The gradients of hyperparameters (hypergradients) are computed on the validation data Xvalid without considering the penalty term [Foo et al., 2008; Maclaurin et al., 2015; Luketina et al., 2015]:
+
+rλCvalid = rw Cvalid
+
+@λ = rw Cvalid
+
+where Cvalid = C(w|Xvalid) is the validation cost. The hyperparameters are updated at every iteration in [Luketina et al., 2015; Foo et al., 2008]. In [Foo et al., 2008], given the elementary optimization has converged, the hyperparameters are updated as:
+
+λt+1 = λt + λrw Cvalid(r2
+
+wltrain) 1 @2ltrain
+
+where λ is the learning rate for hyperparameters. The authors in [Luketina et al., 2015] propose to update hyperparameters by simply approximating the Hessian in Eq. 2 as r2
+
+wltrain = I:
+
+λt+1 = λt + λrw Cvalid
+
+However, updating hyperparameters at every iteration would result in unstable hypergradients. Because this approach only considers the inﬂuence of the regularization hyperparameters on the current elementary parameter update, it can hardly scale up to handle more than 20 hyperparameters as shown in [Luketina et al., 2015].
+
+In this paper, we adopt RMAD for computing hypergradients, like [Maclaurin et al., 2015; Bengio, 2000; Domke, 2012] by taking into account the effects of the hyperparameters on the entire learning trajectory. Specifically, different from Eq. 1 that only considers @wt
+
+@λ , Dr MAD considers the term @w T
+
+@λ (here T represents the ﬁnal iteration number till convergence): w T = P
+
+0<t<T 4wt,t+1(wt(λk), λk, Xt, λ)+w0, where the subscript k in λk stands for the counter of meta-iterations used for hyperparameter optimization (i.e. the number of entire training of elementary parameters), Xt is the mini-batch of training data used in iteration t, and w0 is the initial parameter vector. Update of hyperparameters in this paper and also [Maclaurin et al., 2015; Bengio, 2000; Domke, 2012] is:
+
+λk+1 = λk + λrw Cvalid
+
+Unfortunately, RMAD requires all the intermediate variables obtained in the forward pass should be maintained in memory for the backward pass [Griewank and Walther, 2008]. Conventional RMAD with exact arithmetic stores the entire training trajectory {w0, ..., w T } in memory, which is totally impractical for even small-sized tasks.
+
+An information buffer method is proposed in [Maclaurin et al., 2015] to recompute the learning trajectory on the ﬂy during the backward pass of RMAD rather than storing it in memory by making use of the SGD momentum mechanism. Certain amount of auxiliary bits as information buffer, which depend on the speciﬁc learning dynamics, to handle ﬁnite precision arithmetic is needed in this case. Although the proposed method in [Maclaurin et al., 2015] is shown to be able to tune thousands of hyperparameters and reduce the memory consumption by a factor of 200 in the most ideal setting, it needs 8 hours to run 10 epochs on a subset (10,000 training samples) of MNIST dataset. Furthermore, its memory and computational requirements grow without bound as the problem size increases, which makes it impossible to run on modern GPUs. In contrast, we will present in the next section how to approxiate RMAD to reduce memory consumption dramatically, thus enabling it to leverage the power of GPUs in principle.
+
+3 Approximating RMAD with a Shortcut
+
+In this paper, we raise a crucial yet rarely investigated question: do we really need to exactly trace the whole training procedure backwards, starting from the trained parameter values and working back to the initial random parameters? If all that we care about are good enough hyperparameters given limited resources and time budget, the answer might be no. Driven by this question, we demonstrate that a shortcut can be established by distilling the knowledge from the forward pass of RMAD with minimal compromise to its solution quality.
+
+3.1 Distilling knowledge from the forward pass
+
+Trying to trace backwards exactly can be wasteful as this approach does not take into account the highly structured nature of training dynamics of deep models. One intuition motivating the investigation of this paper is the observation [Goodfellow and Vinyals, 2014] that if we knew the direction deﬁned by the ﬁnal learned weights after convergence, a single coarse line search is sufﬁcient to visualize the training dynamics of a neural network. In other words, there exists a linear subspace in which the training of a neural network rarely encounters any signiﬁcant difﬁculties. This observation is consistent with other recent empirical and theoretical work demonstrating that modern deep neural networks are relatively easy to optimize [Choromanska et al., 2014; Montufar et al., 2014].
+
+It is also well-known that when doing elementary parameter optimization, second-order methods are more efﬁcient with fewer iterations compared to the naïve gradient descent, but they cannot be easily applied to high-dimensional models due to heavy computations [Raiko et al., 2012]. In practice, it is usually approximated by a diagonal or block-diagonal approximation [Schaul and Le Cun, 2013]. Inspired by these approximation techniques, we make an aggressive approximation for RMAD here discard all the intermediate variables altogether. In other words, we choose a shortcut, which simply approximates the forward pass learning history used in Eq. 4 as a series of parameter vectors w = (1 β)w0+βw T for varying values of 0 < β < 1, which can be generated on
+
+Figure 1: Comparisons on the paths of hyperparameter optimization by Dr MAD and RMAD. RMAD uses the same path for its forward and backward passes. While the backward pass of Dr MAD follws a shortcut, which is established by distilling the knowledge from its forward pass.
+
+the ﬂy almost without storing anything. Figure 1 shows the contour for the backward passes used by Dr MAD and RMAD respectively.
+
+More concretely, Dr MAD works by ﬁrst obtaining the ﬁnal trained elementary parameter values using SGD algorithms. Algorithm 1 demonstrates the procedure formally. Here we could use any SGD variant and do not put constraints on the momentum term. In contrast, the previous most similar work [Maclaurin et al., 2015] is highly dependent on the momentum setting in order to save memory during the backward pass of RMAD.
+
+Algorithm 2 shows how to compute the gradients of hyperparameters by Dr MAD, where in step 4 we approximate the learning dynamics. These hypergradients are used to update hyperparameters using Eq. 4. In Dr MAD, the approximated intermediate elementary parameters are independent of each other. Whereas in RMAD proposed in [Maclaurin et al., 2015] each elementary parameter relies on the previous one implicitly, and thus a information buffer is needed. Since that extra buffer is dataset and model dependent, RMAD s memory consumption is growing without bound.
+
+In addition to reduction in memory, compared to [Maclaurin et al., 2015], Algorithm 2 also reduces the computational operations as a byproduct, because it does not need to recompute the elementary parameters exactly.
+
+Algorithm 1 Stochastic gradient descent (SGD).
+
+1: inputs: initial parameters w0, learning rate , weight de-
+
+cay γ, hyperparameters λ, loss function ltrain, iteration number T. 2: initialize v1 0 3: for t = 1 to T 1 do 4: gt rwltrain !evaluate gradient 5: vt+1 γvt (1 γ)gt 6: wt+1 wt + tvt !update position 7: end for 8: output: trained parameters w T
+
+3.2 Discussions on Dr MAD In fact, Dr MAD can be seen as an operation of knowledge distillation. As explained in [Hinton et al., 2014], the knowl-
+
+Algorithm 2 Distilling reverse-mode automatic differentiation (Dr MAD) of SGD.
+
+1: inputs: initial parameter w0, learned parameter w T ,
+
+training loss ltrain, validation loss lvalid, weight decay γ, learning rate 2: initialize dλ 0, dw rwlvalid, βT 1 1 1
+
+T 3: for t = T 1 to 1 do 4: wt 1 (1 βt)w0 + βtw T 5: βt 1 βt 1
+
+T 6: dv dv + dw 7: dλ dλ (1 γ)dvrλrwltrain 8: end for 9: output: gradient of lvalid w.r.t. λ
+
+edge acquired by an ensemble of large-sized models as a teacher can be distilled into a single small model, which is called the student . For example, one can construct a teacher model by training an ensemble of 5 deep neural networks with 10 layers. Then, a student model with 5-layer can be constructed to achieve similar performance as the teacher. However, it requires much less parameters as it only approximates the teacher s behavior rather than learning from scratch.
+
+Considering our situation, the most valuable knowledge is the initial random and ﬁnal trained weight vectors once the training process of a deep model has converged. Therefore, the forward pass of SGD training provides the ﬁnal weight vector after convergence, which is deﬁned as a teacher; the reverse pass given by shortcut is a student here.
+
+Obviously, obtaining derivatives from the shortcut may never reveal more information about hyperparameters than calculating derivatives from the exact trajectories. However, when memory and computational costs are taken into account, the shortcut may convey more information per unit cost. In fact, our approach explicitly separates the optimization of the elementary parameters and hyperparameters, which serves as a trade-off between accuracy and computational expense. In the experimental part, we will show that the accuracy performance of Dr MAD is slightly worse than the RMAD with exact arithmetic. Nonetheless, this separation gives rise to several positive implications. For example, we can use distributed deep learning libraries, such as CNTK2, to speed up the forward pass, because currently none of the automatic differentiation libraries, such as Autograd3, support multiple GPUs. Dr MAD is also orthogonal to the choices associated with the internal elementary parameter optimization; it can work alongside other recent advances in neural network training without modiﬁcation.
+
+3.3 Hyperparameter server With current generation hardware such as large computer clusters with GPUs, the optimal allocation of computing cycles should include more hyperparameter exploration than has been typical in the past [Bergstra et al., 2011]. It is thus desirable to parallelize hyperparameter optimization processes. Motivated by the parameter server approach to dis-
+
+2https://github.com/Microsoft/CNTK 3https://github.com/HIPS/autograd
+
+Hyperparameters
+
+Hypergradients
+
+Hypergradients
+
+Figure 2: Hyperparameter server architecture.
+
+tributed elementary parameter optimization [Li et al., 2013], we propose a hyperparameter server framework for distributed hyperparameter optimization using hypergradients. In parameter server [Li et al., 2013], computational nodes are partitioned into clients and servers, and communication between nodes is asynchronous. In our hyperparameter server framework, there is only one server and several clients, and the communication between them is synchronous. Each client is in charge of training a model replica with the same hyperparameters on a subset of data, and the server maintain the globally shared hyperparameters. At every meta-iteration, we accumulate the hypergradients from the clients and average them. The averaged hypergradients then are used to update the global hyperparameters maintained by the server. The overall architecture is shown in Figure 2.
+
+4 Experiments
+
+In this section, we empirically demonstrate how Dr MAD offers high memory and computational efﬁciency yet achieving comparable predictive performance as computationally expensive RMAD. Note that here we do not strive for stateof-the-art performance on benchmark datasets, but focus on showcasing the merits of Dr MAD by comparing it with RMAD. Therefore, even though we use image data in the experiments, we do not use or compare to any image-speciﬁc processing such as convolutional networks. Note that even the best results achieved by RMAD [Maclaurin et al., 2015] are not comparable with those obtained with for instance convolutional networks. All the experiments are done on a Microsoft Azure G5 server with 32 CPU cores and 448 GB memory.
+
+4.1 Optimizing continuous regularization hyperparameters
+
+Although Dr MAD could work in principle for many different types of continuous hyperparameters, we focus on tuning hyperparameters for regularization here. Following the settings in [Maclaurin et al., 2015], we evaluate Dr MAD for optimizing continuous regularization hyperparameters on a subset of MNIST dataset (10,000 for training, 3,000 for validation, and 3,000 for testing) using a multilayer perceptron (MLP) with tanh activation function. We do not include data shufﬂing and
+
+Figure 3: Left: The average values of hyperparameters with variances obtained by Dr MAD (2,000 iterations), Dr MAD (20,000 iterations) and RMAD (2,000 iterations), respectively. Right: The test error rates obtained by Dr MAD (2,000 iterations), Dr MAD (20,000 iterations) and RMAD (2,000 iterations), respectively.
+
+use a ﬁxed set of random initial parameters for every metaiteration. The MLP has 4 layer, containing 784, 50, 50, and 50 neurons respectively. Each neuron has its own L2-norm penalty on its parameter and thus we are going to optimize 934 hyperparameters in total. The learning rate for optimizing elementary parameters is ﬁxed as 0.05, the number of elementary iterations is set as 2000, the learning rate for hyperparameters is 0.07, the mini-batch size is 50, and the number of meta-iterations is 30. The adopted data pre-processing operations only includes centering each feature. The code of Dr MAD is modiﬁed from a public toolbox for hypergradient calculation4. We use the original code from [Maclaurin et al., 2015] for experiments on RMAD.
+
+Figure 3 shows the curve of averaged hyperparameter values w.r.t. optimization iterations and the corresponding test error from Dr MAD and RMAD. The running time of Dr MAD and RMAD are 16 minutes and 717 minutes, respectively. One can observe that the average hyperparameter values and test error rate curves of Dr MAD are close to RMAD on MNIST dataset while Dr MAD only costs 2% computation time of RMAD.
+
+In contrast to [Maclaurin et al., 2015], we set the minibatch size to a small number (v.s. 300 in [Maclaurin et al., 2015]) and the number of elementary iterations to a large one (v.s. 200 elementary iterations in [Maclaurin et al., 2015]) on purpose, because these settings result in highly zigzag and long learning trajectories. The shaded areas in Figure 3 (left) represent the variances of individual hyperparameters. We can see that the variances are quite high, which implies that diverse hyperparameter values might be beneﬁcial to the predictive performance. Another observation is that the tuned hyperparameters seem to prefer positive values. Figure 3 (right) shows that Dr MAD can provide similar performance of RMAD. Also note that Dr MAD consumes 100 times less memory than RMAD does.
+
+To demonstrate that Dr MAD can handle even longer learning trajectories, we increase the number of elementary iterations to 20,000. But due to the time budget, we do not compare it with RMAD, which is at least 45 times slower. Figure 3 (left) shows that for Dr MAD with 20,000 iterations, the
+
+4https://github.com/HIPS/hypergrad
+
+Figure 4: Left: The average values of hyperparameters with variances obtained by the hyperparameter server version of Dr MAD and the original Dr MAD, respectively. Right: Test error rates obtained by the hyperparameter server version of Dr MAD and the original Dr MAD, respectively.
+
+mean of hyperparameters tends to be larger compared to the ones obtained using 2,000 iterations. Also, the variances of the hyperparameters obtained by Dr MAD with 20,000 iterations are towards larger positive values. One possible explanation could be that taking more iterations increases the risk of overﬁtting, and thus heavier penalties are needed. We can observe in Figure 3 (right) that Dr MAD with 20,000 iterations achieves better performance compared to Dr MAD and RMAD with only 2,000 iterations.
+
+4.2 Hyperparameter server We apply the hyperparameter server framework to a subset of MNIST dataset. Speciﬁcally, the number of total training datapoints is 30,000, and the numbers of both validation and test data are 5,000. For the hyperparameter server based Dr MAD, we have 5 clients, each being trained with 12,000 training samples. The number of meta-iterations is 20. All the other settings are the same as our previous experiments.
+
+Figure 4 (right) shows the effectiveness of our proposed hyperparameter server framework on MNIST dataset. For the hyperparameter server, the test errors are estimated by a model trained with 30,000 datapoints and the average hyperparameters from clients. We can observe that in Figure 4 (left), the evolution of the average values and the variances of L2 penalties obtained by the hyperparameter server looks similar to that of the original Dr MAD. Figure 4 (right) shows that Dr MAD with the hyperparameter server framework can approach the performance of the original Dr MAD. Overall, it seems that diversity of hyperparameters is beneﬁcial to the predictive performance of deep neural networks on MNIST dataset.
+
+We can see from Figure 4 (left) that the variance of hyperparameters seems unbounded. One might be tempted to further increase the number of meta-iterations to make the variance even larger. But Figure 4 (right) indicates that with the increase in variance, the predictive performance increases initially and then stops changing dramatically. Furthermore, according to our experiments and the observations in [Maclaurin et al., 2015], hypergradients become unstable after certain number of meta-iterations.
+
+The computations of hypergradients are dependent on their hyperparameters through thousands of iterations of SGD. Furthermore, within each iteration of SGD, it involves
+
+forwardand then back-propagations through a deep neural network. Overall, the stacking of all the above operations would result in vanishing gradient problems [Glorot and Bengio, 2010]. It should be noted that both Dr MAD and RMAD have this problem.
+
+We would argue that this instability may not be a serious problem in practice, because due to the limited computing and time budget, running too many meta-iterations (e.g. 50) is not reasonable anyway.
+
+4.3 Learning continuously hyperparameterized architectures Popular deep learning architectures, such as convolutional neural networks, can be obtained by forcing particular weights to be zero and tying particular pairs of weights together with hard constraints. It has been shown in [Maclaurin et al., 2015] that the learning of softened architectural constraints can be seen as a multitask learning problem using a MLP with 2 hidden layers. They learn a penalty for each alphabet pair, separately for each layer in neural networks. Speciﬁcally, the hypergradients are computed by a pairwise quadratic penalty on the hyperparameters, λT Aλ, where A is described by three 10 10 matrices, each matrix for a particular layer, and λ is the hyperparameter vector. They also use the Omniglot dataset [Lake et al., 2015]. The dataset consists of 10 alphabets with up to 55 characters in each alphabet but only 15 examples of each character. Each character is represented by a 28 28 pixel greyscale image. More details about the dataset are presented in [Lake et al., 2015].
+
+Here, we reproduce the above experiment with the same settings in [Maclaurin et al., 2015], but use Dr MAD instead. Our experiments show that the training and test error obtained by Dr MAD are 0.42 and 1.13 respectively, whereas RMAD s training and test error are 0.60 and 1.13 respectively. If we increase the number of elementary iterations from 50 to 2,000, the training and test error of Dr MAD are 0.52 and 1.10 respectively.
+
+5 Conclusion and Future Work In this paper, we proposed a highly memory efﬁcient hyperparameter optimization method distilling reverse-mode automatic differentiation (Dr MAD) to optimize continuous hyperparameters in deep neural networks. We demonstrated how Dr MAD is able to optimize validation loss w.r.t. thousands of hyperparameters in practice, which was previously impossible due to its unreasonably large memory consumption. We demonstrated its effectiveness and efﬁciency on two benchmark datasets.
+
+While Dr MAD gives comparable results on small image datasets, it is not clear if this approach will work for larger datasets. Since Dr MAD makes it possible for the ﬁrst time to run on GPUs, rewriting Dr MAD to train models on larger datasets with GPUs would be our future work.
+
+Acknowledgments Jie Fu thanks Microsoft Azure for Research for providing the computational resources. This work is also supported by NUS-Tsinghua Extreme Search (NEx T) project through the National Research Foundation, Singapore.
+
+References [Bastien et al., 2012] Frédéric Bastien, Pascal Lamblin, Raz-
+
+van Pascanu, James Bergstra, Ian J. Goodfellow, Arnaud Bergeron, Nicolas Bouchard, and Yoshua Bengio. Theano: new features and speed improvements. Deep Learning and Unsupervised Feature Learning NIPS 2012 Workshop, 2012. [Baydin et al., 2015] Atilim Gunes Baydin, Barak A Pearl-
+
+mutter, and Alexey Andreyevich Radul. Automatic differentiation in machine learning: a survey. ar Xiv preprint ar Xiv:1502.05767, 2015. [Bengio, 2000] Yoshua Bengio. Gradient-based optimization of hyperparameters. Neural computation, 12(8):1889 1900, 2000. [Bergstra et al., 2011] James S Bergstra, Rémi Bardenet,
+
+Yoshua Bengio, and Balázs Kégl. Algorithms for hyperparameter optimization. In Advances in Neural Information Processing Systems, pages 2546 2554, 2011. [Choromanska et al., 2014] Anna Choromanska, Mikael Henaff, Michael Mathieu, Gérard Ben Arous, and Yann Le Cun. The loss surface of multilayer networks. ar Xiv preprint ar Xiv:1412.0233, 2014. [Domke, 2012] Justin Domke. Generic methods for optimization-based modeling. In International Conference on Artiﬁcial Intelligence and Statistics, pages 318 326, 2012. [Foo et al., 2008] Chuan-sheng Foo, Chuong B Do, and An-
+
+drew Y Ng. Efﬁcient multiple hyperparameter learning for log-linear models. In Advances in neural information processing systems, pages 377 384, 2008. [Glorot and Bengio, 2010] Xavier Glorot and Yoshua Ben-
+
+gio. Understanding the difﬁculty of training deep feedforward neural networks. In International conference on artiﬁcial intelligence and statistics, pages 249 256, 2010. [Goodfellow and Vinyals, 2014] Ian J Goodfellow and Oriol
+
+Vinyals. Qualitatively characterizing neural network optimization problems. International Conference on Learning Representations, 2014. [Goodfellow et al., 2015] Ian Goodfellow, Yoshua Bengio,
+
+and Aaron Courville. Deep learning. Book in preparation for MIT Press, 2015. [Griewank and Walther, 2008] Andreas Griewank and An-
+
+drea Walther. Evaluating derivatives: principles and techniques of algorithmic differentiation. Siam, 2008. [Hinton et al., 2014] Geoffrey E Hinton, Oriol Vinyals, and
+
+Jeff Dean. Distilling the knowledge in a neural network. In NIPS 2014 Deep Learning Workshop, 2014. [Lake et al., 2015] Brenden M Lake, Ruslan Salakhutdinov,
+
+and Joshua B Tenenbaum. Human-level concept learning through probabilistic program induction. Science, 350(6266):1332 1338, 2015. [Li et al., 2013] Mu Li, Li Zhou, Zichao Yang, Aaron Li, Fei
+
+Xia, David G Andersen, and Alexander Smola. Parameter server for distributed machine learning. In Big Learning NIPS Workshop, 2013.
+
+[Luketina et al., 2015] Jelena Luketina, Mathias Berglund,
+
+and Tapani Raiko. Scalable gradient-based tuning of continuous regularization hyperparameters. ar Xiv preprint ar Xiv:1511.06727, 2015. [Maclaurin et al., 2015] Dougal Maclaurin, David Duve-
+
+naud, and Ryan P Adams. Gradient-based hyperparameter optimization through reversible learning. ar Xiv preprint ar Xiv:1502.03492, 2015. [Montufar et al., 2014] Guido F Montufar, Razvan Pascanu,
+
+Kyunghyun Cho, and Yoshua Bengio. On the number of linear regions of deep neural networks. In Advances in Neural Information Processing Systems, pages 2924 2932, 2014. [Raiko et al., 2012] Tapani Raiko, Harri Valpola, and Yann
+
+Le Cun. Deep learning made easier by linear transformations in perceptrons. In International Conference on Artiﬁcial Intelligence and Statistics, pages 924 932, 2012. [Schaul and Le Cun, 2013] Tom Schaul and Yann Le Cun.
+
+Adaptive learning rates and parallelization for stochastic, sparse, non-smooth gradients. ar Xiv preprint ar Xiv:1301.3764, 2013. [Shahriari et al., 2016] Bobak Shahriari, Kevin Swersky, Ziyu Wang, Ryan P Adams, and Nando de Freitas. Taking the human out of the loop: A review of bayesian optimization. Proceedings of the IEEE, 104(1):148 175, 2016. [Snoek et al., 2012] Jasper Snoek, Hugo Larochelle, and
+
+Ryan P Adams. Practical bayesian optimization of machine learning algorithms. In Advances in Neural Information Processing Systems, pages 2951 2959, 2012. [Wang et al., 2013] Ziyu Wang, Masrour Zoghi, Frank Hut-
+
+ter, David Matheson, and Nando de Freitas. Bayesian optimization in a billion dimensions via random embeddings. ar Xiv preprint ar Xiv:1301.1942, 2013.
+

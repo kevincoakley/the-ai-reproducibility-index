@@ -1,0 +1,378 @@
+# 10.pdf
+
+Junchi Yan13 , Shuai Xiao2, Changsheng Li3, Bo Jin1
+
+Xiangfeng Wang1, Bin Ke4, Xiaokang Yang2, Hongyuan Zha1
+
+1East China Normal University, 2Shanghai Jiao Tong University
+
+3IBM Research - China, 4National University of Singapore {jcyan,bjin,xfwang,zha}@sei.ecnu.edu.cn, {benjaminforever,xkyang}@sjtu.edu.cn
+
+lcsheng@cn.ibm.com, bizk@nus.edu.sg
+
+Merger and Acquisition (M&A) has been a critical practice about corporate restructuring. Previous studies are mostly devoted to evaluating the suitability of M&A between a pair of investor and target company, or a target company for its propensity of being acquired. This paper focuses on the dual problem of predicting an investor s prospective M&A based on its activities and ﬁrmographics. We propose to use a mutually-exciting point process with a regression prior to quantify the investor s M&A behavior. Our model is motivated by the so-called contagious wave-like M&A phenomenon, which has been well-recognized by the economics and management communities. A tailored model learning algorithm is devised that incorporates both static proﬁle covariates and past M&A activities. Results on Crunch Base suggest the superiority of our model. The collected dataset and code will be released together with the paper.
+
+1 Introduction
+
+Predicting investor s M&A Merger and Acquisition (M&A) has become a popular business practice1, allowing ﬁrms to instantly acquire new competencies by different dimensions such as brand, channel, technology. M&A has become a major vehicle for company growth since the 1980s [Very et al., 2012]. They can help optimize the market structure and increase market power, obtain tax advantage, generate economies of scale and other synergies, or serve managerial ambitions [Gugler and Konrad, 2002].
+
+Predicting an investor s prospective M&A in an arbitrary future time point/period is challenging and of particular interest to both company executives and market institutions. Anticipating mergers and acquisitions (M&A) helps executives and investors to design their ﬁrms strategies and decide
+
+Corresponding author. The work is supported by STCSM (15JC1401700, 14XD1402100), NIH/NSF R01 GM108341, NSFC (61527804, 61221001, 61129001), the 111 Program (B07022). The ﬁrst two authors contribute equally to this work.
+
+1The distinction between merger and acquisition has become blurred. The paper uses M&A and acquisition interchangeably.
+
+on their investments. Variations in M&A activity have been found to inﬂuence the value created by acquirers. For instance, M&A activity is characterized by periods of waves [Resende, 2008] and acquirers market value statistically increases more signiﬁcantly for the early movers in a wave. This is why M&A activity forecasts are especially important for many economic stakeholders: prospective M&As help national and international institutions to anticipate Foreign Direct Investment ﬂows, investors can track periods of intense M&A activity in order to acquire shares in future M&A targets. Executives can anticipate movements in the industry. Limitation of classiﬁcation methods Despite its imperative business value and scientiﬁc interest, modeling and predicting M&A for an individual investor is rarely studied. [Pasiouras and Gaganis, 2007] build supervised binary classiﬁcation models by employing static proﬁles, and some aggregated statistical indicators about past activities e.g. total number of events, frequency as features for M&A prediction.
+
+Such classiﬁcation approaches simplify the problem and suffer limitations: they truncate the observation window to an ad-hoc period which induces the label for training set. In fact they are inherently not a behaviorial model, and unable to ﬂexibly capture the dynamics of past M&A events nor the prospective events in continuous time space. The contagious wave-like M&A phenomenon Different from classiﬁcation/regression models, our point process based method is tailored to a long-standing and well-known phenomenon (to corporate ﬁnance and management) M&A activities tend to spread across both intra-industry and interindustry contagiously [ Oberg and Holtstr om, 2006] forced by various spontaneous and extraneous drivers, e.g. see [Mitchell and Mulherin, 1996; Mariana, 2012], which in macro exhibits the temporal clustering pattern [Maksimovic et al., 2013] or in a more expressive term: waves [Brealey, 2012]. For instance, in [ Oberg and Holtstr om, 2006], the authors empirically conﬁrmed that Following an initial M&A, the M&A pendulum swings back and forth between the customers and suppliers . In fact, since the 1890s there are 6 major M&A waves. Our initial inspection to the acquisition records from Crunch Base also veriﬁes this hypothesis as illustrated in Fig.1. Such a contagious nature of M&A activities, to some extent, analogously relates to the viral diffusion in epidemiology, social science and many other disciplines. Key idea and contributions To model the above contagious
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+Modeling Contagious Merger and Acquisition via
+
+Point Processes with a Proﬁle Regression Prior
+
+Figure 1: Wave-like contagious M&A exists in both company and industry level. It can be modeled by a Hawkes process.
+
+and wave-like phenomenon, we utilize Hawkes processes [Hawkes, 1971], a special class of point processes, whose intensity function implies how likely an event will happen at each timeframe. The intensity function of Hawkes comprises of a spontaneous intensity and a positive inﬂuence of the past events on the current one. Such a positive inﬂuence is originated from the self/mutually-exciting property that the occurrence of a past event raises the probability of events happening in future. We ﬁnd that the Hawkes s self/mutuallyexciting property coincides with the fact that investors M&A inﬂuences each other, and occur in a cascading fashion.
+
+There are three contributions of our work: i) To our best knowledge, it is the ﬁrst time to adopt a point process framework for M&A events modeling and prediction, and the proﬁle covariates is incorporated by a regression prior on the background rate of the intensity function.
+
+Speciﬁcally, it is the ﬁrst time, to the best of our knowledge, for adapting a mutually-exciting point process to model the contagious wave-like phenomenon of M&A, though this phenomenon has been a well-established stylized fact to economist/management community for a long time.
+
+ii) We propose a learning algorithm for our regression prior based point process model by Lagrangian relaxation.
+
+iii) We verify our model on a recent real-world dataset of Crunch Base, which we believe is of particular interest to both policy-makers and market players, especially considering we are in the era that the high-tech industry is booming, and disruptive technologies and new business models are emerging.
+
+2 Related Work
+
+Empirical study News medium often issue M&A activity predictions: consulting ﬁrms (Mc Kinsey, PWC, or KPMG), investment banks (Goldman Sacks, Morgan Stanley), and institutions regularly put forward their own forecasts about M&A numbers, the value of the M&A market, or foreign direct investments through acquisitions. This is often done by interviewing a few experts or top executives who give their opinion about the future [ Oberg and Holtstr om, 2006]. Algorithmic methods and problem categories By the application scenario, existing algorithmic methods can be categorized into three contexts: i) [Hamilton, 1989; Resende, 2008] forecast the M&A at aggregated country/industry level based on macroeconomic variables e.g. GDP, money supply, stock market growth. A predictive model such as Kalman ﬁlter is applied [Very et al., 2012]; ii) measure the suitability between a speciﬁc bidder company and a target one [Weber and Dholakia, 2000; Gugler and Konrad, 2002; Song and Chu, 2006; Pasiouras and Gaganis, 2007], whereby ﬁnancial and managerial variables are often exploited by a classiﬁcation model;
+
+iii) estimate the possibility of a target company being acquired [Slowinski et al., 1997; Ragothaman et al., 2003; Ali-Yrkk o et al., 2005; Pasiouras and Gaganis, 2007; Xiang et al., 2012]. The business motivation is that a target company with higher chance of being acquired is often more valuable to potential investors. Logistic Regression is widely adopted to build the prediction model [Ali-Yrkk o et al., 2005; Pasiouras and Gaganis, 2007]. Predicting investor s M&A Compared with the above three categories of prediction problems, directly predicting individual investors M&A event is less studied. There are few methods [Ragothaman et al., 2003] addressing this problem while they use Logistic regression similar to the target company classiﬁcation problem [Xiang et al., 2012]. In contrast, point process formulation can naturally incorporate M&A s timestamp. The fact that M&As are often in the wave forms which motivates to design a tailored point process model. Hawkes processes This point process is originated from [Hawkes, 1971; Hawkes and Oakes, 1974]. It is a onedimensional self-exciting point process modeling the event sequences that exhibit temporal clustering patterns over time. Its main characteristics is the modeling of chain relation effects, the occurrence of one event triggers that of another. The early application of Hawkes process model [Ogata, 1988; 1998] refers to model the occurrences of earthquakes.
+
+There are also multi-dimensional i.e. mutually-exciting Hawkes process variants where the triggering effect of different types of events are considered. The mutually-exciting Hawkes process has been widely used to model social behaviors on networks [Blundell et al., 2012; Zhou et al., 2013a]. There is no work on modeling M&A by Hawkes processes, though the wave-like phenomenon for M&A can be a good testbed for extending the boundary of Hakes processes. Contagious wave-like M&A Starting with Nelson [Nelson, 1959], a long line of empirical research has shown that merger activities tend to cluster in time and the events cascade contagiously. [Harford, 2005; Resende, 2008] study the underlying drivers for the wave phenomenon and reach a consensus about its existence across different countries and industries. There are two main explanations by these works: the neoclassical hypothesis ascribes the clustering waves to technology or regulatory shocks [Jovanovic and Rousseau, 2001; 2002]. The other behavioral hypothesis [Shleifer and Vishny, 2003] posits the temporal clustering of M&A activity is driven by stock market valuations. Bull markets lead groups of bidders with overvalued stock to use it to buy real assets of undervalued targets through M&A. The competition between the bidders further exaggerates the temporal clustering phenomenon of M&A waves. They also ﬁnd company who is undertaking strategy transition, tend to repeatedly conduct
+
+M&A in a short time window. [Hou et al., 2015] take the M&A activity from a complex network perspective, and state that the cascading-failure phenomenon is due to the breakdown of one or more nodes or edges may lead to the failure of others via their coupling mechanisms. Crunch Base It has become a popular data source as it maintains abundant information about M&A and investments mostly for North America (https://www.crunchbase.com/). [Eugene and Yuan, 2012] perform prescriptive data mining on the Crunch Base and uncover several general rules for companies seeking investment. The similar acquisition target identiﬁcation problem is studied in [Wei et al., 2009], where technological variables derived from patent analysis and proﬁles of investor and candidate target company are used for an ensemble classiﬁcation model. [Xiang et al., 2012] ﬁnd that the factual and topic features using proﬁles and news articles on Crunch Base are also indicative and more readily accessible than the social relation data used in [Eugene and Yuan, 2012; 2013]. They deﬁne the M&A prediction problem by classifying the candidate companies into M&A target and nontargets, rather than a point process method and irrelevant to the investor. On the contrary, this paper predicts a speciﬁc investor s future M&A and adopt a point process.
+
+3 Wave-like contagious M&A modeling 3.1 Brief on Hawkes processes Point process and its intensity function Point processes are widely used to model the occurrences of events. In general, a point process is an event sequence {e1, . . . , en} with timestamp T = {t1, . . . , tn}. Denote N(t) the number of occurred events before t, and Ht = {ei|ti < t} as the past events before t. The main concept of point process is the conditional intensity function, or intensity function for short, is given by:
+
+E(N(t + t) N(t)|Ht)
+
+t = E(d N(t)|Ht)
+
+dt where E(d N(t)|Ht) is the expectation of the number of events happened in the interval[t, t + t] given the historical observations Ht. The conditional intensity function represents the expected instantaneous rate of events at time t. Hawkes processes For a self-exciting Hawkes point process, its conditional intensity is written by [Hawkes, 1971]:
+
+λ(t) = µ + a
+
+where µ is the spontaneous intensity and ti the timestamp of event ei in the process before time t. g(t) models the exciting effect from the previous events. One general joint likelihood of observing a sequence of events T = {t1, . . . , tn} within the time window [0, T], can be given as follows:
+
+3.2 Problem formulation We formulate the M&A activities as an inhomogeneous Poisson process with the intensity as the sum of a spontaneous intensity modulated by ﬁrms proﬁles and a exciting term related to its past activities and inﬂuence from other ﬁrms.
+
+Maximum-likelihood estimation In the presence of multiple investors, we want to capture not only the self-excitation of behaviors but also the interaction over investors. The intensity of M&A for an investor d is thus given by:
+
+λd(t) = µd +
+
+addigddi(t ti), (1)
+
+where the spontaneous term µd incorporates the inherent tendency of an investor active investor making more investments benchmarked by a setting without external excitement. addi measures the inﬂuence from dimension di to d. Speciﬁcally for M&A, di to d refer to two investors and addi quantiﬁes the impact from investor di s M&A event to the other investor d s. The impact is controlled by the decay function gddi whose input usually is the time interval from previous event timestamp ti to current time t. An exponential time-decaying function is used in the paper: gij(ti tj) = w e w(ti tj) for its wide popularity and efﬁcacy.
+
+Then for a M&A event sequence T = {(ti, di)}n
+
+i=1 of time ti associated with investor di, the log-likelihood is:
+
+(ti,di)2T |di=d)
+
+log λdi(ti)
+
+By plugging Eq. 1, we obtain the following objective function [Liniger, 2009] where Gddj(t) =
+
+0 gddj(t)dt.
+
+adidjgdidj(ti tj)
+
+addj Gddj(T tj)
+
+Gaussian prior on spontaneous term So far, at the ﬁrst glance, the multivariate Hawkes Process seems able to model self and mutual interactions among investors. However, direct application to M&A prediction will incur two major issues. First, the model only takes past events into consideration and neglects the intrinsic characteristic for an individual investor that can affect the M&A action. Second, assigning each company or investor a customized spontaneous term brings the burden of massive parameters to learn and higher risk of overﬁtting. However, it is also unrealistic to enforce all investors to share one common parameter µd. It is appealing to parameterize the spontaneous term µd via the proﬁle covariates associated with a company e.g. company size, ﬁnancial assets etc. Involving such covariates will also increase the model s interpretability and help identify the inﬂuential factors.
+
+Without loss of generality, here we concretely use a Logistic regression function by {β/
+
+1 + exp( T xd)
+
+d=1 to model the spontaneous intensity term for each investor d where xd = [1, xd
+
+2, . . . , xd
+
+K]T concatenate the attributes as summarized in Table 2 and topic features in Table 1. Accordingly, = [ 0, 1, . . . , K]T are the coefﬁcients, and β is a scaling factor. Rather than µd, and β are the model parameters needing to be learned from the data.
+
+We adopt a probabilistic view on spontaneous term: a Gaussian prior µd s N(β/
+
+1 + exp( T xd#
+
+, 1 2p ) for the regression value is used, which is mathematically equivalent
+
+Algorithm 1 Proﬁle-speciﬁc Multi-dimensional Hawkes Process (PMHP) learning for M&A modeling
+
+1: Input: M&A event sequence {ti, di}n
+
+i=1 associated with time ti and investor i.e. dimension di for each event; Proﬁle xd = [x1, . . . , x K]T for an investor d; 2: Initialization for {β, }, { k}K
+
+d=1, {auv}D
+
+u,v=1; 3: while Not converge or l < L do
+
+4: Update {p(l+1)
+
+ii } and {p(l+1)
+
+ij } by Eq.5 and Eq.6;
+
+5: Update {µ(l+1)
+
+d=1, {a(l+1)
+
+i,j=1by Eq.7, Eq.8;
+
+6: Update {β(l+1), (l+1)} by Eq.10, Eq.11;
+
+7: Update { (l+1)
+
+i=0 by gradient descent in Eq.12; 8: end while
+
+to measure the deviation by:
+
+1 + exp( T xd)
+
+##2. Its log-likelihood for dimension d is Lpri =
+
+1 + exp( T xd)
+
+By incorporating both the conditional and prior terms as discussed above, the overall posterior maximum-likelihood estimation problem can be written by L( , β, ) = Lcond + Lpri, = {µ, a} is introduced for convenience:
+
+adidjgdidj(ti tj)
+
+addj Gddj(T tj)
+
+****µd β 1 + exp( T xd)
+
+Given the learned model parameters, the prediction score sd for an investor d who might have M&A in a certain future time [T, T + 4T] is given by ﬁrstly simulating λd(t) of Hawkes process [Dassios and Zhao, 2013] on time interval [T, T + 4T] and then calculating the conditional cumulative distribution by integrating the intensity function.
+
+3.3 Learning Algorithm
+
+To efﬁciently solve the resulting optimization problem, we design an algorithm which combines techniques of alternating optimization and Majorize-Minimization algorithm [Hunter and Lange, 2004] to maximize L( , β, ). The optimization task is summarized in Algorithm 1. We provide the algorithm step-by-step details as follows.
+
+Finding the lower bound as surrogate
+
+Since we consider an exciting reciprocal affection instead of an inhibiting one, thus the coefﬁcients shall be nonnegative aij 0. This important property leads to a result that L( , β, ) can be surrogated by its lower bound
+
+L( | (l), β, ) via Jensen s inequality:
+
+pii log µdi
+
+pij log adidjgdidj(ti tj)
+
+| {z } part of lower bound by Jensen s inequality
+
+addj Gddj(T tj) + Lpri
+
+| {z } part in original form where pii, pij are deﬁned as follows in the l + 1-th iteration, which involves variables in in the l-th iteration:
+
+didjgdidj(ti tj)
+
+didjgdidj(ti tj)
+
+didjgdidj(ti tj)
+
+pij can be interpreted as the likelihood that the i-th M&A (di, ti) is affected by the previous j-th one (dj, tj). pii is the probability that i-th event is affected by the spontaneous term.
+
+To verify the feasibility of using the above surrogate function, one can ﬁnd the equation holds if and if only: = (l)
+
+since pii and pij are a function w.r.t. (l) in the l + 1th iteration. As a result, we have the following relation:
+
+L( , β, ) L( | (l), β, )
+
+L( (l), β(l), (l)) = L( (l)| (l), β(l), (l))
+
+Moreover, since the variables β, are separable from L, L, we can use the following relation without involving β, :
+
+L( (l)) = L( (l)|( (l)) L( (l+1)|( (l)) L( (l+1))
+
+This implies maximizing L at each iteration ensures that the value of L increase monotonically.
+
+Solving µ, a by ﬁxing proﬁle parameters β, The advantage of using the surrogate function is that the parameter µ, aij can be solved in closed forms, and the nonnegativity constraint of µ, aij is automatically satisﬁed.
+
+Zeroing partial derivatives @L
+
+u,v=1 leads to:
+
+h(xd)2 + 4 (l) Pn
+
+i=1,di=u p(l+1)
+
+ii 2 (l) (7)
+
+j=1,dj=v p(l+1)
+
+j=1,dj=v Guv(T tj) (8)
+
+where we deﬁne h(xd) = T (l) β(l)
+
+1+exp( (l)T xd).
+
+1 + exp( (l)T xd)
+
+Zeroing derivatives @L
+
+@β leads to:
+
+1 1+exp( (l)T xd)
+
+1 + exp( (l)T xd)
+
+Table 1: Top words for each topic learned from news articles by LDA: Top 20 words are listed for each topic.
+
+Topic 1 Software services management information security enterprise business data service product cloud technology ﬁnancial manage application provider support platform system global
+
+Topic 2 Company inc online top acquired united family credit payment e-commerce canada new site acquisition name service small ﬁnancial travel international
+
+Topic 3 Digital content entertainment video platform consumer time virtual product social create people around buy world use experience leader strategy 3d
+
+Topic 4 Health care company medical treatment pharmaceutical inc development business range services breast include segment used major consumer delivery production clinical
+
+Topic 5 Million global world leading business portfolio new capital technology leader group billion company equity around investment across people private innovative
+
+Table 2: Investor ﬁrm proﬁle covariates from Crunch Base. VCI VC, PE investments, IPR investors per round, PFB team members with ﬁnance background, KFB key person with ﬁnance background, MAY mean of acquisitions/year, VAY variance acquisition # per year, AMA amount per acquisition.
+
+Covariate Mean Std. Covariate Mean Std.
+
+Investment # 3.8 10.0 Ofﬁce # 2.31 4.23 Acquisition # 11.83 18.2 Team # 21.7 41.0 Board members # 4.8 5.6 VCI # 0.9 1.8 Employee # 10M 46M IPR # 1.53 1.08 Amount per round 56M 345M PFB # 0.06 0.2 Competitor acquired # 0.38 0.88 News # 91.8 506.0 Competitor # 2.7 5.5 KFB # 1.4 1.9 Investor # 1.9 4.6 MAY # 2.04 1.19 Product # 3.56 13.90 VAY 1.68 5.46 Funding round # 1.33 2.28 AMA 616M 1630M
+
+We apply gradient ascent to update { k}K
+
+µd β 1 + exp( T xd)
+
+kexp( T xd) 1 + exp( T xd) (12)
+
+4 Experiments on Crunch Base Crunch Base dataset The dataset is Tech Crunch s open database with information about startups, investors, trends, companies etc. The Crunch Base allows public access to its data via JSON API, by which we ve collected a local copy of the data as of May 2015. Our used subset consists of 413 companies by two ﬁlter criterion: i) the primary role is company; ii) the number of historical M&A is more than 4. We believe this preprocessing can help ﬁlter out those dormant players. In this subset, we note several major brands e.g. IBM, Google, Yahoo, Dell etc, associated with proﬁle tags e.g. company size, funds, news articles see Table 2.
+
+We also consider news reports as they discuss emerging technologies, products, new trends and sometimes acquisition rumors. Previous researches [Xiang et al., 2012] have also shown that text analysis beneﬁts acquisition prediction. We employ Latent Dirichlet Allocation (LDA) to derive the topical features and set the number of topics to be 5, resulting a distribution of an underlying set of topics for each company. Table 1 shows the top 20 words in each topic. The ﬁnal proﬁle input is a concatenation of proﬁle and topic covariates.
+
+In general, our dataset is comprehensive, free, and up-todate. In contrast, previous studies e.g. [Pasiouras and Gaganis, 2007] use ﬁnancial data predominantly while [Grinblatt and Keloharju, 2000] focuse on investments in Finland only. Compared methods Peer methods are: i) regression models: Linear Regression (LR), Support Vector Machine (SVM) for
+
+Figure 2: AUC and Av P for prediction year for 2010 2014.
+
+Regression, Decision Tree (DT), Artiﬁcial Neural Network (ANN); ii) point process: Triggering Kernel Learning (TKL) [Zhou et al., 2013b] that models the spontaneous rate without proﬁles. Hence their learning algorithm is also different from ours. Note our method is termed Proﬁle-speciﬁc Multidimensional Hawkes Process (PMHP) in Fig.3 and Fig.4. Experiments protocol The prediction is performed on a rolling basis: We collect all M&A events and company proﬁles till year t 1 to predict the M&A intensity over the next year i.e. year t. For point process models, no target supervision is needed and all the data before year t is used to train the models. While regression models by nature need supervision telling the number of M&A events in a forward time window. To predict year t s M&A, we use the outcome in year t 1 to set the target variable. Data before year t 1 is used to derive the input features for regression models. Features used for regression models includes all covariates in PMPH plus recent acquisition numbers accounting for recency effect captured by Hawkes model dynamically. As depicted in Fig.2, t is set to the ﬁrst day of from 2010 to 2014 respectively.
+
+For the point process models i.e. our methods and TKL, the prediction score for an investor is calculated by the simulation method for Hawkes process [Dassios and Zhao, 2013], integrated over the period of the prediction year. While for the regression models, their output score directly indicates the propensity of M&A events in the target year.
+
+Hyper Parameter Setting: PMHP uses one hyper parameters, the exponential decay kernel parameter w in g(t) = w exp( w t). For the exponential decay kernel parameter we tested 0.1, 0.5, 1, 2, 5, 10. After iterations of rigorous experiments, we chose 2. The criteria for choosing the optimal value was to maximize the model s likelyhood Lcond.
+
+In line with [Yan et al., 2012; 2013; 2015; Eugene and Yuan, 2013], we use the area under the Receiver Operating Characteristic curve a.k.a. AUC to assess the predictive models. Average precision(Av P) is also adopted to demonstrate the robustness of the proposed model. To compute AUC and Av P, we create the binary label by setting a company instance as positive if it has at least one M&A in the target year t.
+
+Figure 3: Sensitivity test for by different prediction years.
+
+Prediction performance There are several observations based on Fig.2 and Fig.3: i) PMHP outperforms other methods notably. We conjecture this is because on one hand, our model better captures the wave-like behavior than the regression models limited by aggregated frequency covariates; On the other hand, compared with TKL, our method further explore the proﬁle covariates. This fact is also suggested in recent loosely related work [Guo et al., 2015] in social interaction analysis, where combining content and dynamic behavior information help discover more knowledge than using one of them. ii) As the prediction year moves forward, our method and TKL all show better synergetic effect with the expanded observation time window. This also suggests the advantage of point process models in exploring the dynamic information. iii) Sensitivity test on in Fig.3 indicates PMHP can work in a wide range of this parameter e.g. in the range of [5, 20]. This suggests the practical utility of our method.
+
+Proﬁle importance analysis From Table 3, features e.g. number of past acquisitions, competitors are signiﬁcant positive indicators for future acquisition events, which implies that companies faced with ﬁerce competition are more possibly involved in acquisition cases. Among The top-ranked negative coefﬁcients are number of investors, key people with ﬁnancial background and PE/VC investments. One possible explanation is the Post-merger Performance Puzzle [Schipper and Thompson, 1983; Agrawal and Jaffe, 2000], cost of integration may cause a negative long-run stock returns.
+
+Learned mutually-exciting (contagion) matrix [aij] To illustrate the mutually-exciting phenomenon among companies and industries, in Fig.4 we visualize the mutual-inﬂuential matrix [aij] of seven major industries as deﬁned in Eq.3. Each node represents one company and the thickness of edges between them denote the strength of exciting effect i.e. |aij|. The average value of inﬂuence of intra&inter-industries are shown in Table 4. One can ﬁnd Software industry exhibits relatively stronger inﬂuence to others. Note aij 6= aji.
+
+As shown from the inferred network, intra-industry exciting effects tend to be more visible than inter-industry ones, which may suggest the ﬁerce competition and contagious effect of M&A within industry. Besides, some industries are closely related than others. For instance, software and semiconductors are interweaved and have a strong coupling effect regarding of M&A events while biology technology is not. This suggests the contagion of inter-industry is more selective. These empirical ﬁndings also concur with the empirical study observed by [ Oberg and Holtstr om, 2006].
+
+Figure 4: Mutually-exciting phenomenon over ﬁrms (nodes) and industries (colors). Edges are the learned mutuallyexciting parameter aij and thicker edges denote higher |aij|.
+
+Table 3: Major covariates and their coefﬁcients learned by our model. Refer to Table 2 for the abbreviations.
+
+Positive Coeff. Negative Coeff.
+
+VAY 1.41 Investor # -0.65 Team # 1.03 PFB # -0.59 AMA 0.76 Investment # -0.41 Board member # 0.42 VCI # -0.37 Competitor # 0.35 KFB # -0.33
+
+Table 4: Inﬂuential relationships among several industries.
+
+Software Bio Tech Advertise Games Semi conductor
+
+Public Relation Travel
+
+Software .0613 .0072 .0137 .0182 .0206 .0122 .0157 Bio Tech .0063 .0242 .0039 .0015 .0025 .0023 .0053 Advertising .0072 .0027 .0168 .0093 .0027 .0048 .0065 Games .0103 .0015 .0099 .0280 .0047 .0038 .0043 Semiconductor .0160 .0075 .0034 .0094 .0218 .0055 .0017 Public Relation .0054 .0047 .0143 .0066 .0074 .0262 .0037 Travel .0028 .0010 .0062 .0045 .0016 .0127 .0243
+
+5 Conclusion We propose to use a proﬁle-speciﬁc mutually-exciting point process for investors M&A prediction regardless who is the target company, tailored to the contagious M&A. Results on Crunch Base suggest the suitability of our method to this problem. Future work involves extending the current model and algorithm to other M&A prediction problems e.g. investortarget pair prediction, target identiﬁcation etc.
+
+References [Agrawal and Jaffe, 2000] Anup Agrawal and Jeffrey F Jaffe. The
+
+post-merger performance puzzle. SSRN 199671, 2000. [Ali-Yrkk o et al., 2005] J. Ali-Yrkk o, A. Hyytinen, and M. Pajari-
+
+nen. Does patenting increase the probability of being acquired? evidence from cross-border and domestic acquisitions. Applied Financial Economics, 15(14):1007 1017, 2005. [Blundell et al., 2012] C. Blundell, J. Beck, and K. Heller. Mod-
+
+elling reciprocating relationships with hawkes processes. In NIPS, 2012. [Brealey, 2012] R. Brealey. Principles of corporate ﬁnance. Tata
+
+Mc Graw-Hill Education, 2012. [Dassios and Zhao, 2013] A. Dassios and H. Zhao. Exact simulation of hawkes process with exponentially decaying intensity. Electronic Communications in Probability, 2013.
+
+[Eugene and Yuan, 2012] L. Eugene and S. Yuan. Where s the money? the social behavior of investors in facebook s small world. In ASONAM, 2012. [Eugene and Yuan, 2013] L. Eugene and S. Yuan. Investors are so-
+
+cial animals: Predicting investor behavior using social network features via supervised learning approach. In MLG, 2013. [Grinblatt and Keloharju, 2000] M. Grinblatt and M. Keloharju.
+
+The investment behavior and performance of various investor types: a study of ﬁnland s unique data set. Journal of ﬁnancial economics, 55(1):43 67, 2000. [Gugler and Konrad, 2002] K. Gugler and K.A. Konrad. Merger target selection and ﬁnancial structure. Journal of Modern Accounting and Auditing, 2002. [Guo et al., 2015] F. Guo, C. Blundell, H. Wallach, and K. Heller.
+
+The bayesian echo chamber: Modeling social inﬂuence via linguistic accommodation. In AISTATS, 2015. [Hamilton, 1989] J. Hamilton. A new approach to the economic
+
+analysis of nonstationary time series and the business cycle. Econometria, 57(2):357 384, 1989. [Harford, 2005] J. Harford. What drives merger waves? Journal of
+
+ﬁnancial economics, 2005. [Hawkes and Oakes, 1974] A. Hawkes and D. Oakes. A cluster pro-
+
+cess representation of a self-exciting process. Journal of Applied Probability, 1974. [Hawkes, 1971] A. Hawkes. Spectra of some self-exciting and mu-
+
+tually exciting point processes. Biometrika, 1971. [Hou et al., 2015] R. Hou, J. Yang, C. Yao, and B. Mc Kelvey. How
+
+does competition structure affect industry merger waves? a network analysis perspective. Physica A: Statistical Mechanics and its Applications, 429:140 156, 2015. [Hunter and Lange, 2004] D. R. Hunter and K. Lange. A tutorial
+
+on mm algorithms. Amer. Statist, pages 30 37, 2004. [Jovanovic and Rousseau, 2001] B. Jovanovic and P. Rousseau.
+
+Mergers and technological change: 1885-1998. Unpublished working paper, Vanderbilt University, 2001. [Jovanovic and Rousseau, 2002] B. Jovanovic and P. Rousseau.
+
+The q-theory of mergers. Technical report, National Bureau of Economic Research, 2002. [Liniger, 2009] T. J. Liniger. Multivariate hawkes processes. Ph D
+
+thesis, Swiss Federal Institute Of Technology, Zurich, 2009. [Maksimovic et al., 2013] Vojislav Maksimovic, Gordon Phillips,
+
+and Liu Yang. Private and public merger waves. The Journal of Finance, 68(5):2177 2217, 2013. [Mariana, 2012] V. Mariana. An overview on the determinants of
+
+mergers and acquisitions waves. Annals of Faculty of Economics, 1(2):390 397, 2012. [Mitchell and Mulherin, 1996] M. Mitchell and J. Mulherin. The
+
+impact of industry shocks on takeover and restructuring activity. Journal of ﬁnancial economics, 41(2):193 229, 1996. [Nelson, 1959] R. Nelson. How does competition structure affect
+
+industry merger waves? a network analysis perspective. Princeton University Press, Princeton, NJ, pages 1895 1956, 1959. [ Oberg and Holtstr om, 2006] C. Oberg and J. Holtstr om. Are merg-
+
+ers and acquisitions contagious? Journal of Business Research, 59(12):1267 1275, 2006. [Ogata, 1988] Y. Ogata. Statistical models for earthquake occur-
+
+rences and residual analysis for point processes. J. Amer. Statist. Assoc., 83(401):9 27, 1988.
+
+[Ogata, 1998] Y. Ogata. Space-time point-process models for earth-
+
+quake occurrences. Annals of the Institute of Statistical Mathematics, 50:379 402, 1998. [Pasiouras and Gaganis, 2007] F. Pasiouras and C. Gaganis. Finan-
+
+cial characteristics of banks involved in acquisitions: evidence from asia. Applied Financial Economics, 17(4):329 341, 2007. [Ragothaman et al., 2003] Srinivasan Ragothaman, Bijayananda Naik, and Kumoli Ramakrishnan. Predicting corporate acquisitions: An application of uncertain reasoning using rule induction. Information Systems Frontiers, 5(4):401 412, 2003. [Resende, 2008] M. Resende. Mergers and acquisitions waves in
+
+the uk: a markov-switching approach. Applied Financial Economics, 18(13):1067 1074, 2008. [Schipper and Thompson, 1983] K. Schipper and R. Thompson.
+
+Evidence on the capitalized value of merger activity for acquiring ﬁrms. Journal of Financial Economics, 11(1):85 119, 1983. [Shleifer and Vishny, 2003] A. Shleifer and R. Vishny. Stock mar-
+
+ket driven acquisitions. Journal of ﬁnancial Economics, 2003. [Slowinski et al., 1997] R. Slowinski, C. Zopounidis, and A. Dimi-
+
+tras. Prediction of company acquisition in greece by means of the rough set approach. European Journal of Operational Research, 100(1):1 15, 1997. [Song and Chu, 2006] X. Song and Y. Chu. A study on ﬁnancial
+
+strategy for determining the target enterprise of merger and acquisition. Journal of Modern Accounting and Auditing, 2006. [Very et al., 2012] P. Very, E. Metais, S. Lo, and P. Hourquet. Can
+
+we predict m&a activity? Advances in Mergers and Acquisitions, 11:1 32, 2012. [Weber and Dholakia, 2000] J. Weber and U. Dholakia. Including marketing synergy in acquisition analysis:: A step-wise approach. Industrial Marketing Management, 2000. [Wei et al., 2009] C. Wei, Y. Jiang, and C. Yang. Patent analysis
+
+for supporting merger and acquisition (m&a) prediction: A data mining approach. In Designing E-business systems. Markets, services, and networks, pages 187 200. 2009. [Xiang et al., 2012] G. Xiang, Z. Zheng, M. Wen, J. Hong, C. Ros e,
+
+and C. Liu. A supervised approach to predict company acquisition with factual and topic features using proﬁles and news articles on techcrunch. In ICWSM, 2012. [Yan et al., 2012] Junchi Yan, Chunhua Tian, Jin Huang, and
+
+Yu Wang. Load forecasting using twin gaussian process model. In SOLI, 2012. [Yan et al., 2013] J. Yan, Y. Wang, K. Zhou, J. Huang, C. Tian,
+
+H. Zha, and W. Dong. Towards effective prioritizing water pipe replacement and rehabilitation. In IJCAI, 2013. [Yan et al., 2015] J. Yan, C. Zhang, H. Zha, M. Gong, C. Sun,
+
+J. Huang, S. Chu, and X. Yang. On machine learning towards predictive sles pipeline analytics. In AAAI, 2015. [Zhou et al., 2013a] K. Zhou, H. Zha, and L. Song. Learning social
+
+infectivity in sparse low-rank networks using multi-dimensional hawkes processes. In AISTATS, 2013. [Zhou et al., 2013b] K. Zhou, H. Zha, and L. Song. Learning trig-
+
+gering kernels for multi-dimensional hawkes processes. In ICML, 2013.
+

@@ -1,0 +1,240 @@
+# 148.pdf
+
+Accurate Probability Calibration for Multiple Classiﬁers
+
+Leon Wenliang Zhong James T. Kwok Department of Computer Science and Engineering Hong Kong University of Science and Technology Clear Water Bay, Hong Kong {wzhong, jamesk}@cse.ust.hk
+
+In classiﬁcation problems, isotonic regression has been commonly used to map the prediction scores to posterior class probabilities. However, isotonic regression may suffer from overﬁtting, and the learned mapping is often discontinuous. Besides, current efforts mainly focus on the calibration of a single classiﬁer. As different classiﬁers have different strengths, a combination of them can lead to better performance. In this paper, we propose a novel probability calibration approach for such an ensemble of classiﬁers. We ﬁrst construct isotonic constraints on the desired probabilities based on soft voting of the classiﬁers. Manifold information is also incorporated to combat overﬁtting and ensure function smoothness. Computationally, the extended isotonic regression model can be learned efﬁciently by a novel optimization algorithm based on the alternating direction method of multipliers (ADMM). Experiments on a number of real-world data sets demonstrate that the proposed approach consistently outperforms independent classiﬁers and other combinations of the classiﬁers probabilities in terms of the Brier score and AUC.
+
+1 Introduction In many classiﬁcation problems, it is important to estimate the posterior probabilities that an instance belongs to each of the output classes. For example, in medical diagnosis, it is more natural to estimate the patient s probability of having cancer, rather than simply giving an assertion [Gail et al., 1989]; in computational advertising, it is useful to estimate the probability that an advertisement will be clicked [Richardson et al., 2007]. Moreover, different misclassiﬁcations may have different costs, which need not even be known during training. In order to make cost-sensitive decisions, probability is again an essential component in the computation of the conditional risk [Zadrozny and Elkan, 2001]. However, many popular classiﬁers, such as the SVM and boosting, can only output a prediction score; while others, such as the naive Bayes classiﬁer, are unable to produce accurate probability estimates [Niculescu-Mizil and Caruana,
+
+2005]. Calibration of these scores or probabilities is thus an important research issue. Currently, the most popular calibration methods are Platt scaling [Platt, 1999] and isotonic regression [Zadrozny and Elkan, 2001; 2002]. Platt scaling is based on ﬁtting the scores with a sigmoid. This, however, may not be the right transformation for many classiﬁers [Niculescu-Mizil and Caruana, 2005]. Isotonic regression, on the other hand, is nonparametric and only needs to assume that the calibrated probability is monotonically increasing with the score. It has demonstrated great empirical success on various classiﬁers [Niculescu-Mizil and Caruana, 2005; Caruana and Niculescu-Mizil, 2006; Caruana et al., 2008], and has also outperformed Platt s method on most problems [Caruana et al., 2008]. Recently, this is further improved by generating the isotonic constraints based on a direct optimization of the AUC via ranking [Menon et al., 2012]. Though ﬂexible, isotonic regression can suffer from overﬁtting, especially with limited calibration data [Niculescu Mizil and Caruana, 2005]. Moreover, as the construction of isotonic constraints depends only on the scores ordering, similar scores need not yield similar calibrated probabilities. Indeed, the isotonic regression function is not even continuous in general and can have jumps (Figure 1). This is often undesirable and may hurt prediction performance. A variety of techniques have been proposed to smooth out the discontinuities, such as by using moving average [Friedman and Tibshirani, 1984], kernel estimator [Hall and Huang, 2001; Jiang et al., 2011] and smoothing spline [Wang and Li, 2008]. However, they are applicable only when the isotonic constraints are ordered on a one-dimensional list. Another limitation of existing calibration algorithms is that they only focus on one single classiﬁer. As different classiﬁers may have different strengths, it is well-known that ensemble learning can improve performance [Zhou, 2012]. A standard ensemble approach is to average (possibly weighted) the probabilities obtained from all the classiﬁers. As will be seen in Section 4, empirically this can be outperformed by better approaches proposed in the following. In this paper, we extend the isotonic regression model to alleviate the above problems. First, instead of constructing isotonic constraints individually for each classiﬁer, we construct a more reﬁned set of isotonic constraints based on the vector of scores obtained from all the classiﬁers. Moreover, to avoid overﬁtting and ensure smoothness of the calibrated probabili-
+
+Proceedings of the Twenty-Third International Joint Conference on Artificial Intelligence
+
+Figure 1: Calibration curve obtained on the ijcnn1 data set. The abscissa is the classiﬁer score and the ordinate is the calibrated probability produced by isotonic regression with (red) and without manifold regularization (blue).
+
+ties with respect to the scores, we incorporate the highly successful technique of manifold regularization [Belkin et al., 2006]. To learn this extended model, we propose a novel optimization algorithm based on the alternating direction method of multipliers (ADMM) [Boyd, 2010], which has attracted signiﬁcant interest recently in diverse ﬁelds such as machine learning, data mining and image processing. The rest of this paper is organized as follows. Section 2 ﬁrst gives a brief review of isotonic regression and ADMM. Section 3 describes the proposed calibration model and its solver. Experimental results are presented in Section 4, and the last section gives some concluding remarks. Notations: In the sequel, matrices and vectors are denoted in bold, with upper-case letters for matrices and lower-case for vectors. The transpose of a vector/matrix is denoted by the superscript .
+
+2 Related Work 2.1 Isotonic Regression for Probability Calibration Isotonic regression has been used in diverse areas including physics, chemistry, biology, operations research, and statistics [Barlow et al., 1972]. Given a set of observations {(x1, y1), . . . , (xn, yn)}, where xi Rd and yi R, isotonic regression ﬁnds the estimates {f1, . . . , fn} at the xi s such that the model (i) ﬁts the data with minimum error w.r.t. a convex loss function; and (ii) satisﬁes the isotonic constraints: fi fj if xi xj. Here, is an applicationspeciﬁc partial order deﬁned on the xi s, and is often represented by a directed acyclic graph (DAG).1 Over the decades, solvers have been developed for various combinations of loss functions (such as ℓ1, ℓ2 and ℓ ) and subclasses of DAG (such as general DAGs, trees, grids, and linear lists). A recent survey can be found in [Stout, 2013]. In the context of probability calibration for a single classiﬁer [Zadrozny and Elkan, 2002], fi is the calibrated probability of pattern i that is to be estimated, input xi is the the classiﬁer s prediction score, and output yi = 1 if the pattern belongs to the positive class; and 0 otherwise. Since the xi s are scalars here, the partial order becomes a total order,
+
+1In the DAG representation, each vertex vi corresponds to a xi, and there is a directed edge from vi to vj if xi xj.
+
+and can be easily obtained by sorting the xi s. Intuitively, this amounts to assuming that the mapping from scores to probabilities is non-decreasing. With the commonly-used square loss, this isotonic regression problem can be formulated as:
+
+min f1,...,fn
+
+i=1 (yi fi)2 : fi fj if xi xj. (1)
+
+2.2 Alternating Direction Method of Multipliers (ADMM) ADMM is a simple but powerful algorithm ﬁrst introduced in the 1970s [Glowinski and Marrocco, 1975], and has recently been popularly used in diverse ﬁelds such as machine learning, data mining and image processing [Boyd, 2010]. It can be used to solve optimization problems of the form min x,y φ(x) + ψ(y) : Ax + By = c,
+
+where φ( ), ψ( ) are convex functions, and A, B (resp. c) are constant matrices (resp. vector) of appropriate sizes. As in the method of multipliers, ADMM considers the augmented Lagrangian: L(x, y, u) = φ(x) + ψ(y) + u (Ax + By c) + ρ
+
+2 Ax + By c 2, where u is the vector of Lagrangian multipliers, and ρ > 0 is a penalty parameter. At the kth iteration of ADMM, the values of x, y and u (denoted xk, yk and uk) are updated as xk+1 = arg min x L(x, yk, uk),
+
+yk+1 = arg min y L(xk+1, y, uk),
+
+uk+1 = uk + ρ(Axk+1 + Byk+1 c). Note that ADMM minimizes L(x, y, uk) w.r.t. x and y in an alternating manner, while the method of multipliers minimizes x and y jointly. This allows ADMM to more easily decompose the optimization problem when φ and ψ are separable. Let r = u
+
+ρ be the scaled dual variable, the ADMM procedure can be expressed as in Algorithm 1 [Boyd, 2010].
+
+Algorithm 1 The ADMM algorithm.
+
+1: Initialize x0, y0, r0, set t 0; 2: repeat 3: xt+1 arg minx φ(x) + ρ
+
+2 Ax + Byt c + rt 2; 4: yt+1 arg miny ψ(y)+ ρ
+
+2 Axt+1 +By c+rt 2; 5: rt+1 rt + (Axt+1 + Byt+1 c); 6: t t + 1; 7: until convergence; 8: return xt, yt obtained in the last iteration.
+
+3 Calibration for Multiple Classiﬁers Given a set of C classiﬁers (such as the SVM, logistic regressor, boosted decision trees, etc.), we propose to obtain a calibrated probability estimate by utilizing all C prediction scores. Section 3.1 presents an extension of the isotonic regression approach in [Zadrozny and Elkan, 2002]. Section 3.2 combats the overﬁtting and smoothness problems of isotonic regression by incorporating manifold regularization. Finally, Section 3.3 proposes an ADMM-based solver for the resultant optimization problem.
+
+3.1 Construction of the Isotonic Constraints For pattern i, let xi = [xi1, . . . , xi C] be the vector of scores obtained from the C classiﬁers. Recall that {f1, . . . , fn} are the calibrated probabilities to be estimated, and that the mapping from scores to probabilities is assumed to be nondecreasing. A natural extension of [Zadrozny and Elkan, 2002] is to require fi fj if all C classiﬁers agree, i.e., xic xjc for c = 1, . . . , C. However, unless C is small, getting this consensus may be too stringent. This will be particularly problematic when some classiﬁers are not accurate. To alleviate this problem, we perform soft voting of the classiﬁers. Speciﬁcally, different weights ηc s, where ηc 0 and PC c=1 ηc = 1, are assigned to the classiﬁers. An isotonic constraint fi fj is constructed if PC c=1 ηc I(xic xjc) α, where α (0.5, 1] is a user-deﬁned threshold, and I( ) is the indicator function which returns 1 when the argument holds, and 0 otherwise. Problem (1) is then modiﬁed as:
+
+minf1,...,fn
+
+i=1 (yi fi)2 (2)
+
+s.t. fi fj if
+
+c=1 ηc I(xic xjc) α.
+
+In general, the isotonic constraints above may lead to a directed graph with cycles, as when fi fj fk fi. In this paper, we use topological sort to detect such cycles [Cormen et al., 2009], and remove all the associated constraints. Problem (2) is then a standard isotonic regression problem with constraints ordered on a DAG G(V, E), where V denotes the set of vertices and E is the set of edges.
+
+3.2 Incorporating Manifold Regularization To combat the overﬁtting and smoothness problems in isotonic regression, we encourage the regression outputs (i.e., calibrated probabilities) for patterns i and j to be close if their score vectors xi, xj are similar. This can be implemented with the manifold regularizer P eij E ωij(fi fj)2. Here, ωij measures the similarity between xi, xj, and can be set by prior knowledge or as a function of the distance between xi, xj. Let f = [f1, . . . , fn] . It is well-known that the manifold regularizer can be written as f Ωf, where Ωis the graph Laplacian matrix of G. Adding this to (2), we then have
+
+i=1 (yi fi)2 + λ
+
+2 f Ωf : fi fj if eij E, (3)
+
+where λ is a regularization parameter.
+
+3.3 Optimization Solver for the Extended Model Obviously, problem (3) reduces to standard isotonic regression when λ = 0. However, no existing solver can handle the case of λ = 0 on general DAG ordering. Moreover, while smoothing and spline regularization have been used with isotonic regression as reviewed in Section 1, they can only be used with constraints ordered on a one-dimensional list, but not on a DAG ordering as we have here. In the sequel, we ﬁrst convert the DAG ordering in (3) to an equivalent tree ordering with additional constraints, and
+
+then apply ADMM in Section 2.2. As will be seen, one of the ADMM update steps has a simple closed-form solution, while the other can be reduced to a standard isotonic regression problem on tree orderings.
+
+Converting the DAG Ordering to a Tree Ordering The conversion algorithm ﬁrst checks the number of parents (npar(i)) for every vertex vi V . If npar(i) > 1, we duplicate vi (npar(i) 1) times and add edges such that each of its parents is connected to a copy of vi, thus forming a tree2 T (Figure 2). For any f Rn deﬁned on the nodes of G, the corresponding vector deﬁned on the nodes of T is ˆf = [ ˆf1,1, ˆf2,1, ˆf2,2, . . . , ˆf2,npar(2) | {z } npar(2) times
+
+, , . . . , ˆfn,1, ˆfn,2, . . . , ˆfn,npar(n) | {z } npar(n) times
+
+R|E|+1. Here, the root has index 1. For notational simplicity, we set npar(1) = 1, and thus ˆf1,1 = f1. By construction, if f satisﬁes the isotonic constraints in G, ˆf also satisﬁes the isotonic constraints in T. Moreover, it can be easily seen that ˆf and f are related as ˆf = Qf, where Q R(|E|+1) n with rows indexed in the same order as ˆf; and Qek = 1 if j = k; 0 otherwise, (4) where e = eij E is an edge from vi to vj. Note also that
+
+(fi yi)2 = 1 npar(i)
+
+p=1 ( ˆfi,p yi)2. Hence, problem (3) can
+
+be rewritten as
+
+min ˆf,f δ(ˆf) +
+
+p=1 ( ˆfi,p yi)2
+
+2 f Ωf | {z } ψ(f)
+
+s.t ˆf = Qf,
+
+where δ(ˆf) = 0 if ˆf satisﬁes the isotonic constraints in T; and otherwise.
+
+Using ADMM By deﬁning φ( ) and ψ( ) as shown in (5), we now use the ADMM to obtain an ϵ-approximate solution of (5). Recall that ADMM involves two key steps: (i) the updating of ˆf (step 3 in Algorithm 1), and (ii) the updating of f (step 4). The ﬁrst subproblem can be rewritten as
+
+minˆf φ(ˆf) + ρ
+
+2 ˆf Qf t + rt 2
+
+= minˆf φ(ˆf) + ρ
+
+p=1 ( ˆfi,p f t i + rt i,p)2
+
+i,p wi,p( ˆfi,p ci,p)2 (6)
+
+s.t. ˆf satisﬁes the isotonic constraints in T, where
+
+wi,p = 1 npar(i) + ρ
+
+2, ci,p = 2yi + ρnpar(i)(f t i rt i,p) ρnpar(i) + 2 ,
+
+2We assume that the DAG has a single root. Otherwise, a pseudoroot, with froot = 1, is added and connected to all the original roots.
+
+Figure 2: Converting a DAG to a tree.
+
+and the last equality is obtained by completing squares with the quadratic term in φ(ˆf). Problem (6) is a standard isotonic regression problem on tree ordering, and can be solved efﬁciently in O(|E| log |E|) time [Pardalos and Xue, 1999]. For the second subproblem minf λ
+
+2 ˆf t+1 Qf + rt 2, on setting the derivative of its objective to zero, the optimal f can be easily obtained as ρ(λΩ+ρQ Q) 1Q (ˆf t+1+ rt). Note that (λΩ+ ρQ Q) 1 does not change throughout the iterations and so can be pre-computed. To terminate ADMM, we require the primal residual ˆf t Qf t and dual residual ρ Qf t Qf t 1 are small [Boyd, 2010]. The complete procedure is shown in Algorithm 2. In the sequel, the formulation in (2) will be called Multi-Isotonic-regression-based Calibration (MIC), and its Manifold-Regularized extension in (3) MR-MIC.
+
+Algorithm 2 Algorithm to solve the MR-MIC model in (3).
+
+1: Convert problem (3) to problem (5); 2: t 0; set ˆf 0, f 0, r0 0; 3: repeat 4: ˆf t+1 solve (6) using standard isotonic regression solver; 5: f t+1 ρ(λΩ+ ρQ Q) 1Q (ˆf t+1 + rt); 6: rt+1 rt + (ˆf t+1 Qf t+1); 7: t t + 1; 8: until convergence. 9: return f t obtained in the last iteration.
+
+Time Complexity It is easy to see that converting the DAG to a tree in Section 3.3 takes O(|E|) time. As φ(ˆf) is strongly convex and Q is full rank, an ϵ-approximate solution of (5) can be obtained by ADMM in O(log 1
+
+ϵ ) iterations [Deng and Yin, 2012]. In each iteration, step 4 takes O(|E| log |E|) time [Pardalos and Xue, 1999]. For step 5, note from (4) that Q is sparse and has only O(|E|) nonzero entries. Hence, computing Q (ˆf t+1 + rt) only takes O(|E|) time. Assuming that the n n matrix inverse (λΩ+ρQ Q) 1 has been pre-computed, step 5 then takes O(n2 +|E|) = O(n2) time.3 Hence, Algorithm 2 takes a total of O log 1
+
+ϵ (|E| log |E| + n2) time. When G is sim-
+
+3In case (λΩ+ ρQ Q) 1 cannot be stored, one can use its rank-k approximation and Step 5 then takes O(nk + |E|) time.
+
+ply a tree, |E| = O(n) and the total complexity reduces to O log 1
+
+ϵ (n log n + n2) = O log 1
+
+4 Experiments
+
+In this section, experiments are performed on ﬁve standard binary classiﬁcation data sets (real-sim, news20, rcv1, ijcnn1, and covertype) from the LIBSVM archive. Three of these (real-sim, news20 and rcv1) are text data sets, ijcnn1 comes from the IJCNN 2001 neural network competition, and covertype contains remote sensing image data. For each data set, 1,000 samples are used for training, 1,000 for validation, and another 10,000 samples for testing. As in [Niculescu-Mizil and Caruana, 2005], the validation set is used for both parameter tuning of the classiﬁers and training of the isotonic regression model. To reduce statistical variability, results are averaged over 10 repetitions. In the experiment, we ﬁrst train and calibrate a number of classiﬁers by isotonic regression [Zadrozny and Elkan, 2002]. The following approaches to combine the calibrated probabilities of classiﬁers will be compared:
+
+1. avg: simple averaging of the calibrated probabilities;
+
+2. wavg: weighted averaging of the calibrated probabilities based on the performance of the classiﬁers. Speciﬁcally, the weight of classiﬁer c is deﬁned as
+
+Z exp (1 AUCc)
+
+where AUCc is the area under the ROC curve [Fawcett, 2006] obtained by classiﬁer c on the validation set, µ is the average of (1 AUCc) over the C classiﬁers, and Z normalizes {ηc}C c=1 to sum to 1. Intuitively, the higher the classiﬁer s AUC, the larger its weight.
+
+3. MIC (model (2)): The isotonic constraints are constructed using the weights in (7), and with α = 0.8.
+
+4. MR-MIC (model (3)): The similarity between scores xi, xj on the manifold is set as ωij = 1 xi xj . Recall that the validation set becomes the training set for the isotonic model. We set aside 1/4 of it to tune λ. Moreover, the penalty ρ in Algorithm 2 is simply set to 1. In practice, convergence can often be improved by dynamically adjusting its value [Boyd, 2010].
+
+For performance evaluation, we use the following two criteria that are commonly used for probability calibration [Caruana et al., 2008; Niculescu-Mizil and Caruana, 2005]:
+
+1. mean square error (MSE): 1
+
+n Pn i=1(yi fi)2, which is also called the Brier score [Brier, 1950]; and
+
+2. area under the ROC curve (AUC) [Fawcett, 2006].
+
+4.1 Combining Similar and Dissimilar Classiﬁers We use three classiﬁers (i) linear SVM (SVM-lin) [Fan et al., 2008]; (ii) ℓ2-regularized logistic regression (logistic) [Fan et al., 2008], and (iii) ranking SVM with the linear kernel (rank-SVM) [Menon et al., 2012], which is the state-of-theart that combines ranking with isotonic regression. Note that all three classiﬁers are linear models with ℓ2-regularization,
+
+Table 1: Result obtained by the individual classiﬁers and various combination methods. The best and comparable results (according to the pairwise t-test with 95% conﬁdence) are highlighted.
+
+method ijcnn1 covertype real-sim news20 rcv1
+
+SVM-lin 0.0544 0.0033 0.1798 0.0036 0.0566 0.0035 0.0864 0.0022 0.0495 0.0030 logistic 0.0548 0.0023 0.1792 0.0028 0.0544 0.0030 0.0895 0.0023 0.0493 0.0024 rank-SVM 0.0549 0.0030 0.1787 0.0030 0.0552 0.0026 0.0864 0.0023 0.0487 0.0024 avg 0.0522 0.0019 0.1774 0.0027 0.0544 0.0030 0.0870 0.0022 0.0483 0.0024 wavg 0.0522 0.0019 0.1774 0.0027 0.0544 0.0030 0.0870 0.0022 0.0483 0.0024 MIC 0.0522 0.0020 0.1781 0.0030 0.0546 0.0029 0.0872 0.0022 0.0485 0.0022 MR-MIC 0.0519 0.0020 0.1777 0.0030 0.0543 0.0028 0.0869 0.0022 0.0483 0.0023
+
+SVM-lin 0.8921 0.0165 0.8037 0.0054 0.9729 0.0032 0.9504 0.0025 0.9799 0.0027 logistic 0.9018 0.0074 0.8071 0.0054 0.9750 0.0026 0.9472 0.0028 0.9804 0.0018 rank-SVM 0.9163 0.0042 0.8079 0.0056 0.9744 0.0018 0.9504 0.0024 0.9809 0.0021 avg 0.9194 0.0061 0.8105 0.0045 0.9757 0.0022 0.9500 0.0024 0.9815 0.0020 wavg 0.9196 0.0060 0.8105 0.0045 0.9758 0.0022 0.9500 0.0024 0.9815 0.0020 MIC 0.9204 0.0063 0.8116 0.0045 0.9753 0.0021 0.9504 0.0024 0.9815 0.0023 MR-MIC 0.9218 0.0066 0.8116 0.0047 0.9765 0.0022 0.9509 0.0025 0.9821 0.0020
+
+Table 2: Results on combining dissimilar classiﬁers.
+
+method ijcnn1 covertype real-sim news20 rcv1
+
+SVM-rbf 0.0309 0.0014 0.1764 0.0064 0.0559 0.0036 0.0869 0.0029 0.0488 0.0026 rank-SVM 0.0549 0.0030 0.1787 0.0030 0.0552 0.0026 0.0864 0.0023 0.0487 0.0024 forest 0.0305 0.0012 0.1596 0.0025 0.0887 0.0022 0.1356 0.0085 0.0540 0.0039 boosting 0.0288 0.0011 0.1602 0.0025 0.0724 0.0029 0.1119 0.0233 0.0510 0.0023 avg 0.0266 0.0007 0.1575 0.0024 0.0571 0.0025 0.0917 0.0060 0.0435 0.0024 wavg 0.0257 0.0007 0.1572 0.0024 0.0553 0.0029 0.0889 0.0051 0.0434 0.0023 MIC 0.0251 0.0008 0.1589 0.0022 0.0537 0.0025 0.0853 0.0041 0.0431 0.0022 MR-MIC 0.0247 0.0007 0.1576 0.0021 0.0534 0.0025 0.0850 0.0042 0.0427 0.0023
+
+SVM-rbf 0.9478 0.0158 0.8104 0.0140 0.9732 0.0033 0.9498 0.0036 0.9807 0.0018 rank-SVM 0.9163 0.0042 0.8079 0.0056 0.9744 0.0018 0.9504 0.0024 0.9809 0.0021 forest 0.9636 0.0079 0.8463 0.0041 0.9339 0.0061 0.8885 0.0128 0.9788 0.0034 boosting 0.9688 0.0062 0.8442 0.0046 0.9586 0.0025 0.9187 0.0339 0.9802 0.0019 avg 0.9777 0.0073 0.8513 0.0032 0.9749 0.0020 0.9463 0.0060 0.9860 0.0016 wavg 0.9784 0.0071 0.8518 0.0033 0.9762 0.0022 0.9488 0.0052 0.9860 0.0016 MIC 0.9714 0.0076 0.8506 0.0039 0.9748 0.0020 0.9518 0.0041 0.9854 0.0016 MR-MIC 0.9791 0.0074 0.8513 0.0034 0.9774 0.0020 0.9528 0.0045 0.9863 0.0015
+
+and differ mainly in the loss function. Hence, as can be seen Table 1, their performance are very similar, and combining them yields only a small performance gain. This agrees with the fact that diversity is essential in an ensemble [Tumer and Ghosh, 1996]. Nevertheless, even in this worse-case scenario, MR-MIC still outperforms the individual classiﬁers and other combination approaches.
+
+Next, we use classiﬁers that are more different in nature, including (i) SVM with the RBF kernel (SVM-rbf); (ii) rank SVM (iii) random forest (forest) [Caruana et al., 2008]; and (iv) boosting of 100 decision trees [Caruana et al., 2008]. Results are shown in Table 2. As can be seen, the performance differences among individual classiﬁers are now much larger. This diversity is more commonly encountered in practice and agrees with the results in [Caruana and Niculescu Mizil, 2006; Caruana et al., 2008]. In this case, combining the calibrated probabilities, even by simple averaging, often
+
+outperforms any single classiﬁer. Combining using the more sophisticated MIC approach performs better than averaging, while further adding manifold information enables MR-MIC to be consistently better than all the others. While the performance improvements may sometimes appear small, note that the classiﬁers used are powerful. Moreover, isotonicregression based calibration is equivalent to the ROC convex hull method, and produces the optimal isotonic-transformed classiﬁer with respect to a number of performance scores [Fawcett and Niculescu-Mizil, 2007]. Hence, any possible improvements by combining these isotonic-transformed strong classiﬁers are not expected to be very drastic.
+
+To better illustrate the relationship between performance improvement and classiﬁer diversity, Table 3 shows the percentage MSE reduction of MR-MIC relative to the other methods. As can be seen, when the ensemble diversity is large, the corresponding improvements of MR-MIC over the
+
+Table 3: Percentage MSE reduction of MR-MIC relative to the other methods ( MSEmethod MSEMR-MIC
+
+MSEmethod 100). The top row shows the ensemble diversity, measured by the normalized standard deviation of the base classiﬁers MSE ( std(MSE)
+
+mean(MSE)). Cases where ensemble diversity is large are in bold.
+
+combining similar classiﬁers combining dissimilar classiﬁers ijcnn1 covertype real-sim news20 rcv1 ijcnn1 covertype real-sim news20 rcv1 nstd(MSE) 0.03 0.01 0.02 0.02 0.02 nstd(MSE) 0.34 0.06 0.24 0.24 0.05 avg 0.5 -0.2 0.2 0.1 -0.0 avg 7.2 -0.1 6.4 7.2 1.7 wavg 0.5 -0.2 0.1 0.1 -0.1 wavg 3.7 -0.3 3.3 4.3 1.5
+
+averaging methods (avg and wavg) are also more substantial. Figure 3 shows the reliability diagrams [Niculescu-Mizil and Caruana, 2005] for MR-MIC and its closest competitor wavg . On 4 of the 5 data sets, points for MR-MIC lie closer to the diagonal line than those of wavg.
+
+(a) ijcnn1.
+
+(b) covertype.
+
+(c) real-sim.
+
+(d) news20.
+
+Figure 3: Reliability diagrams of wavg and MR-MIC.
+
+4.2 Variation with the Threshold α In this section, we study the performance variation with α (0.5, 1], which is used in constructing the isotonic constraints (Section 3.1). As expected, a larger α suggests wider consensus among classiﬁers, and the isotonic constraints are more reliable but fewer. Experiments are performed on the ijcnn1 and real-sim data sets. As can be seen from Figure 4, the performance remains relatively constant for α [0.7, 0.9]. The trends on the other data sets are similar.
+
+(a) ijcnn1.
+
+(b) real-sim.
+
+Figure 4: Variation of the AUC with threshold α.
+
+4.3 Manifold Regularization Finally, we demonstrate that manifold regularization is also useful in the calibration of individual classiﬁers. The boosted version of 100 decision trees is used as classiﬁer, with varying numbers of calibration samples. Results are shown in Table 4. As can be seen, manifold regularization is always useful, particularly when the amount of calibration data is limited. Figure 1 shows the corresponding isotonic regression outputs obtained. As can be seen, the use of manifold regularization leads to much smoother regression outputs.
+
+Table 4: AUC values of the boosted trees.
+
+w/ manifold number of calibration samples data set regularizer 50 200 500 1000
+
+ijcnn1 no 0.9347 0.9540 0.9659 0.9688 yes 0.9732 0.9700 0.9727 0.9727
+
+covertype no 0.8329 0.8404 0.8431 0.8442 yes 0.8429 0.8447 0.8455 0.8455
+
+real-sim no 0.9408 0.9526 0.9582 0.9586 yes 0.9589 0.9590 0.9601 0.9602
+
+news20 no 0.9078 0.9151 0.9173 0.9187 yes 0.9174 0.9186 0.9192 0.9199
+
+rcv1 no 0.9662 0.9777 0.9795 0.9802 yes 0.9812 0.9811 0.9811 0.9811
+
+5 Conclusion In this paper, we proposed a novel probability calibration approach by combining the prediction scores from a set of classiﬁers. Manifold regularization is used to avoid overﬁtting and ensure smoothness of the regression output over the score manifold. The extended isotonic regression model can be solved efﬁciently by a novel solver based on the ADMM. Experiments on a number of real-world data sets demonstrate that the proposed method consistently outperforms independent classiﬁers and other combinations of the classiﬁers probabilities. The improvement is particularly prominent when the diversity among classiﬁers is large.
+
+Acknowledgment This research was supported in part by the Research Grants Council of the Hong Kong Special Administrative Region.
+
+References [Barlow et al., 1972] R.E. Barlow, D.J. Bartholomew, J.M. Bremner, and H.D. Brunk. Statistical Inference Under Order Restrictions. Wiley, New York, 1972. [Belkin et al., 2006] M. Belkin, P. Niyogi, and V. Sindhwani. Manifold regularization: A geometric framework for learning from labeled and unlabeled examples. Journal of Machine Learning Research, 7:2399 2434, 2006. [Boyd, 2010] S. Boyd. Distributed optimization and statistical learning via the alternating direction method of multipliers. Foundations and Trends in Machine Learning, 3(1):1 122, 2010. [Brier, 1950] G.W. Brier. Veriﬁcation of forecasts expressed in terms of probability. Monthly Weather Review, 78:1 3, 1950. [Caruana and Niculescu-Mizil, 2006] R. Caruana and A. Niculescu-Mizil. An empirical evaluation of supervised learning algorithms. In Proceedings of the 23rd International Conference on Machine Learning, pages 161 168, Pittsburgh, PA, USA, June 2006. [Caruana et al., 2008] R. Caruana, N. Karampatziakis, and A. Yessenalina. An empirical evaluation of supervised learning in high dimensions. In Proceedings of the 25th International Conference on Machine Learning, pages 96 103, Helsinki, Finland, July 2008. [Cormen et al., 2009] T.H. Cormen, C.E. Leiserson, R.L. Rivest, and C. Stein. Introduction to Algorithms. MIT Press, 3rd edition, 2009. [Deng and Yin, 2012] W. Deng and W. Yin. On the global and linear convergence of the generalized alternating direction method of multipliers. Technical Report TR12-14, Rice University, 2012. [Fan et al., 2008] R.E. Fan, K.W. Chang, C.J. Hsieh, X.R. Wang, and C.J. Lin. LIBLINEAR: A library for large linear classiﬁcation. Journal of Machine Learning Research, 9:1871 1874, 2008. [Fawcett and Niculescu-Mizil, 2007] T. Fawcett and A. Niculescu-Mizil. PAV and the ROC convex hull. Machine Learning, 68(1):97 106, July 2007. [Fawcett, 2006] T. Fawcett. An introduction to ROC analysis. Pattern Recognition Letters, 27:861 874, 2006. [Friedman and Tibshirani, 1984] J. Friedman and R. Tibshirani. The monotone smoothing of scatterplots. Technometrics, 26(3):243 250, 1984. [Gail et al., 1989] M.H. Gail, L.A. Brinton, D.P. Byar, D.K. Corle, S.B. Green, C. Schairer, and J.J. Mulvihill. Projecting individualized probabilities of developing breast cancer for white females who are being examined annually. Journal of the National Cancer Institute, 81(24):1879 1886, 1989. [Glowinski and Marrocco, 1975] R. Glowinski and A. Marrocco. Sur l approximation, par elements ﬁnis d ordre un, et la resolution, par penalisation-dualite, d une classe de problems de dirichlet non lineares. Revue Francaise
+
+d Automatique, Informatique, et Recherche Op erationelle, 9:41 76, 1975. [Hall and Huang, 2001] P. Hall and L.S. Huang. Nonparametric kernel regression subject to monotonicity constraints. Annals of Statistics, 29(3):624 647, 2001. [Jiang et al., 2011] X. Jiang, M. Osl, J. Kim, and L. Ohno Machado. Smooth isotonic regression: A new method to calibrate predictive models. In Proceedings of the AMIA Summits on Translational Science, pages 16 20, San Francisco, CA, USA, 2011. [Menon et al., 2012] A. Menon, X. Jiang, S. Vembu, C. Elkan, and L. Ohno-Machado. Predicting accurate probabilities with a ranking loss. In Proceedings of the 29th International Conference on Machine Learning, pages 703 710, Edinburgh, Scotland, UK, June 2012. [Niculescu-Mizil and Caruana, 2005] A. Niculescu-Mizil and R. Caruana. Predicting good probabilities with supervised learning. In Proceedings of the 22nd International Conference on Machine Learning, pages 625 632, Bonn, Germany, August 2005. [Pardalos and Xue, 1999] P.M. Pardalos and G. Xue. Algorithms for a class of isotonic regression problems. Algorithmica, 23(3):211 222, 1999. [Platt, 1999] J. Platt. Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods. In A.J. Smola, P. Bartlett, B. Sch olkopf, and D. Schuurmans, editors, Advances in Large Margin Classiﬁers. MIT, 1999. [Richardson et al., 2007] M. Richardson, E. Dominowska, and R. Ragno. Predicting clicks: Estimating the clickthrough rate for new ads. In Proceedings of the 16th International Conference on World Wide Web, pages 521 529, New York, NY, USA, 2007. [Stout, 2013] Q.F. Stout. Isotonic regression via partitioning. Algorithmica, 66(1):93 112, May 2013. [Tumer and Ghosh, 1996] K. Tumer and J. Ghosh. Analysis of decision boundaries in linearly combined neural classiﬁers. Pattern Recognition, 29(2):341 348, 1996. [Wang and Li, 2008] X. Wang and F. Li. Isotonic smoothing spline regression. Journal of Computational and Graphical Statistics, 17(1):21 37, 2008. [Zadrozny and Elkan, 2001] B. Zadrozny and C. Elkan. Learning and making decisions when costs and probabilities are both unknown. In Proceedings of the 7th International Conference on Knowledge Discovery and Data Mining, pages 204 213, New York, NY, USA, 2001. [Zadrozny and Elkan, 2002] B. Zadrozny and C. Elkan. Transforming classiﬁer scores into accurate multiclass probability estimates. In Proceedings of the International Conference on Knowledge Discovery and Data Mining, pages 694 699, Edmonton, Alberta, Canada, 2002. [Zhou, 2012] Z.-H. Zhou. Ensemble Methods: Foundations and Algorithms. Chapman & Hall, 2012.
+

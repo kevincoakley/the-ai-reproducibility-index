@@ -1,0 +1,264 @@
+# 376.pdf
+
+Structured Possibilistic Planning Using Decision Diagrams
+
+Nicolas Drougard, Florent Teichteil-K onigsbuch Jean-Loup Farges Onera The French Aerospace Lab 2 avenue Edouard Belin 31055 Toulouse Cedex 4, France
+
+Didier Dubois IRIT Paul Sabatier University 118 route de Narbonne 31062 Toulouse Cedex 4, France
+
+Qualitative Possibilistic Mixed-Observable MDPs (πMOMDPs), generalizing π-MDPs and π-POMDPs, are well-suited models to planning under uncertainty with mixed-observability when transition, observation and reward functions are not precisely known and can be qualitatively described. Functions deﬁning the model as well as intermediate calculations are valued in a ﬁnite possibilistic scale L, which induces a ﬁnite belief state space under partial observability contrary to its probabilistic counterpart. In this paper, we propose the ﬁrst study of factored π-MOMDP models in order to solve large structured planning problems under qualitative uncertainty, or considered as qualitative approximations of probabilistic problems. Building upon the SPUDD algorithm for solving factored (probabilistic) MDPs, we conceived a symbolic algorithm named PPUDD for solving factored π-MOMDPs. Whereas SPUDD s decision diagrams leaves may be as large as the state space since their values are real numbers aggregated through additions and multiplications, PPUDD s ones always remain in the ﬁnite scale L via min and max operations only. Our experiments show that PPUDD s computation time is much lower than SPUDD, Symbolic-HSVI and APPL for possibilistic and probabilistic versions of the same benchmarks under either total or mixed observability, while still providing high-quality policies.
+
+Introduction Many sequential decision-making problems under uncertainty can be easily expressed in terms of Markov Decision Processes (MDPs) (Bellman 1957). Partially Observable MDPs (POMDPs) (Smallwood and Sondik 1973) take into account situations where the system s state is not totally visible to the agent. Finally, the Mixed Observable MDP (MOMDP) framework (Ong et al. 2010; Araya-L opez et al. 2010) generalizes both previous ones by considering that states can be expressed in terms of two parts, one visible and the other hidden to the agent, which reduces the dimension of the inﬁnite belief space. With regard to POMDPs, exact dynamic programming algorithms like incremental pruning (Cassandra, Littman, and Zhang 1997) can only solve very small problems: many approximation algorithms have
+
+Copyright c 2014, Association for the Advancement of Artiﬁcial Intelligence (www.aaai.org). All rights reserved.
+
+been proposed to speed up computations while controlling the quality of the resulting policies (Pineau, Gordon, and Thrun 2003; Smith and Simmons 2004; Kurniawati, Hsu, and Lee 2008). In this paper, we proceed quite differently: we start with an approximated qualitative model that we exactly solve. Qualitative possibilistic MDPs (π-MDPs), POMDPs (πPOMDPs) and more broadly MOMDPs (π-MOMDPs) were introduced in (Sabbadin 2001; Sabbadin, Fargier, and Lang 1998; Sabbadin 1999; Drougard et al. 2013). These possibilistic counterparts of probabilistic models are based on Possibility Theory (Dubois and Prade 1988) and more speciﬁcally on Qualitative Decision Theory (Dubois, Prade, and Sabbadin 2001; Dubois and Prade 1995). A possibility distribution, classically models imprecision or lack of knowledge about the model. Links between probabilities and possibilities are theoretically well-understood: possibilities and probabilities have similar behaviors for problems with low entropy probability distributions (Dubois et al. 2004). Using Possibility Theory instead of Probability Theory in MOMDPs necessarily leads to an approximation of the initial probabilistic model (Sabbadin 2000), where probabilities and rewards are replaced by qualitative statements that lie in a ﬁnite scale (as opposed to continuous ranges in the probabilistic framework), which results in simpler computations. Furthermore, in presence of partial observability, this approach beneﬁts from computations on ﬁnite belief state spaces, whereas probabilistic MOMDPs tackle inﬁnite ones. It means that the same algorithmic techniques can be used to solve π-MDPs, π-POMDPs or π-MOMDPs. What is lost in precision of the uncertainty model is saved in computational complexity. Nevertheless, existing works on π-(MO)MDPs do not totally take advantage of the problem structure, i.e. visible or hidden parts of the state can be themselves factored into many state variables, which are ﬂattened by current possibilistic approaches. In probabilistic settings, factored MDPs and Symbolic Dynamic Programming (SDP) frameworks (Boutilier, Dearden, and Goldszmidt 2000; Hoey et al. 1999) have been extensively studied in order to reason directly at the level of state variables rather than state space in extension. However, factored probabilistic MOMDPs have not yet been proposed to the best of our knowledge, probably because of the intricacy of reasoning with a mixture of a ﬁnite
+
+Proceedings of the Twenty-Eighth AAAI Conference on Artificial Intelligence
+
+state subspace and an inﬁnite belief state subspace due to the probabilistic model contrary to the possibilistic case where both subspaces are ﬁnite. The famous algorithm SPUDD (Hoey et al. 1999) solves factored probabilistic MDPs by using symbolic functional representations of value functions and policies in the form of Algebraic Decision Diagrams (ADDs) (Bahar et al. 1997), which compactly encode realvalued functions of Boolean variables: ADDs are directed acyclic graphs whose nodes represent state variables and leaves are the function s values. Instead of updating states individually at each iteration of the algorithm, states are aggregated within ADDs and operations are symbolically and directly performed on ADDs over many states at once. However, SPUDD suffers from manipulation of potentially huge ADDs in the worst case: for instance, expectation involves additions and multiplications of real values (probabilities and rewards), creating other values in-between, in such a way that the number of ADD leaves may equal the size of the state space, which is exponential in the number of state variables. Therefore, the work presented here is motivated by the simple observation that symbolic operations with possibilistic MDPs would necessarily limit the size of ADDs: indeed, this formalism operates over a ﬁnite possibilistic scale L with only max and min operations involved, which implies that all manipulated values remain in L. This paper begins with a presentation of the π-MOMDP framework. Then we present our ﬁrst contribution: a Symbolic Dynamic Programming algorithm for solving factored π-MOMDPs named Possibilistic Planning Using Decision Diagram (PPUDD). This contribution alone is insufﬁcient, since it relies on a belief-state variable whose number of values is exponential in the size of the state space. Therefore, our second contribution is a theorem to factorize the belief state itself in many variables under some assumptions about dependence relationships between state and observation variables of a π-MOMDP, which makes our algorithm more tractable while still exact and optimal. Finally, we experimentally assess our approach on possibilistic and probabilistic versions of the same benchmarks: PPUDD against SPUDD and APRICODD (St-aubin, Hoey, and Boutilier 2000) under total observability to demonstrate that generality of our approximate approach does not penalize performances on restrictive submodels; PPUDD against symbolic HSVI (Sim et al. 2008) and APPL (Kurniawati, Hsu, and Lee 2008; Ong et al. 2010) under mixed-observability.
+
+Qualitative Possibilistic MOMDPs
+
+Qualitative Possibilistic Mixed-Observable MDPs (πMOMDPs) have been ﬁrst formulated in (Drougard et al. 2013). Let us deﬁne L = {0, 1
+
+k, . . . , k 1
+
+k , 1}, the ﬁxed possibilistic scale (k N ). A possibility distribution over the state space S is a function π : S L which veriﬁes the possibilistic normalization: maxs S π(s) = 1. This distribution ranks plausibilities of events: π(s) < π(s ) means that s is less plausible than s . A π-MOMDP is deﬁned by a tuple S = Sv Sh, A, L, T π, O, Ωπ, µ where:
+
+S = Sv Sh is a ﬁnite set of states composed of states in Sv visible to the agent and states in Sh hidden to it;
+
+A is a ﬁnite set of actions;
+
+T π : S A S L is a possibility transition function s.t. T π(s, a, s ) = π (s | s, a) is the possibility degree of reaching state s when applying action a in state s;
+
+O is a ﬁnite set of observations;
+
+Ωπ : S A O L is an observation function s.t. Ωπ(s , a, o ) = π (o | s , a) is the possibility degree of observing o when applying action a in state s ;
+
+µ : S L is a preference distribution that models qualitative agent s goals, i.e. µ(s) < µ(s ) means that s is less preferable than s .
+
+The inﬂuence diagram of a π-MOMDP is depicted in Figure 1. This framework includes totally and partially observable problems: π-MDPs are π-MOMDPs with S = Sv (state is entirely visible to the agent); π-POMDPs are π-MOMDPs with S = Sh (state is entirely hidden). The state s hidden part may initially not be entirely known: an estimation can be however available, expressed in terms of a possibility distribution β0 : Sh L called initial possibilistic belief state. For instance, if sh Sh, β0(sh) = 1, the initial hidden state is completely unknown; if sh Sh such that sh Sh, β0(sh) = δsh,sh (Kronecker delta), the initial hidden state is known to be sh. Let us use the prime notation to label the symbols at the next time of the process (e.g. β for the next belief) and the unprime one at the current time (e.g. a for the current action). By using the possibilistic version of Bayes rule (Dubois and Prade 1990), the belief state s update under mixed-observability is (Drougard et al. 2013) s h Sh:
+
+1 if s h argmax s h Sh π (o , s v, s h | sv, β, a)> 0
+
+π (o , s v, s h | sv, β, a) otherwise, (1) denoted by β = U(β, a, sv, s v, o ). The set of all beliefs over Sh is denoted by Bπ. Note that Bπ is ﬁnite of size #L#Sh (#L 1)#Sh unlike continuous probabilistic belief spaces B [0, 1]Sh. It yields a belief ﬁnite-state π-MDP over Sv Bπ, named state space accessible to the agent, whose transitions are (Drougard et al. 2013):
+
+π (s v, β | sv, β, a) = max s h Sh o |β =U(β,a,sv,s v,o )
+
+π (o , s v, s h | sv, β, a) .
+
+Finally, preference over (sv, β) is deﬁned such that this paired state is considered as good if it is necessary (according to β) that the system is in a good state: µ(sv, β) = min sh Sh max {µ(sv, sh), 1 β(sh)} .
+
+A stationary policy is deﬁned as a function δ : Sv Bπ A and the set of such policies is denoted by . For t N,
+
+π (st+1 | st, at )
+
+π (ot | st, at 1 )
+
+π (ot+1 | st+1, at )
+
+sv,t sv,t+1
+
+sh,t sh,t+1 at at 1
+
+Figure 1: Dynamic inﬂuence diagram of a (π-)MOMDP
+
+the set of t-length trajectories starting in state x = (sv, β) Sv Bπ by following policy δ is denoted by T δ t (x). For a trajectory τ T δ t (x), τ(t ) is the state visited at time step t t and its quality is deﬁned as the preference of its terminal state: µ(τ) = µ(τ(t)). The value (or utility) function of a policy δ in a state x = (sv, β) Sv Bπ is deﬁned as the optimistic quality of trajectories starting in x:
+
+V δ(x) = + max t=0 max τ T (δ) t (x) min{π(τ | x0 = x, δ), µ(τ(t))}
+
+By replacing max by and min by , one can easily draw a parallel with probabilistic MDPs expected criterion with terminal rewards. The optimal value function is deﬁned as: V (x) = maxδ V δ(x) , x = (sv, β) Sv Bπ. As proved in (Drougard et al. 2013), there exists an optimal stationary policy δ , which is optimal over all history-dependent policies and independent from the initial state, which can be found by dynamic programming if there exists an action a such that π (s v, β | sv, β, a) = δ(sv,β),(s v,β ) (Kronecker delta). This assumption is satisﬁed if π (s | s, a) = δs,s (state does not change) and π (o | s , a) = 1 s , o (agent does not observe). Action a is similar to the discount factor in probabilistic MOMDPs; it allows the following dynamic programming equation to converge in at most #Sv #Bπ iterations to the optimal value function V :
+
+V t+1(x) = max a A max x Sv Bπ min{π(x | x, a), V t (x )}, (2)
+
+with initialization V 0 (x) = µ(x). This hypothesis is yet not a constraint in practice: in the returned optimal policy δ , action a is only used for goals whose preference degree is greater than possibility degree of transition to better goals. For a given action a and state s, we note qa(x) = maxx Sv Bπ min{π(x | x, a), V t (x )} which is known as the Q-value function. This framework does not consider sv nor β to be themselves factored into variables, meaning that it does not tackle factored π-MOMDPs. In the next section, we present our ﬁrst contribution: the ﬁrst symbolic algorithm to solve factored possibilistic decision-making problems.
+
+Solving factored π-MOMDPs using symbolic dynamic programming Factored MDPs (Hoey et al. 1999) have been used to efﬁciently solve structured sequential decision problems under probabilistic uncertainty, by symbolically reasoning on functions of states via decision diagrams rather than on individual states. Inspired by this work this section sets up a symbolic resolution of factored π-MOMDPs, which assumes that Sv, Sh and O are each cartesian products of variables. According to the previous section, it boils down to solving a ﬁnite-state belief π-MDP whose state space is in the form of Sv,1 Sv,m Bπ, where each of those state variable spaces is ﬁnite. We will see in the next section how Bπ can be further factorized thanks to the factorization of Sh and O. While probabilistic belief factorization in (Boyen and Koller 1999; Shani et al. 2008) is approximate,
+
+X 1 X 2... at at 1
+
+Figure 2: DBN of a factored π-MDP
+
+the one presented here relies on some assumptions but is exact. For now, as ﬁnite state variable spaces of size K can be themselves factored into log2 K binary-variable spaces (see (Hoey et al. 1999)), we can assume that we are reasoning about a factored belief-state π-MDP whose state space is X = (X1, . . . , Xn), n N and i, #Xi = 2. Dynamic Bayesian Networks (DBNs) (Dean and Kanazawa 1989) are a useful graphical representation of process transitions, as depicted in Figure 2. In DBN semantics, parents(X i) is the set of state variables on which X i depends. We assume that parents(X i) X, but methods are discussed in the literature to circumvent this restrictive assumption (Boutilier 1997). In the possibilistic settings, this assumption allows us to compute the joint possibility transition as π (s v, β | sv, β, a) = π (X | X, a) = minn i=1 π (X i | parents(X i), a). Thus, a factored πMOMDP can be deﬁned with transition functions T a,i = π (X i | parents(X i), a) for each action a and variable X i. Each transition function can be compactly encoded in an Algebraic Decision Diagram (ADD) (Bahar et al. 1997). An ADD, as illustrated in Figure 3a, is a directed acyclic graph which compactly represents a real-valued function of binary variables, whose identical sub-graphs are merged and zero-valued leaves are not memorized. The possibilistic update of dynamic programming, i.e. Equation 2, can be rewritten in a symbolic form, so that states are now globally updated at once instead of individually ; the Q-value of an action a A can be decomposed into independent computations thanks to the following proposition: Proposition 1. Consider the current value function V t : {0, 1}p L. For a given action a A, let us deﬁne: - qa 0 = V t (X 1, , X n), - qa i = max X i {0,1} min (X i | parents(X i), a) , qa i 1 , Then, the possibilistic Q-value of action a is: qa = qa n .
+
+qa = max (s v,β ) Sv Bπ min{π(s v, β |sv, β, a), V t (s v, β )}
+
+= max X Sv Bπ min n min i=1 π X i parents(X i), a , V t (X )
+
+= max X n {0,1} min π X n parents(X n), a ,
+
+max X 2 {0,1} min π X 2 parents(X 2), a ,
+
+max X 1 {0,1} min{π X 1 parents(X 1), a ,V t (X )}
+
+where the last equation is due to the fact that, for any variables x, y X, Y ﬁnite spaces, and any functions ϕ : X L and ψ : Y L, we have:
+
+max y Y min{ϕ(x), ψ(y)} = min{ϕ(x), max y Y ψ(y)}
+
+The Q-value of action a, represented as an ADD, can be then iteratively regressed over successive post-action state
+
+(a) ADD encoding T a,1
+
+(b) Symbolic regression of the current Q-value ADD combined with the transition ADD of Figure 3a
+
+Figure 3: Algebraic Decision Diagrams for PPUDD
+
+variables X i, 1 i n. The following notations are used to make it explicit that we are working with symbolic functions encoded as ADDs: - min {f, g } where f and g are 2 ADDs; -
+
+max f Xi=0, f Xi=1 , which can be easily computed because ADDs are constructed on the basis of the Shannon expansion: f = Xi f Xi=0 + Xi f Xi=1 where f Xi=1 and f Xi=0 are sub-ADDs representing the positive and negative Shannon cofactors (see Fig. 3a). Figure 3b illustrates the possibilistic regression of the Qvalue of an action for the ﬁrst state variable X1 and leads to the intuition that ADDs should be far smaller in practice under possibilistic settings, since their leaves lie in L instead of R, thus yielding more sub-graph simpliﬁcations. Algorithm 1 is a symbolic version of the π-MOMDP Value Iteration Algorithm (Drougard et al. 2013), which relies on the regression scheme deﬁned in Proposition 1. Inspired by SPUDD (Hoey et al. 1999), PPUDD means Possibilistic Planning Using Decision Diagrams. As for SPUDD, it needs to swap unprimed state variables to primed ones in the ADD encoding the current value function before computing the Q-value of an action a (see Line 5 of Algorithm 1 and Figure 3b). This operation is required to differentiate the next state represented by primed variables from the current one when operating on ADDs. We mentioned at the beginning of this section that belief variable Bπ could be transformed into log2 K binary variables where K = #L#Sh (#L 1)#Sh. However,
+
+Algorithm 1: PPUDD
+
+1 V 0 ; V c µ ; δ a ;
+
+2 while V = V c do
+
+4 for a A do
+
+5 qa swap each Xi variable in V with X i ;
+
+6 for 1 i n do
+
+7 qa min {qa, π(X i | parents(X i), a)} ;
+
+max X iqa ;
+
+max {qa, V c } ;
+
+10 update δ to a where qa = V c and V c > V ;
+
+11 return (V , δ) ;
+
+this K can be very large so we propose in the next section a method to exploit the factorization of Sh and O in order to factorize Bπ itself into small belief subvariables, which will decompose the possibilistic transition ADD into an aggregation of smaller ADDs. Note that PPUDD can solve πMOMDPs even if this belief factorization is not feasible, but it will manipulate bigger ADDs.
+
+π-MOMDP belief factorization Factorizing the belief variable requires three structural assumptions on the π-MOMDP s DBN, which are illustrated by the Rocksample benchmark (Smith and Simmons 2004).
+
+Motivating example. A rover navigating in a N N grid has to collect scientiﬁc samples from interesting ( good ) rocks among R ones and then to reach the exit. It is ﬁtted with a noisy long-range sensor that can be used to determine if a rock is good or not: - Sv consists of all the possible locations of the rover in addition to the exit (#Sv = N 2 + 1), - Sh consists of all the possible natures of the rocks (Sh = Sh,1 . . . Sh,R with 1 i R, Sh,i = {good, bad}), - A contains the (deterministic) moves in the 4 directions, checking rock i 1 i R and sampling the current rock, - O = {ogood, obad } are the possible sensor s answers for the current rock. The more the rover is close to the checked rock, the better it observes its nature. The rover gets the reward +10 (resp. 10) for each good (resp. bad) sampled rock, and +10 when it reaches the exit. In the possibilistic model, the observation function is approximated using a critical distance d > 0 beyond which checking a rock is uninformative: π (o i | s i, a, sv ) = 1 o i Oi. The possibility degree of erroneous observation becomes zero if it stands at the checked rock, and lowest non zero possibility degree otherwise. Finally, as possibilistic semantics does not allow sums of rewards, an additional visible state variable sv,2 {1, . . . , R} which counts the number of checked rocks is introduced. Preference µ(s) equals qualitative dislike of sampling R+2 sv,2
+
+R+2 if all rocks are bad and location is terminal, zero otherwise. The location of the rover is ﬁnally denoted by sv,1 Sv,1 and the visible state is then sv = (sv,1, sv,2) Sv,1 Sv,2 = Sv. Observations {ogood, obad } for the current rock can be equivalently modeled as a cartesian product of observations {ogood1, obad1 } {ogood R, obad R } for each rock. By using this equivalent modeling, state and observation spaces are both respectively factored as Sv,1 . . . Sv,m Sh,1 . . . Sh,l and O = O1 . . . Ol, and we can now map each observation variable oj Oj to its hidden state variable sh,j Sh,j. It allows us to reason about DBNs in the form of Figure 4, which expresses three important assumptions that will help us factorize the belief state itself: 1. all state variables sv,1, sv,2, . . . , sh,1, sh,2, . . . are independent post-action variables (no arrow between two state variables at the same time step, e.g. sv,2 and sh,1); 2. a hidden variable does not depend on previous other hid-
+
+at at 1 o1 o2
+
+Figure 4: DBN of a factored belief-independent π-MOMDP
+
+den variables: the nature of a rock is independent from the previous nature of other rocks (e.g. no arrow from sh,1 to s h,2); 3. an observation variable is available for each hidden state variable. It does not depend on other hidden state variables nor current visible ones, but on previous visible state variables and action (e.g. no arrow between s h,1 and o 2, nor between s v,1 and o 1). Each observation variable is indeed only related to the nature of the corresponding rock.
+
+Formalization. To formally demonstrate how the three previous independence assumptions can be used to factorize Bπ, let us recursively deﬁne the history (ht)t 0 of a πMOMDP as: h0 = {β0, sv,0 } and for each time step t 1, ht = {ot, sv,t, at 1, ht 1 }. We ﬁrst prove in the next theorem that the current belief can be decomposed into marginal beliefs dependent on history ht via the min aggregation:
+
+Theorem 1. If sh,1, . . . , sh,l are initially independent, then at each time step t > 0 the belief over hidden states can be
+
+written as βt = l min j=1 βj,t with sh,j Sh,j, βj,t(sh,j) =
+
+π (sh,j | ht ) the belief over Sh,j.
+
+Proof. First sh,1, . . . , sh,l are initially independent, then
+
+(β0,j )l j=1 such that β0(sh) = l min j=1 β0,j(sh,j). The inde-
+
+pendence between hidden variables conditioned on the history can be shown using the d-separation relationship (Pearl 1988) used for example in (Witwicki et al. 2013). In fact, as shown in Figure 4, given 1 i < j l, s h,i and s h,j are d-separated by the evidence ht+1 recursively represented by the light-gray nodes. Thus π (s h | ht+1 ) = l min j=1 π s h,j ht+1 i.e. βt(s h) = l min j=1 βj,t(s h,j). Note
+
+however that it would not be true if the same observation variable o would have concerned two different hidden state variables sh,p and sh,q: as o is part of the history, there would be a convergent (towards o) relationship between sh,p and sh,q and the hidden state variable would have been dependent (because d-connected) conditioned on history. Moreover if hidden state variable s h,p could depend on previous hidden state variable sh,q, then s h,p and s h,q would have been dependent conditioned on history because d-connected through sh,q.
+
+Thanks to the previous theorem, the state space accessible to the agent can now be rewritten as Sv,1 . . . Sv,m Bπ 1 Bπ l with Bπ j LSh,j. The size of Bπ j is #L#Sh,j (#L 1)#Sh,j. If all state variables are binary, #Bπ j = 2#L 1 for all 1 i l, so that #Sv Bπ = 2m(2#L 1)l: contrary to probabilistic settings, hidden state variables and visible ones have a similar impact on the solving complexity, i.e. both singly-exponential in the number of state variables. In the general case, by noting κ = max{max1 i m #Sv,i, max1 j l #Sh,j}, there are O(κm(#L)(κ 1)l) ﬂattened belief states, which is indeed exponential in the arity of state variables too. It remains to prove that sv,1, . . . , sv,m, β1, . . . , βl are independent post-action variables. This result is based on Lemma 1, which shows how marginal beliefs are actually updated. For this purpose, we recursively deﬁne the history concerning hidden variable sh,j: hj,0 = {βj,0 } and t 0, hj,t+1 =
+
+{oj,t+1, sv,t, at, hj,t }. We note π o j, s h,j sv, βj, a =
+
+max sh,j min π o j s h,j, sv, a ,π s h,j sv, sh,j, a ,βj(sh,j) :
+
+Lemma 1. If the agent is at time t in visible state sv, with a belief over jth hidden state βj,t, executes action a and then gets observation o j, the update of the belief state over Sh,j is: βj,t+1(s h,j)
+
+1 if s h,j argmax s h,j Sh,j π o j, s h,j sv, βj,t, a >0
+
+π o j, s h,j sv, βj,t, a otherwise. (3)
+
+Proof. First note that sh,j and {om,s }s t,m =j {sv,t } are d-separated by hj,t then sh,j is independent on {om,s }s t,m =j {sv,t } conditioned on hj,t: π (sh,j | ht ) = π (sh,j | hj,t ). Then, possibilistic Bayes rule as in Equation 1 yields the intended result.
+
+Finally, Theorem 2 relies on Lemma 1 to ensure independence of all post-action state variables of the belief π-MDP, which allows us to write the possibilistic transition function of the belief-state π-MDP in a factored form: Theorem 2. β, β B, sv, s v Sv, a A, π (s v, β | sv, β, a)
+
+= min m min i=1 π s v,i sv, β, a , l min j=1 π β j sv, βj, a
+
+Proof. Observation variables are independent given the past (d-separation again). Moreover, we proved in Lemma 1 that updates of each marginal belief can be performed independently on other marginal beliefs, but depends on the corresponding observation only. Thus, we conclude that the marginal belief state variables are independent given the past. Finally as s v and o are independent given the past, π (s v, β | sv, β, a)= max o |β =U(β,a,sv,o )π (s v, o | sv, β, a)
+
+= min π (s v | sv, β, a) , max o |β =U(β,a,sv,o ) π (o | sv, β, a)
+
+= min {π (s v | sv, β, a) , π (β | sv, β, a)} which concludes the proof.
+
+1 2 3 4 5 6 7 8
+
+computation time
+
+size of the navigation problem
+
+SPUDD PPUDD M1 PPUDD M2
+
+(a) Computation time
+
+1 2 3 4 5 6 7 8
+
+max size of value function ADD
+
+size of the navigation problem
+
+SPUDD PPUDD M1
+
+(b) Size of ADD value function
+
+1 2 3 4 5 6 7 8
+
+goal reached frequency
+
+size of the navigation problem
+
+SPUDD PPUDD M1
+
+(c) Goal reached frequency
+
+4 6 8 10 12 14 16 18 20 22
+
+1 2 3 4 5 6 7 8
+
+time to reach the goal
+
+size of the navigation problem
+
+SPUDD PPUDD M1 PPUDD M2
+
+(d) Time to reach the goal
+
+Figure 5: PPUDD vs. SPUDD on the navigation domain
+
+Experimental results
+
+In this section, we compare our approach against probabilistic solvers in order to answer the following question: what is the efﬁcacy/quality tradeoff achieved by reasoning about an approximate model but with an exact efﬁcient algorithm? Despite radically different methods, possibilistic policies and probabilistic ones are both represented as ADDs that are directly comparable and statistically evaluated under identical settings i.e. transition and reward functions deﬁned by the probabilistic model. We ﬁrst assessed PPUDD performances on totally observable factored problems since PPUDD is also the ﬁrst algorithm to solve factored π-MDPs (by inclusion in πMOMDPs). To this end, we compared PPUDD against SPUDD on the navigation domain used in planning competitions (Sanner 2011). In this domain, a robot navigates in a grid where it must reach some goal location most reliably. It can apply actions going north, east, south, west and stay which all cost 1 except on the goal. When moving, it can suddenly disappear with some probability deﬁned as a Bernoulli distribution. This probabilistic model is approximated by two possibilistic ones where: the preference of reaching the goal is 1; in the ﬁrst model (M1) the highest probability of each Bernoulli distribution is replaced by 1 (for possibility normalization reasons) and the same value for the lowest probability is kept; for the second model (M2), the probability of disappearing is replaced by 1 and the other one is kept. Figure 5a shows that SPUDD runs out of memory from the 6th problem, and PPUDD computation s time outperforms SPUDD s one by many orders of magnitude for the two models. Intuitively, this result comes from the fact that PPUDD s ADDs should be smaller because their leaves values are in the ﬁnite scale L rather than R, which is indeed demonstrated in Figure 5b. Performances were evaluated with two relevant criteria: frequency of runs where the policy reaches the goal (see Figure 5c), and average length of execution runs that reach the goal (see Figure 5d), that are both functions of the problem s instance. As expected,
+
+2 4 6 8 10 12 14
+
+computation time (sec)
+
+size of the Rock Sample Problem
+
+APPL symb HSVI
+
+(a) Computation time
+
+2 4 6 8 10 12 14
+
+Expected Total Reward
+
+size of the Rock Sample problem
+
+(b) Expected total reward
+
+Figure 6: PPUDD vs. APPL and symb HSVI (RS)
+
+model (M2) is more cautious than model (M1) and gets a better goal-reached frequency (similar to SPUDD s one for the instances it can solve). The later is more optimistic and gets a better average length of execution runs than model (M2) due to its dangerous behavior. For fairness reasons, we also compared ourselves against APRICODD, which is an approximate algorithm for factored MDPs: parameters impacting the approximation are hard to tune (either huge computation times, or zero qualities) and it is largely outperformed by PPUDD in both time and quality whatever the parameters (curves are not shown since uninformative). Finally, we compared PPUDD on the Rocksample problem (RS) against a recent probabilistic MOMDP planner, APPL (Ong et al. 2010), and a POMDP planner using ADDs, symbolic HSVI (Sim et al. 2008). Both algorithms are approximate and anytime, so we decided to stop them when they reach a precision of 1. Figure 6a, where problem instances increase with grid size and number of rocks, shows that APPL runs out of memory at the 8th problem instance, symbolic HSVI at the 7th one, while PPUDD outperforms them by many orders of magnitude. Instead of precision, computation time of APPL can be ﬁxed at PPUDD s computation time in order to compare their expected total rewards after they consumed the same CPU time. Surprisingly, Figure 6b shows that rewards gathered are higher with PPUDD than with APPL. The reason is that APPL is in fact an approximate probabilistic planner, which shows that our approach consisting in exactly solving an approximate model can outperform algorithms that approximately solve an exact model.
+
+Conclusion We presented PPUDD, the ﬁrst algorithm to the best of our knowledge that solves factored possibilistic (MO)MDPs with symbolic calculations. In our opinion, possibilistic models are a good tradeoff between non-deterministic ones, whose uncertainties are not at all quantiﬁed yielding a very approximate model, and probabilistic ones, where uncertainties are fully speciﬁed. Moreover, π-MOMDPs reason about ﬁnite values in a qualitative scale L whereas probabilistic MOMDPs deal with values in R, which implies larger ADDs for symbolic algorithms. Also, the former reduce to ﬁnitestate belief π-MDPs contrary to the latter that yield continuous-state belief MDPs of signiﬁcantly higher complexity. Our experimental results highlight that using an exact algorithm (PPUDD) for an approximate model (π-MDPs) can bring signiﬁcantly faster computations than reasoning about exact models, while providing better policies than approxi-
+
+mate algorithms (APPL) for exact models. In the future, we would like to generalize our possibilistic belief factorization theory to probabilistic settings.
+
+Araya-L opez, M.; Thomas, V.; Buffet, O.; and Charpillet, F. 2010. A closer look at MOMDPs. In Proceedings of the Twenty-Second IEEE International Conference on Tools with Artiﬁcial Intelligence (ICTAI-10). Bahar, R. I.; Frohm, E. A.; Gaona, C. M.; Hachtel, G. D.; Macii, E.; Pardo, A.; and Somenzi, F. 1997. Algebric decision diagrams and their applications. Form. Methods Syst. Des. 10(2-3):171 206. Bellman, R. 1957. A Markovian Decision Process. Indiana Univ. Math. J. 6:679 684. Boutilier, C.; Dearden, R.; and Goldszmidt, M. 2000. Stochastic dynamic programming with factored representations. Artif. Intell. 121(1-2):49 107. Boutilier, C. 1997. Correlated action effects in decision theoretic regression. In UAI, 30 37. Boyen, X., and Koller, D. 1999. Exploiting the architecture of dynamic systems. In Hendler, J., and Subramanian, D., eds., AAAI/IAAI, 313 320. AAAI Press / The MIT Press. Cassandra, A.; Littman, M. L.; and Zhang, N. L. 1997. Incremental pruning: A simple, fast, exact method for partially observable markov decision processes. In In Proceedings of the Thirteenth Conference on Uncertainty in Artiﬁcial Intelligence, 54 61. Morgan Kaufmann Publishers. Dean, T., and Kanazawa, K. 1989. A model for reasoning about persistence and causation. Comput. Intell. 5(3):142 150. Drougard, N.; Teichteil-Konigsbuch, F.; Farges, J.-L.; and Dubois, D. 2013. Qualitative Possibilistic Mixed-Observable MDPs. In Proceedings of the Twenty-Ninth Conference Annual Conference on Uncertainty in Artiﬁcial Intelligence (UAI-13), 192 201. Corvallis, Oregon: AUAI Press. Dubois, D., and Prade, H. 1988. Possibility Theory: An Approach to Computerized Processing of Uncertainty (traduction revue et augment ee de Th eorie des Possibilit es ). New York: Plenum Press. Dubois, D., and Prade, H. 1990. The logical view of conditioning and its application to possibility and evidence theories. International Journal of Approximate Reasoning 4(1):23 46. Dubois, D., and Prade, H. 1995. Possibility theory as a basis for qualitative decision theory. In IJCAI, 1924 1930. Morgan Kaufmann. Dubois, D.; Foulloy, L.; Mauris, G.; and Prade, H. 2004. Probability-possibility transformations, triangular fuzzy sets and probabilistic inequalities. Reliable Computing 10:2004. Dubois, D.; Prade, H.; and Sabbadin, R. 2001. Decisiontheoretic foundations of qualitative possibility theory. European Journal of Operational Research 128(3):459 478. Hoey, J.; St-aubin, R.; Hu, A.; and Boutilier, C. 1999. Spudd: Stochastic planning using decision diagrams. In In Proceedings of the Fifteenth Conference on Uncertainty in Artiﬁcial Intelligence, 279 288. Morgan Kaufmann.
+
+Kurniawati, H.; Hsu, D.; and Lee, W. S. 2008. SARSOP: Efﬁcient point-based POMDP planning by approximating optimally reachable belief spaces. In Proceedings of Robotics: Science and Systems IV. Ong, S. C. W.; Png, S. W.; Hsu, D.; and Lee, W. S. 2010. Planning under uncertainty for robotic tasks with mixed observability. Int. J. Rob. Res. 29(8):1053 1068. Pearl, J. 1988. Probabilistic reasoning in intelligent systems: networks of plausible inference. San Francisco, CA, USA: Morgan Kaufmann Publishers Inc. Pineau, J.; Gordon, G.; and Thrun, S. 2003. Point-based value iteration: An anytime algorithm for pomdps. In International Joint Conference on Artiﬁcial Intelligence (IJCAI), 1025 1032. Sabbadin, R.; Fargier, H.; and Lang, J. 1998. Towards qualitative approaches to multi-stage decision making. Int. J. Approx. Reasoning 19(3-4):441 471. Sabbadin, R. 1999. A possibilistic model for qualitative sequential decision problems under uncertainty in partially observable environments. In Proceedings of the Fifteenth conference on Uncertainty in artiﬁcial intelligence, UAI 99, 567 574. San Francisco, CA, USA: Morgan Kaufmann Publishers Inc. Sabbadin, R. 2000. Empirical comparison of probabilistic and possibilistic markov decision processes algorithms. In Horn, W., ed., ECAI, 586 590. IOS Press. Sabbadin, R. 2001. Possibilistic markov decision processes. Engineering Applications of Artiﬁcial Intelligence 14(3):287 300. Soft Computing for Planning and Scheduling. Sanner, S. 2011. Probabilistic track of the 2011 international planning competition. http://users.cecs.anu.edu.au/ ssanner/IPPC 2011. Shani, G.; Poupart, P.; Brafman, R. I.; and Shimony, S. E. 2008. Efﬁcient add operations for point-based algorithms. In Rintanen, J.; Nebel, B.; Beck, J. C.; and Hansen, E. A., eds., ICAPS, 330 337. AAAI. Sim, H. S.; Kim, K.-E.; Kim, J. H.; Chang, D.-S.; and Koo, M.-W. 2008. Symbolic heuristic search value iteration for factored pomdps. In Proceedings of the 23rd National Conference on Artiﬁcial Intelligence - Volume 2, AAAI 08, 1088 1093. AAAI Press. Smallwood, R. D., and Sondik, E. J. 1973. The Optimal Control of Partially Observable Markov Processes Over a Finite Horizon, volume 21. INFORMS. Smith, T., and Simmons, R. 2004. Heuristic search value iteration for pomdps. In Proceedings of the 20th conference on Uncertainty in artiﬁcial intelligence, UAI 04, 520 527. Arlington, Virginia, United States: AUAI Press. St-aubin, R.; Hoey, J.; and Boutilier, C. 2000. Apricodd: Approximate policy construction using decision diagrams. In In Proceedings of Conference on Neural Information Processing Systems, 1089 1095. Witwicki, S. J.; Melo, F. S.; Capitan, J.; and Spaan, M. T. J. 2013. A ﬂexible approach to modeling unpredictable events in mdps. In Borrajo, D.; Kambhampati, S.; Oddi, A.; and Fratini, S., eds., ICAPS. AAAI.
+

@@ -1,0 +1,394 @@
+# efficient_meta_reinforcement_learning_for_preferencebased_fast_adaptation__74388ef9.pdf
+
+Efficient Meta Reinforcement Learning for Preference-based Fast Adaptation
+
+Zhizhou Ren12, Anji Liu3, Yitao Liang45, Jian Peng126, Jianzhu Ma6
+
+1Helixon Ltd. 2University of Illinois at Urbana-Champaign 3University of California, Los Angeles 4Institute for Artificial Intelligence, Peking University 5Beijing Institute for General Artificial Intelligence 6Institute for AI Industry Research, Tsinghua University zhizhour@helixon.com, liuanji@cs.ucla.edu yitaol@pku.edu.cn, jianpeng@illinois.edu majianzhu@tsinghua.edu.cn
+
+Learning new task-specific skills from a few trials is a fundamental challenge for artificial intelligence. Meta reinforcement learning (meta-RL) tackles this problem by learning transferable policies that support few-shot adaptation to unseen tasks. Despite recent advances in meta-RL, most existing methods require the access to the environmental reward function of new tasks to infer the task objective, which is not realistic in many practical applications. To bridge this gap, we study the problem of few-shot adaptation in the context of human-in-the-loop reinforcement learning. We develop a meta-RL algorithm that enables fast policy adaptation with preference-based feedback. The agent can adapt to new tasks by querying human s preference between behavior trajectories instead of using per-step numeric rewards. By extending techniques from information theory, our approach can design query sequences to maximize the information gain from human interactions while tolerating the inherent error of non-expert human oracle. In experiments, we extensively evaluate our method, Adaptation with Noisy Orac LE (ANOLE), on a variety of meta-RL benchmark tasks and demonstrate substantial improvement over baseline algorithms in terms of both feedback efficiency and error tolerance.
+
+1 Introduction
+
+Reinforcement learning (RL) has achieved great success in learning complex behaviors and strategies in a variety of sequential decision-making problems, including Atari games (Mnih et al., 2015), board game Go (Silver et al., 2016), MOBA games (Berner et al., 2019), and real-time strategy games (Vinyals et al., 2019). However, most these breakthrough accomplishments are limited in simulation environments due to the sample inefficiency of RL algorithms. Training a policy using deep reinforcement learning usually requires millions of interaction samples with the environment, which is not practicable in real-world applications. One promising methodology towards breaking this practical barrier is meta reinforcement learning (meta-RL Finn et al., 2017). The goal of meta RL is to enable fast policy adaptation to unseen tasks with a small amount of samples. Such an ability of few-shot adaptation is supported by meta-training on a suite of tasks drawn from a prior task distribution. Meta-RL algorithms can extract transferable knowledge from the meta-training experiences by exploiting the common structures among the prior training tasks. A series of recent works have been developed to improve the efficiency of meta-RL in several aspects, e.g., using off-policy techniques to improve the sample efficiency of meta-training (Rakelly et al., 2019; Fakoor et al., 2020), and refining the exploration-exploitation trade-off during adaptation (Zintgraf et al.,
+
+36th Conference on Neural Information Processing Systems (Neur IPS 2022).
+
+2020; Liu et al., 2021). There are also theoretical works studying the notion of few-shot adaptation and knowledge reuse in RL problems (Brunskill and Li, 2014; Wang et al., 2020; Chua et al., 2021).
+
+While recent advances remarkably improve the sample efficiency of meta-RL algorithms, little work has been done regarding the type of supervision signals adopted for policy adaptation. The adaptation procedure of most meta-RL algorithms is implemented by either fine-tuning policies using new trajectories (Finn et al., 2017; Fakoor et al., 2020) or inferring task objective from new reward functions (Duan et al., 2016; Rakelly et al., 2019; Zintgraf et al., 2020), both of which require the access to the environmental reward function in new tasks to perform adaptation. Such a reward-driven adaptation protocol may become impracticable in many application scenarios. For instance, when a meta-trained robot is designed to provide customizable services for non-expert human users (Prewett et al., 2010), it is not realistic for the meta-RL algorithm to obtain per-step reward signals directly from the user interface. The design of reward function is a long-lasting challenge for reinforcement learning (Sorg et al., 2010), and there is no general solution to specify rewards for a particular goal (Amodei et al., 2016; Abel et al., 2021). Existing techniques can support reward-free meta-training by constructing a diverse policy family through unsupervised reward generation (Gupta et al., 2020), and reward-free few-shot policy adaptation remains a challenge (Liu et al., 2020).
+
+In this paper, we study the interpolation of meta-RL and human-in-the-loop RL, towards expanding the applicability of meta-RL in practical scenarios without environmental rewards. We pursue the few-shot adaptation from human preferences (Fürnkranz et al., 2012), where the agent infers the objective of new tasks by querying a human oracle to compare the preference between pairs of behavior trajectories. Such a preference-based supervision is more intuitive than numeric rewards for human users to instruct the meta policy. e.g., the human user can watch the videos of two behavior trajectories and label a preference order to express the task objective (Christiano et al., 2017). The primary goal of such a preference-based adaptation setting is to suit the user s preference with only a few preference queries to the human oracle. Minimizing the burden of interactions is a central objective of human-in-the-loop learning. In addition, we require the adaptation algorithm to be robust when the oracle feedback carries some noises. The human preference is known to have some extent of inconsistency (Loewenstein and Prelec, 1992), and the human user may also make unintentional mistakes when responding to preference queries. The tolerance to feedback error is an important evaluation metric for preference-based reinforcement learning (Lee et al., 2021a).
+
+To develop an efficient and robust adaptation algorithm, we draw a connection with a classical problem called Rényi-Ulam s game (Rényi, 1961; Ulam, 1976) from information theory. We model the preference-based task inference as a noisy-channel communication problem, where the agent communicates with the human oracle and infers the task objective from the noisy binary feedback. Through this problem transformation, we extend an information quantification called Berlekamp s volume (Berlekamp, 1968) to measure the uncertainty of noisy preference feedback. This powerful toolkit enables us to design the query contents to maximize the information gain from the noisy preference oracle. We implement our few-shot adaptation algorithm, called Adaptation with Noisy Orac LE (ANOLE), upon an advanced framework of probabilistic meta-RL (Rakelly et al., 2019) and conduct extensive evaluation on a suite of Meta-RL benchmark tasks. The experiment results show that our method can effectively infer the task objective from limited interactions with the preference oracle and, meanwhile, demonstrate robust error tolerance against the noisy feedback.
+
+2 Preliminaries
+
+2.1 Problem Formulation of Meta Reinforcement Learning
+
+Task Distribution. The same as previous meta-RL settings (Rakelly et al., 2019), we consider a task distribution p(T ) where each task instance T induces a Markov Decision Process (MDP). We use a tuple MT = S, A, T, RT to denote the MDP specified by task T . In this paper, we assume task T does not vary the environment configuration, including state space S, action space A, and transition function T(s | s, a). Only reward function RT ( | s, a) conditions on task T , which defines the agent s objectives for task-specific goals. The meta-RL algorithm is allowed to sample a suite of training tasks {Ti}N i=1 from the task distribution p(T ) to support meta-training. In the meta-testing phase, a new set of tasks are drawn from p(T ) to evaluate the adaptation performance.
+
+Preference-based Adaptation. We study the few-shot adaptation with preference-based feedback, in which the agent interacts with a black-box preference oracle ΩT rather than directly receiving task-specific rewards from the environment MT for meta-testing adaptation. More specifically, the agent can query the preference order of a pair of trajectories τ (1), τ (2) through the black-box oracle ΩT . Each trajectory is a sequence of observed states and agent actions, denoted by τ = s0, a0, s1, a1, , s L where L is the trajectory length. For each query trajectory pair τ (1), τ (2) , the preference oracle ΩT would return either τ (1) τ (2) or τ (1) τ (2) according to the task specification T , where τ (1) τ (2) means the oracle prefers trajectory τ (1) to trajectory τ (2) under the context of task T . When the preference orders of τ (1) and τ (2) are equal, both returns are valid. The preference-based adaptation is a weak-supervision setting in comparison with previous meta-RL works using per-step reward signals for few-shot adaptation (Finn et al., 2017; Rakelly et al., 2019). The purpose of this adaptation setting is to simulate the practical scenarios with human-in-the-loop supervision (Wirth et al., 2017; Christiano et al., 2017). We consider two aspects to evaluate the ability of an adaptation algorithm:
+
+Feedback Efficiency. The central goal of meta-RL is conducting fast adaptation to unseen tasks with a few task-specific feedback. We consider the adaptation efficiency in terms of the number of preference queries to oracle ΩT . This objective expresses the practical demand that we aim to reduce the burden of preference oracle since human feedback is expensive.
+
+Error Tolerance. Another performance metric is on the robustness against the noisy oracle feedback. The preference oracle ΩT may carry errors in practice, e.g., the human oracle may misunderstand the query message and give wrong feedback. Tolerating such oracle errors is a practical challenge for preference-based reinforcement learning.
+
+2.2 Meta Reinforcement Learning with Probabilistic Task Embedding
+
+Latent Task Embedding. We follow the algorithmic framework of Probabilistic Embeddings for Actor-critic RL (PEARL; Rakelly et al., 2019). The task specification T is modeled by a latent task variable (or latent task embedding) z Z = Rd where d denotes the dimension of the latent space. With this formulation, the overall paradigm of the meta-training procedure resembles a multi-task RL algorithm. Both policy π(a|s; z) and value function Q(s, a; z) condition on the latent task variable z so that the representation of z can be end-to-end learned with the RL objective to distinguish different task specifications. During meta-testing, the adaptation is performed in the low-dimensional task embedding space rather than the high-dimensional parameter space.
+
+Adaptation via Probabilistic Inference. To infer the task embedding z from the latent task space, PEARL trains an inference network (or context encoder) q(z|c) where c is the context information including agent actions, observations, and rewards. The output of q(z|c) is probabilistic, i.e., the agent has a probabilistic belief over the latent task space Z based on its observations and received rewards. We use q(z) to denote the prior distribution for c = . The adaptation protocol of PEARL follows the framework of posterior sampling (Strens, 2000). The agent continually updates its belief by interacting with the environment and refine its policy according to the belief state. This algorithmic framework is generalized from Bayesian inference (Thompson, 1933) and has solid background in reinforcement learning theory (Agrawal and Goyal, 2012; Osband et al., 2013; Russo and Van Roy, 2014). However, some recent works show that the empirical performance of neural inference networks highly rely on the access to a dense reward function (Zhang et al., 2021; Hua et al., 2021). When the task-specific reward signals are sparsely distributed along the agent trajectory, the task inference given by context encoder q(z|c) would suffer from low sample efficiency and cannot accurately decode task specification. This issue may worsen in our adaptation setting since only trajectory-wise preference comparisons are available to the agent. It motivates us to explore new methodology for few-shot adaptation beyond classical approaches based on posterior sampling.
+
+3 Preference-based Fast Adaptation with A Noisy Oracle
+
+In this section, we will introduce our method, Adaptation with Noisy Orac LE (ANOLE), a novel task inference algorithm for preference-based fast adaptation. The goal of our approach is to achieve both high feedback efficiency and error tolerance.
+
+3.1 Connecting Preference-based Task Inference with Rényi-Ulam s Game
+
+To give an information-theoretic view on the task inference problem with preference feedback, we connect our problem setting with a classical problem called Rényi-Ulam s Game (Rényi, 1961; Ulam, 1976) from information theory to study the interactive learning procedure with a noisy oracle.
+
+Definition 1 (Rényi-Ulam s Game). There are two players, called A and B, participating the game. Player A thinks of something in a predefined element universe, and player B would like to guess it. To extract information, player B can ask some questions to player A, and the answers to these questions are restricted to "yes/no". A given percentage of player A s answers can be wrong, which requires player B s question strategy to be error-tolerant.
+
+In the literature of information theory, Rényi-Ulam s game specified in Definition 1 is developed to study the error-tolerant communication protocol for noisy channels (Shannon, 1956; Rényi and Makkai-Bencsáth, 1984). Most previous works on Rényi-Ulam s game focus on the error tolerance of player B s question strategy, i.e., how to design the question sequence to maximize the information gain from the noisy feedback (Pelc, 2002). In this paper, we consider the online setting of Rényi Ulam s game, where player B is allowed to continually propose queries based on previous feedback.
+
+We draw a connection between Rényi-Ulam s game and preference-based task inference. In the context of preference-based meta adaptation, the task inference algorithm corresponds to the questioner player B, and the preference oracle Ωplays the role of responder player A. The preference feedback given by oracle Ωis a binary signal regarding the comparison between two trajectories, which has the same form as the "yes/no" feedback in Rényi-Ulam s game. The goal of the task inference algorithm is to search for the true task specification in the task space using minimum number of preference queries while tolerating the errors in oracle feedback. The similarity in problem structures motivates us to extend techniques from Rényi-Ulam s game to preference-based task inference.
+
+3.2 An Algorithmic Framework for Preference-based Fast Adaptation
+
+In this section, we discuss how we transform the preference-based task inference problem to Rényi Ulam s game and introduce the basic algorithmic framework of our approach to perform few-shot adaptation with a preference oracle.
+
+Transformation to Rényi-Ulam s Game. The key step of the problem transformation is establishing the correspondence between the preference query in preference-based task inference and the natural-language-based questions in Rényi-Ulam s game. In classical solutions of Rényi-Ulam s game, a general format of player B s questions is to ask whether the element in player A s mind belongs to a certain subset of the element universe (Pelc, 2002), whereas the counterpart of question format in preference-based task inference is restricted to querying whether the oracle prefers one trajectory to another. To bridge this gap, we use a model-based approach to connect the oracle preference feedback with the latent space of task embeddings. We train a preference predictor fψ( ; z) that predicts the oracle preference according to the task embedding z. This preference predictor can transform each oracle preference feedback to a separation on the latent task space, i.e., the preference prediction fψ( ; z) given by task embeddings in a subspace of z can match the oracle feedback, and the task embeddings in the complementary subspace lead to wrong predictions. Through this transformation, the task inference algorithm can convert the binary preference feedback to the assessment of a subspace of latent task embeddings, which works in the same mechanism as previous solutions to Rényi-Ulam s game.
+
+To realize the problem transformation, we consider a simple and direct implementation of the preference predictor. We train fψ( ; z) on the meta-training tasks by optimizing the preference loss:
+
+LPref(ψ) = E h DKL I τ (1) τ (2) | T fψ τ (1) τ (2); z i , (1)
+
+where ψ denotes the parameters of the preference predictor, DKL( ) denotes the Kullback Leibler divergence, and I[τ (1) τ (2) | T ] is the ground-truth preference order specified by the task specification T (e.g., specified by the reward function on training tasks). The trajectory pair τ (1), τ (2) is drawn from the experience buffer, and z is the task embedding vector encoding T . More implementation details are included in Appendix B.2.
+
+Basic Algorithmic Framework. To facilitate discussions, we introduce some notations to model the interaction with the preference oracle ΩT . Suppose the adaptation budget supports K online preference queries to oracle ΩT , which divides this interactive procedure into K rounds. We define the notation of query context set as Definition 2 to represent the context information extracted from the preference queries during the online oracle interaction.
+
+Definition 2 (Query Context Set). The query context set Qk = { τ (1) j τ (2) j }k j=1 denotes the set of preference queries completed at the first k rounds, in which the task inference protocol queries the preference order between the trajectory pair τ (1) j , τ (2) j at the jth round. To simplify the notations,
+
+the trajectory pair τ (1) j , τ (2) j are relabeled according to the oracle feedback so that the preference
+
+order given by oracle Ωis τ (1) j τ (2) j for any 1 j k.
+
+The query context set Qk concludes the context information obtained from the oracle Ωin the first k rounds. After completing the query at round k, the task inference algorithm needs to decide the next-round query trajectory pair τ (1) k+1, τ (2) k+1 based on the context information stored in Qk. By leveraging the model-based problem transformation to Rényi-Ulam s game, we can assess the quality of a task embedding z by counting the number of mismatches with respect to oracle preferences, denoted by E(z; Qk):
+
+E(z; Qk) = X
+
+(τ (1) τ (2)) Qk I h fψ(τ (1) τ (2); z) < fψ(τ (2) τ (1); z) i . (2)
+
+The overall algorithmic framework of our preference-based few-shot adaptation method, Adaptation with Noisy Orac LE (ANOLE), is summarized in Algorithm 1.
+
+Algorithm 1 Adaptation with Noisy Orac LE (ANOLE)
+
+1: input: a preference oracle ΩT , the budget of oracle queries K a prior task distribution q(z), the size of candidate pool M a query generation protocol GENERATEQUERY( ) 2: b Z {zj q(z)}M j=1 sample a candidate pool 3: Q0 initialize context information 4: for k = 1 to K do 5: τ (1) k , τ (2) k GENERATEQUERY( b Z, Qk 1) critical step: query generation (Eq. (6))
+
+6: τ (u) k τ (v) k ΩT (τ (1) j , τ (2) j ) where u, v {1, 2} request oracle feedback
+
+7: Qk Qk 1 { τ (u) k τ (v) k } update context information
+
+8: return: arg minz b Z E(z; QK)
+
+The first step of our task inference algorithm is sampling a candidate pool b Z of latent task embeddings from the prior distribution q(z). Then we perform K rounds of candidate selection by querying the preference oracle ΩT . The design of the query generation protocol GENERATEQUERY( ) is a critical component of our task inference algorithm and will be introduced in section 3.3. The final decision would be the task embedding with minimum mismatch with the oracle preference, i.e., arg minz b Z E(z; QK).
+
+3.3 Error-Tolerant Task Inference for Noisy Preference Oracle
+
+The problem transformation to Rényi-Ulam s game enables us to leverage techniques from information theory to develop query strategy with both high feedback efficiency and error tolerance.
+
+Binary-Search Paradigm. The basic idea is conducting a binary-search-like protocol to leverage the binary structure of preference feedback: After each round of oracle interaction, we shrink the candidate pool b Z by removing those task embeddings leading to wrong preference predictions fψ( ; z). An ideal implementation of such a binary-search protocol with noiseless feedback is expected to roughly eliminate half of candidates using each single oracle preference feedback, which achieves the information-theoretic lower bound of interaction costs. In practice, we pursue to handle noisy
+
+feedback, since both the preference oracle ΩT and the preference predictor fψ( ; z) may carry errors. An error-tolerant binary-search protocol requires to establish an information quantification (e.g., an uncertainty metric) to evaluate the information gain of each noisy oracle feedback. The goal of oracle interaction is to rapidly reduce the uncertainty of task inference rather than simply eliminate the erroneous candidates. In this paper, we extend an information-theoretic tool called Berlekamp s volume (Berlekamp, 1968) to develop such an uncertainty quantification.
+
+Berlekamp s Volume. One classical tool to deal with erroneous information in search problems is Berlekamp s volume, which is first proposed by Berlekamp (1968) and has been explored by subsequent works in numerous variants of Rényi-Ulam s game (Rivest et al., 1980; Pelc, 1987; Lawler and Sarkissian, 1995; Aigner, 1996; Cicalese and Deppe, 2007). The primary purpose of Berlekamp s volume is to mimic the notion of Shannon entropy from information theory (Shannon, 1948) and specialize in the applications to noisy-channel communication (Shannon, 1956) and errortolerant search (Rényi, 1961). We refer readers to Pelc (2002) for a comprehensive literature review of the applications of Berlekamp s Volume and the solutions to Rényi-Ulam s game.
+
+In Definition 3, we rearrange the definition of Berlekamp s volume to suit the formulation of preference-based learning. Definition 3 (Berlekamp s Volume). Suppose the budget supports K oracle queries in total, and the oracle may have at most KE incorrect feedback among these queries. Berlekamp s volume of a query context set Qk is defined as follows:
+
+BVol b Z(Qk) = X
+
+z b Z volz(Qk), volz(Qk) =
+
+KE E(z;Qk 1) X
+
+where K k ℓ denotes the binomial coefficient.
+
+As stated in Definition 3, the configuration of Berlekamp s volume has two hyper-parameters: the total number of queries K, and the maximum number of erroneous feedback KE within all queries. This error mode refers to Berlekamp (1968) s noisy-channel model. Berlekamp s volume is a tool for designing robust query strategy to guarantee the tolerance of bounded number of feedback errors.
+
+What type of uncertainty does Berlekamp s volume characterize? Berlekamp s volume measures the uncertainty of the unknown latent task variable z together with the randomness carried by the noisy oracle feedback. To give a more concrete view, we first show how the value of Berlekamp s volume BVol b Z(Qk) changes when receiving the feedback of a new preference query. Depending on the binary oracle feedback for the query trajectory pair (τ (1) k , τ (2) k ), the query context set may be updated to two possible statuses:
+
+Q(1) (2) k = Qk 1 n (τ (1) k τ (2) k ) o and Q(2) (1) k = Qk 1 n (τ (2) k τ (1) k ) o , (4)
+
+where Q(u) (v) k denotes the updated status in the case of receiving oracle feedback τ (u) k τ (v) k . The relation between BVol b Z(Qk 1) and BVol b Z(Qk) is characterized by Proposition 1, which is the foundation of Berlekamp s volume for developing error-tolerant algorithms. Proposition 1 (Volume Conservation Law). For any query context set Qk 1 and arbitrary query trajectory pair (τ (1) k , τ (2) k ), the relation between BVol b Z(Qk 1) and BVol b Z(Qk) satisfies
+
+BVol b Z(Qk 1) = BVol b Z(Q(1) (2) k ) + BVol b Z(Q(2) (1) k ). (5)
+
+The proofs of all statements presented in this section are deferred to Appendix A. As shown by Proposition 1, each preference query would partition the volume BVol b Z(Qk 1) into two subsequent branches, BVol b Z(Q(1) (2) k ) and BVol b Z(Q(2) (1) k ). The selection of preference queries does not alter the volume sum of subsequent branches. Since the values of BVol b Z( ) are non-negative integers, the volume is monotonically decreased with the online query procedure. When the volume is eliminated to the unit value, the selection of task embedding with minimum mismatches E(z; Qk) would become deterministic (see Proposition 2). Proposition 2 (Unit of Volume). Given a query context set Qk with BVol b Z(Qk) = 1, there exists exactly one task embedding candidate z b Z satisfying E(z; Qk) KE.
+
+We can represent the preference-based task inference protocol by a decision tree, where each Qk with BVol b Z(Qk) = 1 corresponds to a leaf node and each preference query is a decision rule. The value of Berlekamp s volume BVol b Z(Qk) corresponds to the number of leaf nodes remaining in the subtree rooted with context set Qk. The value of z-conditioned volume volz(Qk) counts the number of leaf nodes with z as the final decision. Each path from an ancestor node to a leaf node can be mapped to a valid feedback sequence that does not violate E(z; QK) KE. From this perspective, Berlekamp s volume quantifies the uncertainty of task inference by counting the number of valid feedback sequences for the incoming queries.
+
+Error-Tolerant Query Strategy. Given Berlekamp s volume as the uncertainty quantification, the query strategy can be constructed directly by maximizing the worst-case uncertainty reduction:
+
+GENERATEQUERY( b Z, Qk 1) = arg min
+
+τ (1) k ,τ (2) k
+
+max n BVol b Z(Q(1) (2) k ), BVol b Z(Q(2) (1) k ) o , (6)
+
+where GENERATEQUERY( ) refers to the query generation step at line 5 of Algorithm 1. This design follows the principle of binary search. If the Berlekamp s volumes of two subsequent branches are well balanced, the uncertainty can be exponentially reduced no matter which feedback the oracle responds. In our implementation, the arg min operator in Eq. (6) is approximated by sampling a mini-batch of trajectory pairs from the experience buffer. The query content is determined by finding the best trajectory pair within the sampled mini-batch. More implementation details are included in Appendix B.2.
+
+4 Experiments
+
+In this section, we investigate the empirical performance of ANOLE on a suite of Meta-RL benchmark tasks. We compare our method with simple preference-based adaptation strategies and conduct several ablation studies to demonstrate the effectiveness of our algorithmic designs.
+
+4.1 Experiment Setup
+
+Experiment Setting. We adopt six meta-RL benchmark tasks created by Rothfuss et al. (2019), which are widely used by meta-RL works to evaluate the performance of few-shot policy adaptation (Rakelly et al., 2019; Zintgraf et al., 2020; Fakoor et al., 2020). These environment settings consider four ways to vary the task specification T : forward/backward (-Fwd-Back), random target velocity (-Rand-Vel), random target direction (-Rand-Dir), and random target location (-Rand-Goal). We simulate the preference oracle ΩT by comparing the ground-truth trajectory return given by the Mu Jo Co-based environment simulator. The adaptation protocol cannot observe these environmental rewards during meta-testing and can only query the preference oracle ΩT to extract the task information. In addition, we impose a random noisy perturbation on the oracle feedback. Each binary feedback would be flipped with probability ϵ. We consider such independently distributed errors rather than the bounded-number error mode to evaluate the empirical performance, since it is more realistic to simulate human s unintended errors. A detailed description of the experiment setting is included in Appendix B.1.
+
+Implementation of ANOLE. Note that ANOLE is an adaptation module and can be built upon any meta-RL or multi-task RL algorithms with latent policy encoding (Hausman et al., 2018; Eysenbach et al., 2019; Pong et al., 2020; Lynch et al., 2020; Gupta et al., 2020). To align with the baseline algorithms, we implement a meta-training procedure similar to PEARL (Rakelly et al., 2019). The same as PEARL, our policy optimization module extends soft actor-critic (SAC; Haarnoja et al., 2018) with the latent task embedding z, i.e., the policy and value functions are represented by πθ(a | s; z) and Qϕ(s, a; z) where θ and ϕ denote the parameters. One difference from PEARL is the removal of the inference network, since it is no longer used in meta-testing. Instead, we set up a bunch of trainable latent task variables {zi}N i=1 to learn the multi-task policy. More implementation details are included in Appendix B.2. The source code of our ANOLE implementation and experiment scripts are available at https://github.com/Stilwell-Git/Adaptation-with-Noisy-Orac LE.
+
+0M 0.4M 0.8M 1.2M 1.6M 2M Meta-training Time-steps
+
+Average Trajectory Return
+
+Half Cheetah-Fwd-Back
+
+0M 0.2M 0.4M 0.6M 0.8M 1M Meta-training Time-steps
+
+Half Cheetah-Rand-Vel
+
+0M 0.4M 0.8M 1.2M 1.6M 2M Meta-training Time-steps
+
+Walker2d-Rand-Vel
+
+0M 0.8M 1.6M 2.4M 3.2M 4M Meta-training Time-steps
+
+Average Trajectory Return
+
+Ant-Fwd-Back
+
+0M 1M 2M 3M 4M 5M Meta-training Time-steps
+
+Ant-Rand-Dir
+
+0M 1M 2M 3M 4M 5M Meta-training Time-steps
+
+Ant-Rand-Goal
+
+ANOLE (ours) Greedy Binary Search Random Query PEARL+Augmentation PEARL PEARL (dense rewards)
+
+Figure 1: Learning curves on a suite of Mu Jo Co-based meta-RL benchmark tasks with preferencebased adaptation. All curves plot the average performance from eight runs with random initialization. The shaded region indicates the standard deviation. PEARL (dense rewards) denotes the final performance of ordinary PEARL using dense reward signals for meta-testing.
+
+Baseline Algorithms. We compare the performance with four baseline adaptation strategies. Two of these baselines are built upon the same meta-training pre-processing as ANOLE but do not use Berlekamp s volume to construct preference queries.
+
+Greedy Binary Search. We conduct a simple and direct implementation of binary-search-like task inference. When generating preference queries, it simply ignores all candidates that have made at least one wrong preference predictions, and the query trajectory pair only aims to partition the remaining candidate pool into two balanced separations. Random Query. We also include the simplest baseline that constructs the preference query by drawing a random trajectory pair from the experience buffer. This baseline serves an ablation study to investigate the benefits of removing the inference network.
+
+In addition, we implement two variants of PEARL (Rakelly et al., 2019) that use a probabilistic context encoder to infer task specification from preference-based feedback.
+
+PEARL. We modify PEARL s context encoder to handle the preference-based feedback. More specifically, the context encoder is a LSTM-based network that takes an ordered trajectory pair as inputs to make up the task embedding z, i.e., the input trajectory pair has been sorted by oracle preference. In meta-training, the preference is labeled by the ground-truth rewards from the environment simulator. During adaptation, the PEARL-based agent draws random trajectory pairs from the experience buffer to query the preference oracle, and the oracle feedback is used to update the posterior of task variable z. PEARL+Augmentation. We implement a data augmentation method for PEARL s metatraining to pursue the error tolerance of preference-based inference network. We impose random errors to the preference comparison when training the preference-based context encoder so that the inference network is expected to have some extent of error tolerance.
+
+We include more implementation details of these baselines in Appendix B.3.
+
+4.2 Performance Evaluation on Mu Jo Co-based Meta-RL Benchmark Tasks
+
+Figure 1 presents the performance evaluation of ANOLE and baseline algorithms on a suite of meta-RL benchmark tasks with noisy preference oracle. The adaptation algorithms are restricted to use K = 10 preference queries, and the noisy oracle would give wrong feedback for each query
+
+0M 0.8M 1.6M 2.4M 3.2M 4M Meta-training Time-steps
+
+Average Trajectory Return
+
+Ant-Fwd-Back
+
+0M 1M 2M 3M 4M 5M Meta-training Time-steps
+
+Average Trajectory Return
+
+Ant-Rand-Dir
+
+0M 1M 2M 3M 4M 5M Meta-training Time-steps
+
+Average Trajectory Return
+
+Ant-Rand-Goal
+
+ANOLE ANOLE (w/o noise) Greedy Binary Search Greedy Binary Search (w/o noise)
+
+Figure 2: Investigating the impact of oracle noises on performance of preference-based adaptation. The dotted curves with tag "(w/o noise)" refer to the performance evaluation with a noiseless oracle.
+
+with probability ϵ = 0.2. We configure ANOLE with KE = 2 to compute Berlekamp s volume. The experiment results indicate two conclusions:
+
+1. Berlekamp s volume improves the error tolerance of preference-based task inference. The only difference between ANOLE and the first two baselines, Greedy Binary Search and Random Query, is the utilization of Berlekamp s volume, which leads to a significant performance gap on benchmark tasks.
+
+2. The non-parametric inference framework of ANOLE improves the scalability of preferencebased few-shot adaptation. Note that, using ANOLE s algorithmic framework (see Algorithm 1), a random query strategy can also outperform PEARL-based baselines. It may because the inference network used by PEARL cannot effectively translate the binary preference feedback to the task information.
+
+4.3 Ablation Studies on the Magnitude of Oracle Noise
+
+To demonstrate the functionality of Berlekamp s volume on improving error tolerance, we conduct an ablation study on the magnitude of oracle noise. In Figure 2, we contrast the performance of ANOLE in adaptation settings with and without oracle noises, i.e., ϵ = 0.2 vs. ϵ = 0.0. When the preference oracle does not carry any error, the simple greedy baseline can achieve the same performance as ANOLE. If we impose noises to the oracle feedback, ANOLE would suffer from a performance drop, where the drop magnitude is much more moderate than that of the greedy strategy. This result indicates that Berlekamp s volume does provide remarkable benefits on improving error tolerance whereas cannot completely eliminate the negative effects of oracle noises. It opens up a problem for future work to further improve the error tolerance of preference-based few-shot adaptation. In Appendix C, we conduct more ablation studies to understand the algorithmic functionality of ANOLE.
+
+4.4 Experiments with Human Feedback
+
+Table 1: Evaluating the performance of ANOLE using human feedback.
+
+Half Cheetah-Fwd-Back 1734.3 10.3 Ant-Fwd-Back 931.1 38.0 Ant-Rand-Dir 644.8 63.2
+
+We conduct experiments with real human feedback on Mu Jo Co-based meta-RL benchmark tasks. The metatesting task specifications are generated by the same rule as the experiments in section 4.2. To facilitate human participation, we project the agent trajectory and the goal direction vector to a 2D coordinate system. The human participant watches the query trajectory pair and labels the preference according to the assigned task goal vector. The performance of ANOLE with human feedback is presented in Table 1. Each entry is evaluated by 20 runs (i.e., using 20 10 = 200 human queries). We note that, in these experiments, the feedback accuracy of the human participant is better than the uniform-noise oracle considered in section 4.2. The average error rate of human feedback is 6.2% over all experiments. The evaluation results are thus better than the experiments in Figure 1. We include a visualization of the human-agent interaction interface in Appendix G.
+
+5 Related Work
+
+Meta-Learning and Meta-RL. Modeling task specification by a latent task embedding (or latent task variable) is a widely-applied technique in meta-learning for both supervised learning (Rusu et al., 2019; Gordon et al., 2019) and reinforcement learning (Rakelly et al., 2019). This paper studies the adaptation of latent task embedding based on preference-based supervision. One characteristic of our proposed approach is the non-parametric nature of the task inference protocol. Non-parametric adaptation has been studied in supervised meta-learning (Vinyals et al., 2016; Snell et al., 2017; Allen et al., 2019) but is rarely applied to meta-RL. From this perspective, our algorithmic framework opens up a new methodology for few-shot policy adaptation.
+
+Preference-based RL and Human-in-the-loop Learning. Learning from human s preference ranking is a classical problem formulation of human-in-the-loop RL (Akrour et al., 2011, 2012; Fürnkranz et al., 2012; Wilson et al., 2012). When combining with deep RL techniques, recent advances focus on learning an auxiliary reward function that decomposes the trajectory-wise preference feedback to per-step supervision (Christiano et al., 2017; Ibarz et al., 2018). Several methods have been developed to generate informative queries (Lee et al., 2021b), improve the efficiency of data utilization (Park et al., 2022), and develop specialized exploration for preference-based RL (Liang et al., 2022). In this paper, we open up a new problem for preference-based RL, i.e., preference-based few-shot policy adaptation. The potential applications of our problem setting may be similar to that of personalized adaptation (Yu et al., 2021; Wang et al., 2021), a supervised meta-learning problem for modeling user preference. A future work is considering a wider range of human supervision, such as human attention (Zhang et al., 2020) and human annotation (Guan et al., 2021).
+
+6 Conclusion and Discussions
+
+In this paper, we study the problem of few-shot policy adaptation with preference-based feedback and propose a novel meta-RL algorithm, called Adaptation with Noisy Orac LE (ANOLE). Our method leverages a classical problem formulation called Rényi-Ulam s game to model the task inference problem with a noisy preference oracle. This connection to information theory enable us to extend the technique of Berlekamp s volume to establish an error-tolerant approach for preference-based task inference, which is demonstrated as a promising approach on an extensive set of benchmark tasks.
+
+We conclude this paper by discussing limitations, future works, and other relevant aspects that have not been covered.
+
+Adaptation to Environment Dynamics. One limitation of ANOLE is that it does not consider the potential shift of transition dynamics from meta-training environments to meta-testing environments. Our problem formulation assumes only the reward function alters in the adaptation phase (see section 2.1). The current implementation of ANOLE cannot handle the adaptation to the changing environment dynamics. One promising way to address this issue is to integrate ANOLE with classical meta-RL modules to model the probabilistic inference regarding the transition function. In addition, it is critical to investigate the behavior of human preference when the query trajectories may contain unrealistic transitions.
+
+Expressiveness of Preference Partial Ordering. A recent theoretical work indicates that the trajectory-wise partial-order preference can define richer agent behaviors than step-wise reward functions (Abel et al., 2021). However, this superior of preference-based learning has rarely been shown in the empirical studies. e.g., in our experiments, the preference feedback is simulated by summing step-wise rewards given by the Mu Jo Co simulator, which is a common setting used by most preference-based RL works. In addition, most advanced preference-based RL algorithms are built on a methodology that linearly decomposes the trajectory-wise preference supervision to a step-wise auxiliary reward function, which degrades the expressiveness of the partial ordering preference system. These problems are fundamental challenges to preference-based learning.
+
+Acknowledgments and Disclosure of Funding
+
+This work is supported by National Key R&D Program of China No. 2021YFF1201600.
+
+David Abel, Will Dabney, Anna Harutyunyan, Mark K Ho, Michael Littman, Doina Precup, and Satinder Singh. On the expressivity of Markov reward. In Advances in Neural Information Processing Systems, volume 34, 2021.
+
+Shipra Agrawal and Navin Goyal. Analysis of thompson sampling for the multi-armed bandit problem. In Conference on learning theory, pages 39 1. JMLR Workshop and Conference Proceedings, 2012.
+
+Martin Aigner. Searching with lies. Journal of Combinatorial Theory, Series A, 74(1):43 56, 1996.
+
+Riad Akrour, Marc Schoenauer, and Michele Sebag. Preference-based policy learning. In Joint European Conference on Machine Learning and Knowledge Discovery in Databases, pages 12 27. Springer, 2011.
+
+Riad Akrour, Marc Schoenauer, and Michèle Sebag. APRIL: Active preference learning-based reinforcement learning. In Joint European conference on machine learning and knowledge discovery in databases, pages 116 131. Springer, 2012.
+
+Kelsey Allen, Evan Shelhamer, Hanul Shin, and Joshua Tenenbaum. Infinite mixture prototypes for few-shot learning. In International Conference on Machine Learning, pages 232 241. PMLR, 2019.
+
+Dario Amodei, Chris Olah, Jacob Steinhardt, Paul Christiano, John Schulman, and Dan Mané. Concrete problems in ai safety. ar Xiv preprint ar Xiv:1606.06565, 2016.
+
+Elwyn R Berlekamp. Block coding for the binary symmetric channel with noiseless, delayless feedback. Error-correcting codes, pages 61 68, 1968.
+
+Christopher Berner, Greg Brockman, Brooke Chan, Vicki Cheung, Przemysław D ebiak, Christy Dennison, David Farhi, Quirin Fischer, Shariq Hashme, Chris Hesse, et al. Dota 2 with large scale deep reinforcement learning. ar Xiv preprint ar Xiv:1912.06680, 2019.
+
+Ralph Allan Bradley and Milton E Terry. Rank analysis of incomplete block designs: I. the method of paired comparisons. Biometrika, 39(3/4):324 345, 1952.
+
+Emma Brunskill and Lihong Li. Pac-inspired option discovery in lifelong reinforcement learning. In International conference on machine learning, pages 316 324. PMLR, 2014.
+
+Paul F Christiano, Jan Leike, Tom Brown, Miljan Martic, Shane Legg, and Dario Amodei. Deep reinforcement learning from human preferences. In Advances in Neural Information Processing Systems, volume 30, 2017.
+
+Kurtland Chua, Qi Lei, and Jason D Lee. Provable hierarchy-based meta-reinforcement learning. ar Xiv preprint ar Xiv:2110.09507, 2021.
+
+Ferdinando Cicalese and Christian Deppe. Perfect minimally adaptive q-ary search with unreliable tests. Journal of statistical planning and inference, 137(1):162 175, 2007.
+
+Yan Duan, John Schulman, Xi Chen, Peter L Bartlett, Ilya Sutskever, and Pieter Abbeel. RL2: Fast reinforcement learning via slow reinforcement learning. ar Xiv preprint ar Xiv:1611.02779, 2016.
+
+Benjamin Eysenbach, Abhishek Gupta, Julian Ibarz, and Sergey Levine. Diversity is all you need: Learning skills without a reward function. In International Conference on Learning Representations, 2019.
+
+Rasool Fakoor, Pratik Chaudhari, Stefano Soatto, and Alexander J Smola. Meta-q-learning. In International Conference on Learning Representations, 2020.
+
+Chelsea Finn, Pieter Abbeel, and Sergey Levine. Model-agnostic meta-learning for fast adaptation of deep networks. In International conference on machine learning, pages 1126 1135. PMLR, 2017.
+
+Scott Fujimoto, David Meger, and Doina Precup. Off-policy deep reinforcement learning without exploration. In International Conference on Machine Learning, pages 2052 2062. PMLR, 2019.
+
+Johannes Fürnkranz, Eyke Hüllermeier, Weiwei Cheng, and Sang-Hyeun Park. Preference-based reinforcement learning: a formal framework and a policy iteration algorithm. Machine learning, 89(1):123 156, 2012.
+
+Jonathan Gordon, John Bronskill, Matthias Bauer, Sebastian Nowozin, and Richard Turner. Metalearning probabilistic inference for prediction. In International Conference on Learning Representations, 2019.
+
+Lin Guan, Mudit Verma, Suna Sihang Guo, Ruohan Zhang, and Subbarao Kambhampati. Widening the pipeline in human-guided reinforcement learning with explanation and context-aware data augmentation. In Advances in Neural Information Processing Systems, volume 34, pages 21885 21897, 2021.
+
+Abhishek Gupta, Benjamin Eysenbach, Chelsea Finn, and Sergey Levine. Unsupervised metalearning for reinforcement learning. In International Conference on Learning Representations, 2020.
+
+Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel, and Sergey Levine. Soft actor-critic: Off-policy maximum entropy deep reinforcement learning with a stochastic actor. In International conference on machine learning, pages 1861 1870. PMLR, 2018.
+
+Karol Hausman, Jost Tobias Springenberg, Ziyu Wang, Nicolas Heess, and Martin Riedmiller. Learning an embedding space for transferable robot skills. In International Conference on Learning Representations, 2018.
+
+Yun Hua, Xiangfeng Wang, Bo Jin, Wenhao Li, Junchi Yan, Xiaofeng He, and Hongyuan Zha. Hmrl: Hyper-meta learning for sparse reward reinforcement learning problem. In Proceedings of the 27th ACM SIGKDD Conference on Knowledge Discovery & Data Mining, pages 637 645, 2021.
+
+Borja Ibarz, Jan Leike, Tobias Pohlen, Geoffrey Irving, Shane Legg, and Dario Amodei. Reward learning from human preferences and demonstrations in atari. In Advances in neural information processing systems, volume 31, 2018.
+
+Diederik P Kingma and Jimmy Ba. Adam: A method for stochastic optimization. In International Conference on Learning Representations, 2015.
+
+Eugene L Lawler and Sergei Sarkissian. An algorithm for Ulam s game and its application to error correcting codes. Information processing letters, 56(2):89 93, 1995.
+
+Kimin Lee, Laura Smith, Anca Dragan, and Pieter Abbeel. B-pref: Benchmarking preference-based reinforcement learning. In Advances in Neural Information Processing Systems Datasets and Benchmarks Track, 2021a.
+
+Kimin Lee, Laura M Smith, and Pieter Abbeel. PEBBLE: Feedback-efficient interactive reinforcement learning via relabeling experience and unsupervised pre-training. In International Conference on Machine Learning, pages 6152 6163. PMLR, 2021b.
+
+Xinran Liang, Katherine Shu, Kimin Lee, and Pieter Abbeel. Reward uncertainty for exploration in preference-based reinforcement learning. In International Conference on Learning Representations, 2022.
+
+Evan Z Liu, Aditi Raghunathan, Percy Liang, and Chelsea Finn. Decoupling exploration and exploitation for meta-reinforcement learning without sacrifices. In International Conference on Machine Learning, pages 6925 6935. PMLR, 2021.
+
+Evan Zheran Liu, Aditi Raghunathan, Percy Liang, and Chelsea Finn. Explore then execute: Adapting without rewards via factorized meta-reinforcement learning. 2020.
+
+George Loewenstein and Drazen Prelec. Anomalies in intertemporal choice: Evidence and an interpretation. The Quarterly Journal of Economics, 107(2):573 597, 1992.
+
+Corey Lynch, Mohi Khansari, Ted Xiao, Vikash Kumar, Jonathan Tompson, Sergey Levine, and Pierre Sermanet. Learning latent plans from play. In Conference on robot learning, pages 1113 1132. PMLR, 2020.
+
+Volodymyr Mnih, Koray Kavukcuoglu, David Silver, Andrei A Rusu, Joel Veness, Marc G Bellemare, Alex Graves, Martin Riedmiller, Andreas K Fidjeland, Georg Ostrovski, et al. Human-level control through deep reinforcement learning. nature, 518(7540):529 533, 2015.
+
+Ian Osband, Daniel Russo, and Benjamin Van Roy. (more) efficient reinforcement learning via posterior sampling. Advances in Neural Information Processing Systems, 26, 2013.
+
+Jongjin Park, Younggyo Seo, Jinwoo Shin, Honglak Lee, Pieter Abbeel, and Kimin Lee. SURF: Semi-supervised reward learning with data augmentation for feedback-efficient preference-based reinforcement learning. In International Conference on Learning Representations, 2022.
+
+Andrzej Pelc. Solution of Ulam s problem on searching with a lie. Journal of Combinatorial Theory, Series A, 44(1):129 140, 1987.
+
+Andrzej Pelc. Searching games with errors fifty years of coping with liars. Theoretical Computer Science, 270(1-2):71 109, 2002.
+
+Vitchyr Pong, Murtaza Dalal, Steven Lin, Ashvin Nair, Shikhar Bahl, and Sergey Levine. Skew-fit: State-covering self-supervised reinforcement learning. In International Conference on Machine Learning, pages 7783 7792. PMLR, 2020.
+
+Matthew S Prewett, Ryan C Johnson, Kristin N Saboe, Linda R Elliott, and Michael D Coovert. Managing workload in human robot interaction: A review of empirical studies. Computers in Human Behavior, 26(5):840 856, 2010.
+
+Kate Rakelly, Aurick Zhou, Deirdre Quillen, Chelsea Finn, and Sergey Levine. Efficient off-policy meta-reinforcement learning via probabilistic context variables. In International conference on machine learning, pages 5331 5340. PMLR, 2019.
+
+Zhizhou Ren, Ruihan Guo, Yuan Zhou, and Jian Peng. Learning long-term reward redistribution via randomized return decomposition. In International Conference on Learning Representations, 2022.
+
+Alfréd Rényi. On a problem of information theory. MTA Mat. Kut. Int. Kozl. B, 6(MR143666): 505 516, 1961.
+
+Alfréd Rényi and Zsuzsanna Makkai-Bencsáth. A diary on information theory. Akadémiai Kiadó Budapest, 1984.
+
+Ronald L. Rivest, Albert R. Meyer, Daniel J. Kleitman, Karl Winklmann, and Joel Spencer. Coping with errors in binary search procedures. Journal of Computer and System Sciences, 20(3):396 404, 1980.
+
+Jonas Rothfuss, Dennis Lee, Ignasi Clavera, Tamim Asfour, and Pieter Abbeel. Pro MP: Proximal meta-policy search. In International Conference on Learning Representations, 2019.
+
+Daniel Russo and Benjamin Van Roy. Learning to optimize via posterior sampling. Mathematics of Operations Research, 39(4):1221 1243, 2014.
+
+Andrei A Rusu, Dushyant Rao, Jakub Sygnowski, Oriol Vinyals, Razvan Pascanu, Simon Osindero, and Raia Hadsell. Meta-learning with latent embedding optimization. In International Conference on Learning Representations, 2019.
+
+Claude Shannon. A mathematical theory of communication. The Bell system technical journal, 27 (3):379 423, 1948.
+
+Claude Shannon. The zero error capacity of a noisy channel. IRE Transactions on Information Theory, 2(3):8 19, 1956.
+
+David Silver, Aja Huang, Chris J Maddison, Arthur Guez, Laurent Sifre, George Van Den Driessche, Julian Schrittwieser, Ioannis Antonoglou, Veda Panneershelvam, Marc Lanctot, et al. Mastering the game of go with deep neural networks and tree search. nature, 529(7587):484 489, 2016.
+
+Jake Snell, Kevin Swersky, and Richard Zemel. Prototypical networks for few-shot learning. In Advances in neural information processing systems, volume 30, 2017.
+
+Jonathan Sorg, Richard L Lewis, and Satinder Singh. Reward design via online gradient ascent. Advances in Neural Information Processing Systems, 23, 2010.
+
+Malcolm JA Strens. A bayesian framework for reinforcement learning. In Proceedings of the Seventeenth International Conference on Machine Learning, pages 943 950, 2000.
+
+William R Thompson. On the likelihood that one unknown probability exceeds another in view of the evidence of two samples. Biometrika, 25(3-4):285 294, 1933.
+
+Stanislaw M Ulam. Adventures of a mathematician. New York: Scribner, 1976.
+
+Oriol Vinyals, Charles Blundell, Timothy Lillicrap, Daan Wierstra, et al. Matching networks for one shot learning. In Advances in neural information processing systems, volume 29, 2016.
+
+Oriol Vinyals, Igor Babuschkin, Wojciech M Czarnecki, Michaël Mathieu, Andrew Dudzik, Junyoung Chung, David H Choi, Richard Powell, Timo Ewalds, Petko Georgiev, et al. Grandmaster level in starcraft ii using multi-agent reinforcement learning. Nature, 575(7782):350 354, 2019.
+
+Li Wang, Binbin Jin, Zhenya Huang, Hongke Zhao, Defu Lian, Qi Liu, and Enhong Chen. Preferenceadaptive meta-learning for cold-start recommendation. In Proceedings of the International Joint Conference on Artificial Intelligence (IJCAI), pages 1607 1614, 2021.
+
+Lingxiao Wang, Qi Cai, Zhuoran Yang, and Zhaoran Wang. On the global optimality of modelagnostic meta-learning. In International conference on machine learning, pages 9837 9846. PMLR, 2020.
+
+Aaron Wilson, Alan Fern, and Prasad Tadepalli. A bayesian approach for policy learning from trajectory preference queries. Advances in neural information processing systems, 25, 2012.
+
+Christian Wirth, Riad Akrour, Gerhard Neumann, and Johannes Fürnkranz. A survey of preferencebased reinforcement learning methods. Journal of Machine Learning Research, 18:1 46, 2017.
+
+Runsheng Yu, Yu Gong, Xu He, Yu Zhu, Qingwen Liu, Wenwu Ou, and Bo An. Personalized adaptive meta learning for cold-start user preference prediction. In Proceedings of the AAAI Conference on Artificial Intelligence, volume 35, pages 10772 10780, 2021.
+
+Jin Zhang, Jianhao Wang, Hao Hu, Tong Chen, Yingfeng Chen, Changjie Fan, and Chongjie Zhang. Metacure: Meta reinforcement learning with empowerment-driven exploration. In International Conference on Machine Learning, pages 12600 12610. PMLR, 2021.
+
+Ruohan Zhang, Calen Walshe, Zhuode Liu, Lin Guan, Karl Muller, Jake Whritner, Luxin Zhang, Mary Hayhoe, and Dana Ballard. Atari-head: Atari human eye-tracking and demonstration dataset. In Proceedings of the AAAI conference on artificial intelligence, volume 34, pages 6811 6820, 2020.
+
+Luisa Zintgraf, Kyriacos Shiarlis, Maximilian Igl, Sebastian Schulze, Yarin Gal, Katja Hofmann, and Shimon Whiteson. Vari BAD: A very good method for bayes-adaptive deep rl via meta-learning. In International Conference on Learning Representations, 2020.
+

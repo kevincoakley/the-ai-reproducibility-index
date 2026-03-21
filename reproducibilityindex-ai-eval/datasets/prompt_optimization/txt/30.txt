@@ -1,0 +1,298 @@
+# 30.pdf
+
+Learning Possibilistic Logic Theories from Default Rules
+
+Ondˇrej Kuˇzelka Cardiff University, UK Kuzelka O@cardiff.ac.uk
+
+Jesse Davis KU Leuven, Belgium jesse.davis@cs.kuleuven.be
+
+Steven Schockaert Cardiff University, UK Schockaert S1@cardiff.ac.uk
+
+We introduce a setting for learning possibilistic logic theories from defaults of the form if alpha then typically beta . We ﬁrst analyse this problem from the point of view of machine learning theory, determining the VC dimension of possibilistic stratiﬁcations as well as the complexity of the associated learning problems, after which we present a heuristic learning algorithm that can easily scale to thousands of defaults. An important property of our approach is that it is inherently able to handle noisy and conﬂicting sets of defaults. Among others, this allows us to learn possibilistic logic theories from crowdsourced data and to approximate propositional Markov logic networks using heuristic MAP solvers. We present experimental results that demonstrate the effectiveness of this approach.
+
+1 Introduction Structured information plays an increasingly important role in applications such as information extraction [Dong et al., 2014], question answering [Kalyanpur et al., 2012] and robotics [Beetz et al., 2011]. With the notable exceptions of CYC and Word Net, most of the knowledge bases that are used in such applications have at least partially been obtained using some form of crowdsourcing (e.g. Freebase, Wikidata, Concept Net). To date, such knowledge bases are mostly limited to facts (e.g. Obama is the current president of the US) and simple taxonomic relationships (e.g. every president is a human). One of the main barriers to crowdsourcing more complex domain theories is that most users are not trained in logic. This is exacerbated by the fact that often (commonsense) domain knowledge is easiest to formalize as defaults (e.g. birds typically ﬂy), and, even for non-monotonic reasoning (NMR) experts, it can be challenging to formulate sets of default rules without introducing inconsistencies (w.r.t. a given NMR semantics) or unintended consequences.
+
+In this paper, we propose a method for learning consistent domain theories from crowdsourced examples of defaults and non-defaults. Since these examples are provided by different users, who may only have an intuitive understanding of the semantics of defaults, together they will typically be inconsistent. The problem we consider is to construct a set of defaults
+
+which is consistent w.r.t. the System P semantics [Kraus et al., 1990], and which entails as many of the given defaults and as few of the non-defaults as possible. Taking advantage of the relation between System P and possibilistic logic [Benferhat et al., 1997], we treat this as a learning problem, in which we need to select and stratify a set of propositional formulas.
+
+The contributions of this paper are as follows. First, we show that the problem of deciding whether a possibilistic logic theory exists that perfectly covers all positive and negative examples is P
+
+2 -complete. Second, we formally study the problem of learning from defaults in a standard learning theory setting and we determine the corresponding VCdimension, which allows us to derive theoretical bounds on how much training data we need, on average, to obtain a system that can classify defaults as being valid or invalid with a given accuracy level. Third, we introduce a heuristic algorithm for learning possibilistic logic theories from defaults and non-defaults. To the best of our knowledge, our method is the ﬁrst that can learn a consistent logical theory from a set of noisy defaults. We evaluate the performance of this algorithm in two crowdsourcing experiments. In addition, we show how it can be used for approximating maximum a posteriori (MAP) inference in propositional Markov logic networks [Richardson and Domingos, 2006; Dupin de Saint-Cyr et al., 1994]. An online appendix to this paper with additional details is available.1
+
+2 Related work
+
+Reasoning with defaults of the form if then typically β , denoted as | β, has been widely studied [Kraus et al., 1990; Pearl, 1990; Lehmann and Magidor, 1992; Geffner and Pearl, 1992; Goldszmidt et al., 1993; Benferhat et al., 1997]. A central problem in this context is to determine what other defaults can be derived from a given input set. Note, however, that the existing approaches for reasoning about default rules all require some form of consistency (e.g. the input set cannot contain both a | b and a | b). As a result, these approaches cannot directly be used for reasoning about noisy crowdsourced defaults.
+
+To the best of our knowledge, this is the ﬁrst paper that considers a machine learning setting where the input consists of default rules. Several authors have proposed ap-
+
+1http://arxiv.org/abs/1604.05273
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+proaches for constructing possibility distributions from data; see [Dubois and Prade, 2015] for a recent survey. However, such methods are generally not practical for constructing possibilistic logic theories. The possibilistic counterpart of the Z-ranking constructs a possibilistic logic theory from a set of defaults, but it requires that these defaults are consistent and cannot handle non-defaults [Benferhat et al., 1997], although an extension of the Z-ranking that can cope with non-defaults was proposed in [Booth and Paris, 1998]. Some authors have also looked at the problem of learning sets of defaults from data [Benferhat et al., 2003; Kern-Isberner et al., 2008], but the performance of these methods has not been experimentally tested. In [Serrurier and Prade, 2007], a possibilistic inductive logic programming (ILP) system is proposed, which uses a variant of possibilistic logic for learning rules with exceptions. However, as is common for ILP systems, this method only considers classiﬁcation problems, and cannot readily be applied to learn general possibilistic logic theories. Our work can also be seen as conceptually related to belief merging, although we are not aware of any existing methods for merging inconsistent sets of default rules. Finally note that the setting of learning from default rules as introduced in this paper can be seen as a nonmonotonic counterpart of an ILP setting called learning from entailment [De Raedt, 1997].
+
+3 Background 3.1 Possibilistic logic A stratiﬁcation of a propositional theory T is an ordered partition of the set of formulas in T . A theory in possibilistic logic [Dubois et al., 1994] is a set of formulas of the form ( , λ), with a propositional formula and λ 2]0, 1] a certainty weight. These certainty weights are interpreted in a purely ordinal fashion, hence a possibilistic logic theory is essentially a stratiﬁcation of a propositional theory. The strict λ-cut λ of a possibilistic logic theory is deﬁned as λ = { | ( , µ) 2 , µ > λ}. The inconsistency level inc( ) of is the lowest certainty level λ in [0, 1] for which the classical theory λ is consistent. An inconsistency-tolerant inference relation poss for possibilistic logic can then be deﬁned as follows:
+
+poss iff inc( ) |=
+
+We will write ( , ) poss β as an abbreviation for [ {( , 1)} poss β. It can be shown that poss ( , λ) can be decided by making O(log2 k) calls to a SAT solver, with k the number of certaintly levels in [Lang, 2001].
+
+There is a close relationship between possibilistic logic and the rational closure of a set of defaults. Recall that | β is tolerated by a set of defaults { 1 | β1, ..., n | βn} if the classical formula β V
+
+i( i _ βi) is consistent [Pearl, 1990]. Let be a set of defaults. The rational closure of is based on a stratiﬁcation 1, ..., k, known as the Z-ordering, where each j contains all defaults from \ ( 1 [ ... j 1) which are tolerated by \ ( 1 [ ... [ j 1). Intuitively, 1 contains the most general default rules, 2 contains exceptions to these rules, 3 contains exceptions to these exceptions, etc. Given the stratiﬁcation 1, ..., k we deﬁne the
+
+possibilistic logic theory = {( _β, λi) | ( | β) 2 i}, where we assume 0 < λ1 < ... < λk 1. It then holds that | β is in the rational closure of iff ( , ) poss β [Benferhat et al., 1998].
+
+3.2 Learning Theory
+
+We now cover some basic notions from statistical learning theory [Vapnik, 1995]. We restrict ourselves to binary classiﬁcation problems, where the two labels are 1 and 1. Let X be a set of examples. A hypothesis is a function h : X ! { 1, 1}. A hypothesis h is said to cover an example e 2 X if h(e) = 1. Consider a set S X { 1, 1} of n labeled examples that have been iid sampled from a distribution p. A hypothesis h s sample error rate is err S(h, S) = 1 n
+
+(x,c)2S 1(h(x) 6= c) where 1( ) = 1 if true and 1( ) = 0 otherwise. A hypothesis h s expected error w.r.t. the probability distribution p is given by errp(h) = E(X,C) p[1(h(X) 6= C)]. Statistical learning theory provides tools for bounding the probability P(suph2H |errp(h) err S(h, S)| ), where S is known to be sampled iid from p but p itself is unknown. These bounds link h s training set error to its (probable) performance on other examples drawn from the same distribution, and therefore permits theoretically controlling overﬁtting. The most important bounds of this type depend on the Vapnik-Chervonenkis (VC) dimension [Vapnik, 1995].
+
+Deﬁnition 1 (Vapnik-Chervonenkis (VC) dimension). A hypothesis set H is said to shatter a set of examples Y if for every subset Z Y there is a hypothesis h 2 H such that h(e) = 1 for every e 2 Z and h(e) = 1 for every e 2 Y\Z. The VC dimension of H is the cardinality of the largest set that is shattered by H.
+
+Upper bounds based on the VC dimension are increasing functions of the VC dimension and decreasing functions of the number of examples in the training sample S. Ideally, the goal is to minimize expected error, but this cannot be evaluated since p is unknown. Structural risk minimization [Vapnik, 1995] helps with this if the hypothesis set can be organized into a hierarchy of nested hypothesis classes of increasing VC dimension. It suggests selecting hypotheses that minimize a risk composed of the training set error and a complexity term, e.g. if two hypotheses have the same training set error, the one originating from the class with lower VC dimension should be preferred.
+
+4 Learning from Default Rules
+
+In this section, we formally describe a new learning setting for possibilistic logic called learning from default rules. We assume a ﬁnite alphabet is given. An example is a default rule over and a hypothesis is a possibilistic logic theory over . A hypothesis h predicts the class of an example e = | β by checking if h covers e, in the following sense.
+
+Deﬁnition 2 (Covering). A hypothesis h 2 H covers an example e = | β if (h, ) poss β.
+
+The hypothesis h predicts positive, i.e. h( | β) = 1, iff h covers e, and else predicts negative, i.e. h( | β) = 1.
+
+Example 1. Let us consider the following set of examples
+
+S ={(bird antarctic | ﬂies, 1), (bird | ﬂies, 1)}
+
+The following hypotheses over the alphabet {bird, ﬂies, antarctic} cover all positive and no negative examples:
+
+h1 = {(bird, 1), (antarctic ! ﬂies, 1)} h2 = {(ﬂies, 0.5), (antarctic ! ﬂies, 1)} h3 = {(antarctic ! ﬂies, 1)}
+
+The learning task can be formally described as follows. Given: A multi-set S which is an i.i.d. sample from a set of
+
+default rules over a given ﬁnite alphabet . Do: Learn a possiblistic logic theory that covers all positive
+
+examples and none of the negative examples in S. The above deﬁnition assumes that S is perfectly separable, i.e. it is possible to perfectly distinguish positive examples from negative examples. In practice, we often relax this requirement, and instead aim to ﬁnd a theory that minimizes the training set error. Similar to learning in graphical models, this learning task can be decomposed into parameter learning and structure learning. In our context, the goal of parameter learning is to convert a set of propositional formulas into a possibilistic logic theory, while the goal of structure learning is to decide what that set of propositional formulas should be.
+
+4.1 Parameter Learning Parameter learning assumes that the formulas of the possibilistic logic theory are ﬁxed, and only the certainty weights need to be assigned. As the exact numerical values of the certainty weights are irrelevant, we will treat parameter learning as the process of ﬁnding the most suitable stratiﬁcation of a given set of formulas, e.g. the one which minimizes training error or structural risk (cf. Section 4.2). Example 2. Let S = {(penguin | bird, 1), (bird | ﬂies, 1), (penguin | ﬂies, 1), ( | bird, 1), (bird | penguin, 1)} and T = {bird, ﬂies, penguin, penguin _ ﬂies}. A stratiﬁcation of T which minimizes the training error on the examples from S is T = {(bird, 0.25), (penguin, 0.25), (ﬂies, 0.5), ( penguin _ ﬂies, 1)} which is equivalent to T = {(ﬂies, 0.5), ( penguin _ ﬂies, 1)} because inc(T ) = 0.25. Note that T correctly classiﬁes all examples except (penguin | bird, 1). Given a set of examples S, we write S+ = { |( , 1) 2 S} and S = { |( , 1) 2 S}). A stratiﬁcation T of a theory T is a separating stratiﬁcation of S+ and S if it covers all examples from S+ and no examples from S . Example 3. Let us consider the following set of examples S = {( | x, 1), ( | y, 1), (x | a, 1), (y | b, 1), (x y | a, 1)}. Let T = { x, y, x _ a, y _ b}. The following stratiﬁcation is a separating stratiﬁcation of S+ and S : h = {( x, 0.25), ( x_a, 0.5), ( y, 0.75), ( y _b, 1)}. Note that the Z-ranking of S+ also corresponds to a stratiﬁcation of T , as T contains exactly the clause representations of the positive examples. However using the Zranking leads to a different stratiﬁcation, which is: hz = {( x, 0.5), ( y, 0.5), ( x _ a, 1), ( y _ b, 1)}. Note that hz(x y | a) = 1 whereas h(x y | a) = 1.
+
+Because arbitrary stratiﬁcations can be chosen, there is substantial freedom to ensure that negative examples are not covered. This is true even when the set of considered formulas is restricted to the clause representations of the positive examples, as seen in Example 3. Unfortunately, the problem of ﬁnding an optimal stratiﬁcation is computationally hard. Theorem 1. Deciding whether a separating stratiﬁcation exists for given T , S+ and S is a P
+
+2 -complete problem.
+
+Proof. The proof of the membership result is trivial. We show the hardness result by reduction from the P
+
+2 -complete problem of deciding the satisﬁability of quantiﬁed Boolean formulas of the form 9X8Y : Φ(X, Y ) where X and Y are vectors of propositional variables and Φ(X, Y ) is a propositional formula. Let T = X [ { x : x 2 X} [ {Φ(X, Y ) ! aux} be a propositional theory, let S+ = { | aux} and S = ;. We need to show that 9X8Y : Φ(X, Y ) is satisﬁable if and only if there exists a separating stratiﬁcation for T , S+ and S . ()) Let be an assignment of variables in X such that 8Y : Φ(X , Y ) is true. Then we can construct the separating stratiﬁcation as
+
+({Φ(X, Y ) ! aux} [ {x 2 X : x = 1}
+
+[{ x : x 2 X and x = 0}, { x : x 2 X and x = 1} [ {x 2 X : x = 0}).
+
+Since Φ(X, Y ) will always be true in any model consistent with the highest level of the stratiﬁcation, because of the way we chose x and x for this level, so will aux. (() Let T be a stratiﬁcation of T which entails the default rule | aux. We can assume w.l.o.g. that T has only two levels. Since T is a separating stratiﬁcation, we must have T poss aux. Therefore the highest level L of T must be a consistent theory and Φ(X, Y ) must be true in all of its models. Let X0 = {x 2 X : x 2 L or x 2 L } and X00 = X \ X0. We can construct an assignment to variables in X0 by setting x = 1 for x 2 L and x = 0 for x 2 L . It follows from the construction that 8X008Y : Φ(X , Y ) must be true.
+
+As this result reveals, in practice we will need to rely on heuristic methods for parameter learning. In Section 4.3 we will propose such a heuristic method, which will moreover also include structure learning.
+
+4.2 VC Dimension of Possibilistic Logic Theories We explore the VC dimension of the set of possible stratiﬁcations of a propositional theory, as this will allow us to provide probabilistic bounds on the generalization ability of a learned possibilistic logic theory. Let us write Strat(T ) for the set of all stratiﬁcations of a propositional theory T , and let Strat(k)(T ) be the set of all stratiﬁcations with at most k levels. The following proposition provides an upper bound for the VC dimension and can be proved by bounding the cardinality of Strat(k)(T ). Proposition 1. Let T be a set of n propositional formulas. Then V C(Strat(k)(T )) n log2 k. In the next theorem, we establish a lower bound on the VC dimension of stratiﬁcations with at most k levels which shows that the above upper bound is asymptotically tight.
+
+Theorem 2. For every k, n, k n, there is a propositional theory T consisting of n formulas such that
+
+V C(Strat(k)(T )) 1
+
+4n(log2 k 1).
+
+To prove Theorem 2, we need the following lemmas; some straightforward proofs are omitted due to space constraints. Lemma 1. If S is a totally ordered set, let kth(S, i) denote the i-th highest element of S. Let X = {x1, . . . , xn} be a set of cardinality n = 2m where m 2 N \ {0}. Let
+
+C = {x1 < x2, x3 < x4, . . . , xn 1 < xn,
+
+kth({x1, x2}, 1) < kth({x3, x4}, 1), kth({x1, x2}, 2) < kth({x3, x4}, 2), kth({x5, x6}, 1) < kth({x7, x8}, 1), kth({x5, x6}, 2) < kth({x7, x8}, 2),
+
+. . . kth({x1, x2, x3, x4}, 1) < kth({x5, x6, x7, x8}, 1), kth({x1, x2, x3, x4}, 2) < kth({x5, x6, x7, x8}, 2), kth({x1, x2, x3, x4}, 3) < kth({x5, x6, x7, x8}, 3), kth({x1, x2, x3, x4}, 4) < kth({x5, x6, x7, x8}, 4),
+
+. . . kth({x1, . . . , xn/2}, n/2) < kth({xn/2+1, . . . , xn}, n/2)}
+
+be a set of 1
+
+2n log2 n inequalities. Then for any C0 C there is a permutation of X satisfying all constraints from C0 and no constraints from C \ C0. Lemma 2. Let at-leastk(x1, x2, . . . , xn) denote a Boolean formula which is true if and only if at least k of the arguments are true. Let X = {x1, . . . , xm} be a set of propositional logic variables and = (xi1, xi2, . . . , xim) be a permutation of elements from X. Let 0 k min{my, mz}. Let
+
+T = {(xi1, 1/m), (xi2, 1/(m 1)), . . . , (xim, 1)}
+
+be a possibilistic logic theory. Let Y = {y1, . . . , ymy} and Z = {z1, . . . , zmz} be disjoint subsets of X. Then
+
+(T , at-leastmy k+1( y1, y2, . . . , ymy)) poss
+
+at-leastk(z1, z2, . . . , zmz)
+
+iff kth({y1, . . . , ymy}, k) < kth({z1, . . . , zmz}, k) w.r.t. the ordering given by the permutation . Lemma 3. For every n = 2m there is a propositional theory T consisting of n formulas such that
+
+V C(Strat(T )) 1
+
+Proof. Let T = {x1, . . . , xn} be a set of propositional variables where n = 2m, m 2 N \ {0} and let C be deﬁned as in Lemma 1. Let D =
+
+{at-leastl k+1( xi1, . . . , xil) | at-leastk(xj1, . . . , xjl)|
+
+(kth({xi1, . . . , xil}, k) < kth({xj1, . . . , xjl}, k)) 2 C},
+
+i.e. D contains one default rule for every inequality from C. It follows from Lemma 1 and Lemma 2 that the set D can be shattered by stratiﬁcations of the propositional theory T . The cardinality of D is 1
+
+2n log2 n. Therefore the VC dimension of stratiﬁcations of T is at least 1
+
+Proof of Theorem 2. We show that if k and n are powers of two then 1
+
+2n log2 k is a lower bound of the VC dimension. The general case of the theorem then follows straightforwardly. Let T = S n
+
+k i=1{x(i 1) k+1, . . . , xi k} and let Di be a set of default rules of cardinality 1
+
+2k log2 k shattered by Strat({x(i 1) k+1, . . . , xi k}). It follows from Lemma 3
+
+that such a set Di always exists. Let D = S n
+
+k i=1 Di. Then D has cardinality 1
+
+2n log2 k and is shattered by Strat(k)(T ). To see that the latter holds, note that the sets of formulas Strat({x(i 1) k+1, . . . , xi k}) are disjoint. Therefore, if we want to ﬁnd a stratiﬁcation from Strat(k)(T ) which covers only examples from an arbitrary set D0 D and no other examples from D then we can merge stratiﬁcations of {x(i 1) k+1, . . . , xi k} which cover exactly the examples from Di \ D0, where merging stratiﬁcations is done by levelwise unions.
+
+Combining the derived lower bounds and upper bounds on the VC dimension together with the structural risk minimization principle, we ﬁnd that given two stratiﬁcations with the same training set error rate, we should prefer the one with the fewest levels. Furthermore, when structure learning is used, it is desirable for learned theories to be compact. A natural learning problem then consists of selecting a small subset of T , where T corresponds to the set of formulas considered by the structure learner, and identifying a stratiﬁcation only for that subset. The results in this section can readily be extended to provide bounds on the VC dimension of this problem. Let T be a propositional theory of cardinality n and let m < n be a positive integer. The VC dimension of the set of hypotheses involving at most m formulas from T and having at most k levels is bounded by m(log2 n + log2 k). This can simply be obtained by upper-bounding the number of the different stratiﬁcations with at most k levels and m formulas selected from a set of cardinality n, by nm km.
+
+4.3 Heuristic Learning Algorithm
+
+In this section, we propose a practical heuristic algorithm for learning a possibilistic logic theory from a set S of positive and negative examples of default rules. Our method combines greedy structure learning with greedy weight learning. We assume that every default or non-default | β in S is such that and β correspond to clauses.
+
+The algorithm starts by initializing the working stratiﬁcation T to be an empty list. Then it repeats the following revision procedure for a user-deﬁned number of iterations n, or until a timeout is reached. First, it generates a set of candidate propositional clauses C as follows:
+
+It samples a set of defaults | β from the examples that
+
+are misclassiﬁed by T .
+
+For each default | β which has been sampled, it sam-
+
+ples a subclause 0 of and a subclause β0 of β. If | β is a positive example then 0 _ β0 is added to C; if it is a negative example, then 0 _ β00 is added instead, where β00 is obtained from β0 by negating each of the literals.
+
+The algorithm then tries to add each formula in C to an existing level of T or to a newly inserted level. It picks the clause c whose addition leads to the highest accuracy and adds it to T . The other clauses from C are discarded. In case of ties, the clause which leads to the stratiﬁcation with the fewest levels is selected, in accordance with the structural risk minimization principle and our derived VC dimension. If there are multiple such clauses, then it selects the shortest among them. Subsequently, the algorithm tries to greedily minimize the newly added clause c, by repeatedly removing literals as long as this does not lead to an increase in the training set error. Next, the algorithm tries to revise T by greedily removing clauses whose deletion does not increase the training set error. Finally, as the last step of each iteration, the weights of all clauses are optimized by greedily reinserting each clause in the theory.
+
+5 Experiments
+
+We evaluate our heuristic learning algorithm2 in two different applications: learning domain theories from crowdsourced default rules and approximating MAP inference in propositional Markov logic networks. As we are not aware of any existing methods that can learn a consistent logical theory from a set of noisy defaults, there are no baseline methods to which our method can directly be compared. However, if we ﬁx a target literal l, we can train standard classiﬁers to predict for each propositional context whether the default | l holds. This can only be done consistently with parallel rules, where the literals in the consequent do not appear in antecedents. We will thus compare our method to three traditional classiﬁers on two crowdsourced datasets of parallel rules: random forests [Breiman, 2001], C4.5 decision trees [Quinlan, 1993], and the rule learner RIPPER [Cohen, 1995]. Random forests achieve state-of-the-art accuracy3 but its models are difﬁcult to interpret. Decision trees are often less accurate but more interpretable than random forests. Finally, rule learners have the most interpretable models, but often at the expense of lower accuracy. In the second experiment, approximating MAP inference, we do not restrict ourselves to parallel rules. In this case, only our method can guarantee that the predicted defaults will be consistent.
+
+5.1 Methodology Our learning algorithm is implemented in Java and uses the SAT4j library [Berre and Parrain, 2010]. The implementation contains a number of optimizations which make it possible to handle datasets of thousands of default rules, including caching, parallelization, detection of relevant possibilistic subtheories for deciding entailment queries and unit propagation in the possibilistic logic theories.
+
+We use the Weka [Hall et al., 2009] implementations for the three baselines. When using our heuristic learning algorithm, we run it for a maximum time of 10 hours for the
+
+2The data, code, and learned models are available from https: //github.com/supertweety/.
+
+3A recent large-scale empirical evaluation has shown that variants of the random forest algorithm tend to perform best on real-life datasets [Fern andez-Delgado et al., 2014].
+
+crowdsourcing experiments reported in Section 5.2 and for one hour for the experiments reported in Section 5.3. For C4.5 and RIPPER, we use the default settings. For random forests, we used the default settings and set the number of trees to 100.
+
+5.2 Learning from Crowdsourced Examples We used Crowd Flower, an online crowdsourcing platform, to collect expert rules about two domains. In the ﬁrst experiment, we created 3706 scenarios for a team on offense in American football by varying the ﬁeld position, down and distance, time left, and score difference. Then we presented six choices for a play call (punt, ﬁeld goal, run, pass, kneel down, do not know/it depends) and asked the user to select the most appropriate one. All scenarios were presented to 5 annotators. A manual inspection of a subset of the rules revealed that they are of reasonably high quality. In a second experiment, users were presented with 2388 scenarios based on Texas hold em poker situations, where users were asked whether in a given situation they would typically fold, call or raise, with a fourth option again being do not know/it depends . Each scenario was again presented to 5 annotators. Given the highly subjective nature of poker strategy, it was not possible to enforce the usual quality control mechanism on Crowd Flower in this case, and the quality of the collected rules was accordingly found to be more variable.
+
+In both cases, the positive examples are the rules obtained via crowdsourcing, while negative examples are created by taking positive examples and randomly selecting a different consequent. To create training and testing sets, we divided the data based on annotator ID so that all rules labeled by a given annotated appear only in the training set or only in the testing set, to prevent leakage of information. We added a set of hard rules to the possibilistic logic theories to enforce that only one choice should be selected for a game situation. The baseline methods were presented with the same information, in the sense that the problem was presented as a multi-class classiﬁcation problem, i.e. given a game situation, the different algorithms were used to predict the most typical action (with one additional option being that none of the actions is typical). The results are summarized in Table 1.
+
+In the poker experiment, our approach obtained slightly higher accuracy than random forest and RIPPER but performed slightly worse than C4.5. However, a manual inspection showed that a meaningful theory about poker strategy was learned. For example, at the lowest level, the possibilistic logic theory contains the rule call , which makes sense given the nature of the presented scenarios. At a higher level, it contains more speciﬁc rules such as if you have three of a kind then raise . At the level above, it contains exceptions to these more speciﬁc rules such as If you have three of a kind, there are three hearts on the board and your opponent raised on the river then call .
+
+In the American football experiment, our approach obtained lower accuracy than the competing algorithms. The best accuracy was achieved by C4.5. Again, we also manually inspected the learned possibilistic logic theory and found that it captures some general intuitions and known strategy about the game. For example, the most general rule is pass
+
+Poss. Rand. F. C4.5 RIPPER Poker 40.5 38.6 41.1 39.9 Football 68.3 72.4 74.6 73.1 NLTCS 78.1 69.6 70.2 67.7 MSNBC 62.0 61.9 62.0 48.8 Plants 73.1 77.8 71.4 53.8 DNA 52.8 56.6 54.9 51.1
+
+Table 1: Test set accuracies.
+
+which is the most common play type. Another example is that second most general level has several rules that say on fourth down and long you should punt. More speciﬁc levels allow for cases when you should not punt on fourth down, such as when you are in ﬁeld goal range.
+
+Despite not achieving the same accuracy as C4.5 in this experiment, it nonetheless seems that our method is useful for building up domain theories by crowdsourcing opinions. The learned domain theories are easy to interpret (e.g., the size of the poker theory, as a sum of rule lengths, is more than 10 times smaller than the number of nodes in the learned tree) and capture relevant strategies for both games. The models obtained by classiﬁers such as C4.5, on the other hand, are often difﬁcult to interpret. Moreover, traditional classiﬁers such as C4.5 can only be applied to parallel rules, and will typically lead to inconsistent logical theories in more complex domains. In contrast, our method can cope with arbitrary default rules as input, making it much more broadly applicable for learning domain theories.
+
+5.3 Approximating MAP Inference Markov logic networks can be seen as weighted logical theories. The weights assigned to formulas are intuitively seen as penalties; they are used to induce a probability distribution over the set of possible world. Here we are interested in maximum a posteriori (MAP) inference. Speciﬁcally, we consider the following entailment relation from [Dupin de Saint-Cyr et al., 1994]: (M, ) MAP β iff 8! 2 max(M, ) : ! |= β where M is an MLN, and β are propositional formulas and max(M, ) is the set of most probable models of , w.r.t. the probability distribution induced by M. Note that MAP inference only depends on an ordering of possible worlds. It was shown in [Kuˇzelka et al., 2015] that for every propositional MLN M there exists a possibilistic logic theory such that (M, ) MAP β iff ( , ) poss β. Such a translation can be useful in practice, as possibilistic logic theories tend to be much easier to interpret, given that the weights associated with different formulas in an MLN can interact in non-trivial ways. Unfortunately, in general is exponentially larger than M. Moreover, the translation from [Kuˇzelka et al., 2015] requires an exact MAP solver, whereas most such solvers are approximate.
+
+Therefore, rather than trying to capture MAP inference exactly, here we propose to learn a possibilistic logic theory from a set of examples of valid and invalid MAP entailments (M, ) MAP β. Since our learning algorithm can handle non-separable data, we can use approximate MAP solvers for generating these examples, which leads to further gains in scalability. As is common, the evidence consists of con-
+
+junctions of up to k literals, and the conclusion β consists of an individual literal. To create examples, we randomly generate a large number of evidence formulas , each time considering a large number of possible βs. If β is MAP-entailed by , we add | β to the set of positive examples; otherwise we add it to the set of negative examples. Notice that defaults in these experiments are not restricted to be just parallel rules.
+
+We considered propositional MLNs learned from NLTCS, MSNBC, Plants and DNA data using the method from [Lowd and Davis, 2014]. These are standard datasets, and have 16, 17, 69 and 180 Boolean random variables, respectively. We used the existing train/tune/test division of the data. For each dataset, we generated 1000 training examples and 1000 testing examples of default rules as described above, and considered evidence formulas of up 5 literals. We learn the possibilistic logic theory on the training examples, and report results on the held-out testing examples. To use the classical learners, we represent the antecedent using two Boolean attributes for each variable in the domain: the ﬁrst indicates the variable s positive presence in the antecedent while the second indicates its negative presence. We represent the consequent in the same way. The label of an example is positive if it appears in the default theory and negative otherwise. While this allows us to predict whether a default a | b should be true, the set of defaults predicted by the classical methods will in general not be consistent.
+
+The last four rows of Table 1 show the test set accuracy for each approach on each domain. Overall, the learned possibilistic logic theories have similar performance to the decision tree and random forest models, and outperform RIPPER. This is quite remarkable, as the possibilistic logic theories are much more interpretable (containing approximately 50% fewer literals than the decision trees), which usually means that we have to accept a lower accuracy. Moreover, while the other methods can also be used for predicting MAP entailment, only our method results in a consistent logical theory, which could e.g. easily be combined with expert knowledge.
+
+6 Conclusions
+
+The aim of this paper was to study the problem of reasoning with default rules from a machine learning perspective. We have formally introduced the problem of learning from defaults and have analyzed its theoretical properties. Among others, we have shown that the complexity of the main decision problem is P
+
+2 complete, and we have established asymptotically tight bounds on the VC-dimension. At the practical level, we have proposed practical heuristic learning algorithm, which can scale to datasets with thousands of rules. We have presented experimental results that show the application potential of the proposed learning algorithm, considering two different application settings: learning domain theories by crowdsourcing expert opinions and approximating propositional MLNs. We believe that the methods proposed in this paper will open the door to a wider range of applications of default reasoning, where we see defaults as a convenient interface between experts and learned domain models.
+
+Acknowledgments
+
+This work has been supported by a grant from the Leverhulme Trust (RPG-2014-164). Jesse Davis is partially supported by the KU Leuven Research Fund (C22/15/015), and FWO-Vlaanderen (G.0356.12, SBO-150033).
+
+[Beetz et al., 2011] M. Beetz, U. Klank, I. Kresse, A. Maldon-
+
+ado, L. Mosenlechner, D. Pangercic, T. Ruhr, and M. Tenorth. Robotic roommates making pancakes. In Proceedings of the 11th IEEE-RAS International Conference on Humanoid Robots, pages 529 536, 2011.
+
+[Benferhat et al., 1997] S. Benferhat, D. Dubois, and H. Prade.
+
+Nonmonotonic reasoning, conditional objects and possibility theory. Artiﬁcial Intelligence, 92(1-2):259 276, 1997.
+
+[Benferhat et al., 1998] S. Benferhat, D. Dubois, and H. Prade.
+
+Practical handling of exception-tainted rules and independence information in possibilistic logic. Applied intelligence, 9(2):101 127, 1998.
+
+[Benferhat et al., 2003] S. Benferhat, D. Dubois, S. Lagrue, and
+
+H. Prade. A big-stepped probability approach for discovering default rules. International Journal of Uncertainty, Fuzziness and Knowledge-Based Systems, 11(Supplement-1):1 14, 2003.
+
+[Berre and Parrain, 2010] D. Le Berre and A. Parrain. The SAT4J
+
+library, release 2.2. Journal on Satisﬁability, Boolean Modeling and Computation, 7:50 64, 2010.
+
+[Booth and Paris, 1998] R. Booth and J. B. Paris. A note on the
+
+rational closure of knowledge bases with both positive and negative knowledge. Journal of Logic, Language and Information, 7:165 190, 1998.
+
+[Breiman, 2001] L. Breiman. Random forests. Machine Learn-
+
+ing, 45(1):5 32, 2001.
+
+[Cohen, 1995] W. W. Cohen. Fast effective rule induction. In
+
+Proceedings of the Twelfth International Conference on Machine Learning, pages 115 123, 1995.
+
+[De Raedt, 1997] L. De Raedt. Logical settings for conceptlearning. Artiﬁcial Intelligence, 95(1):187 201, 1997.
+
+[Dong et al., 2014] X. Dong, E. Gabrilovich, G. Heitz, W. Horn,
+
+N. Lao, K. Murphy, T. Strohmann, S. Sun, and W. Zhang. Knowledge vault: A web-scale approach to probabilistic knowledge fusion. In Proceedings of the 20th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, pages 601 610, 2014.
+
+[Dubois and Prade, 2015] D. Dubois and H. Prade. Practical methods for constructing possibility distributions. International Journal of Intelligent Systems, 2015.
+
+[Dubois et al., 1994] D. Dubois, J. Lang, and H. Prade. Possi-
+
+bilistic logic. In D. Nute D. Gabbay, C. Hogger J. Robinson, editor, Handbook of Logic in Artiﬁcial Intelligence and Logic Programming, volume 3, pages 439 513. Oxford University Press, 1994.
+
+[Dupin de Saint-Cyr et al., 1994] F. Dupin de Saint-Cyr, J. Lang,
+
+and T. Schiex. Penalty logic and its link with Dempster-Shafer theory. In Uncertainty in Artiﬁcial Intelligence, pages 204 211, 1994.
+
+[Fern andez-Delgado et al., 2014] M. Fern andez-Delgado, E. Cernadas, S. Barro, and D. Amorim. Do we need hundreds of classiﬁers to solve real world classiﬁcation problems? JMLR, 15:3133 3181, 2014. [Geffner and Pearl, 1992] H. Geffner and J. Pearl. Conditional
+
+entailment: Bridging two approaches to default reasoning. Artiﬁcial Intelligence, 53(2):209 244, 1992. [Goldszmidt et al., 1993] Mois es Goldszmidt, Paul Morris, and
+
+Judea Pearl. A maximum entropy approach to nonmonotonic reasoning. IEEE Transactions on Pattern Analysis and Machine Intelligence, 15(3):220 232, 1993. [Hall et al., 2009] M. Hall, E. Frank, G. Holmes, B. Pfahringer,
+
+P. Reutemann, and I. H. Witten. The WEKA data mining software: An update. SIGKDD Explor. Newsl., 11(1):10 18, November 2009. [Kalyanpur et al., 2012] A. Kalyanpur, B. K. Boguraev, S. Pat-
+
+wardhan, J. W. Murdock, A. Lally, C. Welty, J. M. Prager, B. Coppola, A. Fokoue-Nkoutche, L. Zhang, et al. Structured data and inference in Deep QA. IBM Journal of Research and Development, 56(3.4):10 1, 2012. [Kern-Isberner et al., 2008] G. Kern-Isberner, M. Thimm, and
+
+M. Finthammer. Qualitative knowledge discovery. In Semantics in Data and Knowledge Bases, pages 77 102. Springer Berlin Heidelberg, 2008. [Kraus et al., 1990] S. Kraus, D. Lehmann, and M. Magidor.
+
+Nonmonotonic reasoning, preferential models and cumulative logics. Artif. Intelligence, 44(1-2):167 207, 1990. [Kuˇzelka et al., 2015] O. Kuˇzelka, J. Davis, and S. Schockaert.
+
+Encoding markov logic networks in possibilistic logic. In Uncertainty in Artiﬁcial Intelligence, UAI, 2015. [Lang, 2001] J. Lang. Possibilistic logic: complexity and algo-
+
+rithms. In J. Kohlas and S. Moral, editors, Algorithms for Uncertainty and Defeasible Reasoning, volume 5 of Handbook of Defeasible Reasoning and Uncertainty Management Systems (Gabbay D., Smets P. Eds.), pages 179 220. Kluwer Academic Publishers, 2001. [Lehmann and Magidor, 1992] D. Lehmann and M. Magidor.
+
+What does a conditional knowledge base entail? Artiﬁcial Intelligence, 55(1):1 60, 1992. [Lowd and Davis, 2014] D. Lowd and J. Davis. Improving markov network structure learning using decision trees. Journal of Machine Learning Research, 15:501 532, 2014. [Pearl, 1990] J. Pearl. System Z: A natural ordering of defaults
+
+with tractable applications to nonmonotonic reasoning. In 3rd Conference on Theoretical Aspects of Reasoning about Knowledge, pages 121 135, 1990. [Quinlan, 1993] J. R. Quinlan. C4.5: Programs for Machine Learning. Morgan Kaufmann Publishers Inc., San Francisco, CA, USA, 1993. [Richardson and Domingos, 2006] Matthew Richardson and Pe-
+
+dro Domingos. Markov logic networks. Machine Learning, 62(1-2):107 136, 2006. [Serrurier and Prade, 2007] M. Serrurier and H. Prade. Introduc-
+
+ing possibilistic logic in ILP for dealing with exceptions. Artiﬁcial Intelligence, 171(1617):939 950, 2007. [Vapnik, 1995] V. N. Vapnik. The Nature of Statistical Learning
+
+Theory. Springer-Verlag New York, Inc., New York, NY, USA, 1995.
+

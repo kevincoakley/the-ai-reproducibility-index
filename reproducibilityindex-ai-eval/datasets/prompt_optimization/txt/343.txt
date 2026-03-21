@@ -1,0 +1,190 @@
+# 343.pdf
+
+Designing Fast Absorbing Markov Chains
+
+Stefano Ermon, Carla P. Gomes Department of Computer Science Cornell University, Ithaca, USA {ermonste,gomes}@cs.cornell.edu
+
+Ashish Sabharwal IBM Watson Research Center Yorktown Heights, NY, USA ashish.sabharwal@us.ibm.com
+
+Bart Selman Department of Computer Science Cornell University, Ithaca, USA selman@cs.cornell.edu
+
+Markov Chains are a fundamental tool for the analysis of real world phenomena and randomized algorithms. Given a graph with some speciﬁed sink nodes and an initial probability distribution, we consider the problem of designing an absorbing Markov Chain that minimizes the time required to reach a sink node, by selecting transition probabilities subject to some natural regularity constraints. By exploiting the Markovian structure, we obtain closed form expressions for the objective function as well as its gradient, which can be thus evaluated efﬁciently without any simulation of the underlying process and fed to a gradient-based optimization package. For the special case of designing reversible Markov Chains, we show that global optimum can be efﬁciently computed by exploiting convexity. We demonstrate how our method can be used for the evaluation and design of local search methods tailored for certain domains.
+
+Introduction
+
+Markovian processes are an important modeling tool for the analysis of natural phenomena (for example, diffusion processes and Brownian motion), human made systems (e.g., telecommunication infrastructure and games), and also algorithms, most prominently methods for sampling from large state spaces (Madras 2002), graph-based learning (Page et al. 1999; Fouss et al. 2007; Wu et al. 2012) and local search techniques for combinatorial search and optimization (Aarts and Lenstra 2003; Hoos and Stützle 2004). Understanding statistical properties of such stochastic processes is of paramount importance, as they characterize the resulting behavior and often reﬂect performance metrics. For instance, mixing times are a key property of Markov Chain Monte Carlo methods (Jerrum and Sinclair 1997; Madras 2002), one of the most widely used tools to approximate #P problems which arise, e.g., in many probabilistic inference applications (Neal 1993). Since we can often interact with and inﬂuence the behavior of such processes, a natural question to consider is: How can we optimally design such a system? Interestingly, the Markovian nature of these processes imposes a rich structure that can be exploited. For example,
+
+Copyright c 2014, Association for the Advancement of Artiﬁcial Intelligence (www.aaai.org). All rights reserved.
+
+Boyd, Diaconis, and Xiao (2004) showed that, under certain conditions, the problem of designing a Markov Chain on a graph such that it has the fastest mixing time is convex, which allows it to be solved to optimality using standard optimization techniques.
+
+Many real world processes, however, have a transient nature: for example, a game will eventually end and a local search algorithm (e.g., stochastic hill climbing) for a combinatorial search problem will eventually ﬁnd a solution and stop. In such scenarios, we are typically interested in the ﬁnal outcome, and the time required for the process to reach that outcome and terminate. In other words, the metric of interest is the absorption time of the chain, rather than its mixing time. Markov Chain theory has been extensively used to study such properties of speciﬁc, pre-deﬁned processes. For example, in the context of local search, analytic results have been obtained for the probability of success (Papadimitriou 1991; Schoning 1999; 2007) and expected runtime (Zhou, He, and Nie 2009) of speciﬁc algorithms. However, to the best of our knowledge, there has been no attempt to formalize the general problem of designing in a principled way an optimal Markov Chain for a given transient processes.
+
+We ﬁll this gap by formalizing the problem of designing, given a state space, an initial probability distribution, and natural regularity constraints, a Markov Chain that minimizes the expected absorption time. By exploiting the Markovian structure, we obtain a closed form expression for the objective function the expected absorption time as well as its gradient, and can thus avoid the pitfalls of estimating it using Monte Carlo sampling methods. This allows us to use standard optimization methods from the literature to ﬁnd locally optimal solutions. When restricting the design to the space of reversible Markov Chains, we prove that this optimization problem is convex and therefore a globally optimum can be efﬁciently found.
+
+As an application of our methodology, we use it to understand the behavior of local search methods for certain domains. While our study is limited by the exponential growth of the underlying state space, we give an example of how insights used from this process can be used to enhance performance even on larger problems.
+
+Proceedings of the Twenty-Eighth AAAI Conference on Artificial Intelligence
+
+Markov Chains and Absorption Times A discrete Markov chain (Grinstead and Snell 1997) M is a stochastic process deﬁned on a ﬁnite set X of states. The process (or the chain ) starts in a state X0 chosen from an initial probability distribution P0 [0, 1]|X|. If the chain is currently in state xi X, in the next step it moves to xj X with a transition probability dependent not on the history of states visited previously but only on xi and xj and denoted by pi j. Hence the process is Markovian. The transition probability matrix P [0, 1]|X| |X| is deﬁned by Pi,j = pj i = pji. P is stochastic, i.e., P i Pi,j = 1. For k 0, we denote by Xk the state of the process at step k. Xk is distributed according to P k P0.
+
+Deﬁnition 1. A state s X is called absorbing if ps s = 1, i.e. once entered is never left. A state x X is called transient if there is a non-zero probability of reaching an absorbing state from x (not necessarily in one step). M is called absorbing if it has at least one absorbing state and all its non-absorbing states are transient.
+
+Given an absorbing Markov Chain, let S X be the set of absorbing states or solutions . X is then the disjoint union X = S T , where T is the set of transient states. We can write the transition matrix in canonical form1
+
+P = Q 0 R I|S|
+
+by rearranging the order of the states so that the |S| solutions appear last. Let xi, xj T . By the structure of P, Pr[Xk = xj | X0 = xi] = Qk j,i, where Qk j,i denotes the i, j-th entry of the k-th power matrix of Q. Hence, the expected number of times the chain visits state xj during the ﬁrst n steps given that it starts in state xi is Pn k=0 Qk j,i. Let E[tj | X0 = xi] be the expected number of visits to state xj before the chain is absorbed, given that the chain starts in state xi.
+
+E[tj | X0 = xi] = lim n
+
+This limit exists because the sequence is monotonically nondecreasing, but it might not be ﬁnite. The expected number of steps in state xj before the chain is absorbed, given an initial probability distribution π0 [0, 1]|T |, is therefore
+
+xi T E[tj | X0 = xi]π0(xi) = X
+
+k=0 Qk j,iπ0(xi)
+
+The expected number of steps before the chain is absorbed (i.e, the expected time spent in T ) is thus
+
+xj T E[tj] = X
+
+k=0 Qk j,i P0(xi) = 1T X
+
+It is known that this inﬁnite sum can be evaluated by matrix inversion:
+
+1Q is not necessarily irreducible, as there could be more than one transient class.
+
+Lemma 1 ((Grinstead and Snell 1997; Meyer 2000)). For an absorbing Markov chain M deﬁned by eqn. (1),
+
+1. Qn 0; 2. I Q is invertible; and 3. N = (I Q) 1 = P k=0 Qk.
+
+This allows us to evaluate the expected absorption time of M, denoted E[tabsorb(M)], without having to actually simulate the process or compute an inﬁnite number of power matrices:
+
+E[tabsorb(M)] = f(P, π0) = 1T (I Q) 1π0 (2)
+
+As a special case, let πu be the uniform distribution over T . Then, f(P, πu) = 1 |T |1T (I Q) 11. Note that we need not explicitly invert (I Q). The expected absorption time can be calculated more efﬁciently in practice as 1T x where x is the solution of the system of linear equations (I Q)x = π0. Further, we obtain a closed form expression for the gradient of the expected absorption time E[tabsorb(M)] from the identity Y 1
+
+x Y 1 (Petersen and Pedersen 2008). Even in this case, explicit matrix inversion is not required.
+
+Optimizing Absorption Time
+
+Let I denote the set of all closed intervals within [0, 1].
+
+Deﬁnition 2 (CONSTRAINED FASTEST ABSORBING MARKOV CHAIN PROBLEM). Given a set X = S T of states with S X as the absorbing states, intervals {I}ij I|X| |X|, equivalence classes given by D T 4, and an initial distribution π0 over T , design a Markov chain M, as deﬁned by a transition matrix P structured as in eqn. (1), such that the expected absorption time of M is minimized and P satisﬁes non-negativity, stochasticity, interval, and equivalence constraints:
+
+minimize 1T (I Q) 1π0 (3)
+
+subject to 0 P 1 , 1T P = 1T (4) pij Iij, i, j {1, . . . , |X|} (5)
+
+pij = pi j , (ij, i j ) D (6)
+
+If constraints (5) and (6) are not imposed, the optimal solution is to simply go from every transient state to an absorbing state in one step, i.e., setting Q = 0 and ﬁxing R arbitrarily so as to satisfy (4). This is, of course, not very interesting. We thus work under the assumption that is it not always possible to jump from any transient state always to an absorbing state, i.e., Q may not be 0. This is the case in several Markov chains deﬁned on graphs which impose a neighborhood structure and pij must be 0 whenever i is not a neighbor of j, a restriction speciﬁed by constraint (5). For local search algorithms in discrete domains, the neighborhood may be deﬁned by the Hamming metric over conﬁgurations. In wildlife conservation, nodes represent geographic locations which impose a natural neighborhood structure. We will see examples of these later in the paper.
+
+Even when a neighborhood structure imposes pij = 0 for all non-neighbors, the optimal solution is to deﬁne a deterministic Q that corresponds to a network of shortest paths from all transient states to absorbing states. In the case of local search algorithms over combinatorial spaces, however, the number of states is exponential and the Markov chain must be represented implicitly in a succinct way, thereby eliminating the possibility of simply using shortest paths. We formalize this restriction as (6). Again, D itself must have succinct representation to be useful. In our use case of optimizing local search, this can be done by deﬁning certain features φ associated with pairs (xi, xj) of states such that the feature space is much smaller than the state space and the transition probabilities are completely characterized by the features. We will discuss this in detail later.
+
+Optimization algorithm We propose to solve the optimization problem in Deﬁnition 2 using the L-BFGS-B algorithm proposed by Byrd et al. (1995), which extends L-BFGS to handle box constraints (5) on the variables. The algorithm is designed for large scale optimization problems and it is based on the gradient projection method, with a limited memory BFGS matrix used to approximate the Hessian of the objective function. The gradient of the objective function is evaluated at each step using the closed form derived earlier. This choice is motivated by the fact that the optimization problem in Deﬁnition 2 is in general non-convex, as we will discuss shortly. This also means that L-BFGS, although likely to produce good solutions, will generally not provide any global optimality guarantees.
+
+Efﬁciently Designing Globally Optimal Chains We explore conditions that guarantee an efﬁcient design of globally optimal Markov Chains. Let W be the set of transition matrices of absorbing Markov Chains with state space X = S T .
+
+Proposition 1. The set W is convex.
+
+Proof. Let P1, P2 W. Consider P = λP1 + (1 λ)P2 for λ [0, 1]. Then P is stochastic. Further, from any state i T , there must exist paths ℓ1 and ℓ2 of length at most |T | in the two chains, respectively, to the sinks S and with non-zero probabilities p1 and p2, resp., of being taken. The probability of eventually reaching S from i under P is therefore at least max{p1λ|T |, p2(1 λ)|T |}, which is strictly positive. Hence, P is also absorbing, proving convexity of W.
+
+The objective function f(P, π0) in (2) is, however, in general not convex over W. As an example, consider P1 such that its Q submatrix in decomposition (1) is Q1 = [0, 1; 0, 0], and P2 such that Q2 = [0, 0; 1, 0]. Then, f(P1, πu) = f(P2, πu) = 3/2, but f( 1
+
+2P2, πu) = 4/2 > 3/2. Interestingly, if we restrict the focus on the design of reversible (relative to Q) Markov Chains, convexity does hold, as we show below. The complete Markov Chain, represented by P, clearly cannot be reversible because of the sinks.
+
+However, the part relative to Q can still be. For example, Simulated Annealing at ﬁxed temperature forms a reversible chain over the transient states. Theorem 1. Let π > 0 and Sπ W be the set of stochastic matrices deﬁning absorbing Markov chains with a ﬁnite state space X = S T such that πiqji = πjqij, for all transient states i, j T . Then Sπ is convex, f(P, π) = 1T (I Q) 1 π is convex over Sπ, and the optimization problem in Deﬁnition 2 can be solved efﬁciently under the additional constraint P Sπ.
+
+Proof. Letting Π = diag(π), the assumption in the theorem can be compactly written as ΠQT = QΠ which implies that A Π 1/2QΠ1/2 is symmetric. Further, Ak = Π1/2QkΠ 1/2, and so
+
+k=0 Qk = Π1/2(
+
+k=0 Ak)Π 1/2
+
+= Π1/2(I A) 1Π 1/2
+
+Using the fact that π = Π1, we have
+
+f(P, π) = 1T Π1/2(I A) 1Π 1/2π
+
+= 1T Π1/2(I A) 1Π1/21
+
+= h(Π1/21, (I A))
+
+where h(x, Y ) = x T Y 1x is convex over the domain Rn Sn ++ (the set of symmetric positive deﬁnite matrices) (Boyd and Vandenberghe 2004). Note that A has the same eigenvalues as Q because these matrices are similar. Since the Markov Chain deﬁned by P is absorbing, its eigenvalue with the largest modulus has modulus (i.e., spectral radius) ρ(Q) < 1. Thus, we also have ρ(A) < 1, implying that the eigenvalues of (I A) are positive, which in turn implies that (I A) is positive deﬁnite. Using the convexity of h and observing that (I A) is an afﬁne transformation of P proves the result. Since W is convex and πiqji = πjqij is a linear constraint, Sπ W is also convex. Since constraints (4) and (5) are also linear, the optimization problem in Deﬁnition 2 is convex and can be solved efﬁciently under the additional constraint P Sπ.
+
+In particular, when π = πu, reversibility simply means that the transition matrix P is symmetric (relative to Q). Hence, globally optimal symmetric Markov chains can also be designed efﬁciently.
+
+Enhancing Local Search Methods A Stochastic Local Search method for a discrete decision or optimization problem may be viewed as a recipe for mapping a problem instance to a transition probability matrix P, which deﬁnes a ﬁnite state Markov Chain over the entire search space (e.g., one state for each possible assignment to the variables), and then simulating the chain until it reaches a solution.2 The resulting algorithm can therefore be seen as
+
+2Time-varying processes, such as Simulated Annealing with a changing temperature or restarts in local search methods, may also be modeled this way with an appropriately extended P.
+
+simulating an absorbing Markov Chain, where the absorbing states are the solutions. Its expected runtime is thus simply the expected absorption time of this chain. Since the search space is typically exponentially large, the transition probability matrix is often deﬁned only implicitly. Pairs of source-destination states are mapped to features of interest, such as a ﬁtness function (e.g., number of constraints violated by each conﬁguration) in the case of a stochastic hill climbing algorithm. The transition probability for that state pair is then deﬁned as a succinctly represented function of these features. E.g., the algorithm may always accept downhill moves and accept uphill moves with a certain probability. While the feature engineering part is often problem speciﬁc and designed by domain experts, how these features are combined in the algorithm to produce transition probabilities opens up a rich and interesting space for the analysis and improvement of such algorithms. Given a stochastic local search algorithm with a set of features it uses, does it combine the information from these features in a way that optimizes its expected runtime? If not, can we improve upon it? We next explore how our technique can address these questions. Although our method is clearly limited by the exponential growth of the state space for combinatorial search problems, we will show that insights obtained on small problems can be applied to larger scale problems as well. Formally, let X I be the set of all conﬁgurations (i.e., variable assignments) for an instance I of a combinatorial search problem P (e.g, SATisﬁability testing (Biere 2009)). Let S|X I| R|X I| |X I| denote the set of all stochastic matrices of order |X I|. Every local search method provides a function g : P S|X I| which is a recipe to associate with each instance I of P a transition probability matrix g(I). Typically, the i, j entry of g(I) depends only on a small set of features of the corresponding states (conﬁgurations) xi, xj. Such features could be the number of constraints they violate (called energy) and their Hamming distance. Let φ : X I X I F be a function mapping conﬁguration-pairs to a feature vector. We consider a class of stochastic local search methods whose transition probability matrix P has entries pij = h(φ(xi, xj)) that depend only on some welldeﬁned set of features. For example, consider a Metropolis algorithm for a Boltzmann distribution, i.e. a ﬁxed temperature Simulated Annealing algorithm (SA) (Kirkpatrick, Gelatt Jr., and Vecchi 1983), for a Constraint Satisfaction problem (CSP) (Russell et al. 2010). Here, the only features considered are the Hamming distance d H(xi, xj) and the difference in the number of violated constraints Ei Ej, and transition probabilities are:
+
+n min 1, exp Ei Ej
+
+1d H(xi,xj)=1 (7)
+
+where T is a formal parameter called temperature . A greedy algorithm might include as a feature the lowest energy among the conﬁgurations in some neighborhood of xi, and would set the transition probability to zero unless the destination conﬁguration has minimal energy in the neighborhood. For structured problems like SAT, features typi-
+
+cally also include information based on the constraint structure (e.g., the so-called makecount and breakcount of each variable (Selman, Kautz, and Cohen 1993)). These features can be thought of as deﬁning equivalence classes among all possible transitions, because transitions with the same features will be given the same transition probabilities. This is the key property that allows local search algorithms to specify in a succint way an exponentially large number of transition probabilities. More formally, there exists an equivalence classes given by D X I4
+
+such that pij = pi j , (ij, i j ) D. Notice this limitation imposed by the succint representation is given by (6) in the CONSTRAINED FASTEST ABSORBING MARKOV CHAIN PROBLEM deﬁnition.
+
+Parameterized Local Search: Given this insight, it is natural to consider a more general class of parameterized local search methods g : Θ P S|X I| where g is a function mapping parameters θ Θ and instances to transition probability matrices. Each parameter can be thought of as a possible way of combining the information contained in the features. For example, if we use as features the energies Ei, Ej of the source and destination states, we could deﬁne a very general version of SA where
+
+nθEi,Ej1d H(xi,xj)=1 (8)
+
+i.e., there is one parameter for each possible energy transition (Ei, Ej), not restricted to have the speciﬁc form given in (7). Given this ﬂexibility and a deﬁned set of features, it is natural to seek a parameter θ Θ that optimizes the algorithm s performance, measured as the expected time required to ﬁnd a solution (assuming the instance has a solution), which is the expected absorption time, as deﬁned in (2), of the Markov Chain deﬁned by g (θ, I). This problem in turn can be casted as a CONSTRAINED FASTEST ABSORBING MARKOV CHAIN PROBLEM, where constraint (6) enforces the restriction on the transition probabilities given by the equivalence classes associated with the features considered by a certain algorithm. In other words, this guarantees that the resulting Markov Chain can be speciﬁed in a succint way. Constraint (5) is used to directly enforce the limitations imposed by underlying metric, i.e. the local search algorithm is only allowed local moves in a neighborhood of a certain size (in our experiments, a Hamming ball of radius 1). Speciﬁcally, we can use the L-BFGS-B based optimization algorithm described earlier to ﬁnd the parameter θ that optimizes the absorption time, subject to the additional constraints we imposed.
+
+Optimizing Local Search Performance
+
+We consider a local search scheme for a binary CSP deﬁned over n variables and with m constraints. The state space X = {0, 1}n corresponds to the 2n possible conﬁgurations or variable-value assignments, and solutions S X are conﬁgurations that satisfy all the constraints. We deﬁne
+
+the energy Ei of a conﬁguration i as the number of constraints of the CSP violated by i. For this study, we focus on a parameterized local search scheme based on energy as the only feature (and only allowing moves of up to Hamming distance 1). Speciﬁcally, we have a parameter θ [0, 1]m m. The transition probabilities are given by (8) for i = j, and pii = 1 P j pij . This corresponds to a sampling scheme where from state i (with energy Ei) we select uniformly at random a neighbor j at Hamming distance 1, and accept the transition to j with probability θEi,Ej . This corresponds to a ﬁxed temperature SA if θEi,Ej is set to exp ((Ei Ej)/T). Our formulation, however, allows for much more ﬂexibility. We explore whether the expected runtime of the algorithm can be improved by altering the way energy feature is utilized when computing transition probabilities. Speciﬁcally, given a CSP instance we use the L-BFGS-B based optimization algorithm described earlier to solve the corresponding CONSTRAINED FASTEST ABSORBING MARKOV CHAIN PROBLEM, i.e. to look for the optimal parameter θ [0, 1]m m that optimizes the expected absorption time, subject to the additional constraints we imposed.
+
+Random k-SAT Ensemble: To evaluate the above approach, we generated 250 satisﬁable instances from the random k-SAT ensemble (Selman, Mitchell, and Levesque 1996) for k = 3, 4. For each individual instance, we optimized the expected runtime (2) for a uniform initial distribution πu as a function of the parameter θ [0, 1]m m.When we compare with the expected absorption time achieved by setting optimally the only parameter T in the transition probabilities deﬁned as in (7), we get improvements ranging from 18% to 49% for 3-SAT instances, and ranging from 18% to 81% for the harder 4-SAT instances (optimizing over MC with 27 to 213 states). A scatter plot for the runtime improvement for several instances is reported in Figure 2 (left). We see that the additional ﬂexibility allowed by having a different acceptance probability per energy-pair allows us to greatly outperform SA. Notice that this comparison is fair because the two schemes use the same set of features, Hamming distance limitations, and neighbor selection scheme. The improvement can thus be attributed entirely to a more effective way of exploring the search space. As a second experiment, we used our method to optimize the parameter θ for the expected absorption time jointly for an ensemble of random k-SAT problems, seeking a single parameter that performs well on average across the entire family of instances. In this case, we found that the average performance of the best parameter θ is essentially identical to that one of a SA scheme tuned with the best temperature parameter T. For instance, on 3-SAT problems with 10 variables and 42 clauses we get 106.4 vs 107.9 of the best SA. On 5-SAT with 10 variables and 212 clauses, we get 305.2 vs 307.6 of SA. An optimal parameter θ represented as heat-map is shown in the left panel of Figure 1. Notice that it is quite similar to SA, and differences mostly occur for transitions that do not frequently happen in the data, and thus don t affect the result much. These results suggest that
+
+the strategy employed by SA is actually good (when the temperature is tuned well), at least for these small problems, and for the average ensemble one can t actually improve much if the only feature we have is the energy (clearly, with more features one can do much better than SA for random k-SAT).
+
+0 200 400 600 800 0
+
+Optimized Runtime
+
+Optimal SA Runtime
+
+3 SAT 4 SAT
+
+10 11 12 13 14 15 0
+
+Plateau dimension
+
+Expected runtime
+
+Optimized Best SA
+
+Figure 2: Runtime improvements. Top: random instances. Bottom: hard energy landscape instances.
+
+Hard energy landscapes: We next consider an ensemble deﬁning a challenging energy landscape. These are SAT problems over binary variables x1, y1, , yb, r1, , rp with constraints
+
+(x1 y1) (x1 y2) (x1 yb) ( x1 y1) ( x1 y2) ( x1 yb)) (x1 r1) (x1 rp) ( x1 z1) ( x1 z1)
+
+The effect of the ﬁrst line of constraints is to create an energy barrier between (x1, y1, , yb) = (0 . . . 0) and (x1, y1, , yb) = (1 1). In order to go from one to the other by ﬂipping one variable at a time, one has to violate at least b/2 constraints. The last line creates a large energy plateau corresponding to assignments with x1 = 1 that are close to solutions because they satisfy all
+
+Figure 1: Acceptance probabilities for transitions from energy E1 to E2 for optimized local search vs. Simulated Annealing. Black indicates energy-pair was not used. Left: 5-SAT with 10 variables, trained on 10000 instances. Right: hard energy landscape instance with p = 10, b = 6.
+
+the (x1 r1) (x1 rp) constraints (but all solutions have x1 = 0).Intuitively, this instance is difﬁcult for SA because in order to reach one of the solutions, SA needs to set x1 = 0. Setting x1 = 0 is likely to violate several of the ﬁrst b clauses, making the uphill move unlikely to be accepted. For this experiment, we optimized θ [0, 1]m m for an instance with b = 6, p = 8. The optimal parameter θ is shown in the right panel of Figure 1 as a heatmap, and compared with the corresponding acceptance probabilities computed according to Eq. (7) for the optimal parameter T. Note that the two schemes look extremely different. E.g., according to θ we are accepting uphill moves with a much higher probability. We then run the chain on other instances generated with different values of p, which controls the size of the plateau. When we encounter a previously unseen parameter in (8) (black in the heatmap), we set it to a random value from [0, 1]. As shown in Figure 2 (bottom), there is a dramatic improvement in performance when using the algorithm deﬁned by θ as opposed to SA, whose time complexity, measured here as the number of steps in the Markov Chain, increases exponentially with p. While the former often takes only of the order of 1,000 steps irrespective of the plateau dimension (the line labeled Optimzied stays barely above the horizontal axis), SA quickly increases to over 100,000 steps as p is increased to 15.
+
+Generalization to Larger Instances: Perhaps most interestingly, the parameters learned from smaller instances generalize well to larger ones. For example, using the parameters learned for the rather small instance with b = 6, p = 8, instances with a much larger plateau dimension such as b = 6, p = 45 are solved easily in 22,898 steps. The learned parameters also generalize in terms of the barrier size b, up
+
+to b = 40, p = 8 with an expected runtime of 28,571 steps, and also to instances with both a larger barrier size and a larger plateau size (e.g., p = 20, b = 20 is solved on average in 7931 steps). These results demonstrate that the optimized parameters can generalize to new, previously unseen instances of a larger size, which are all well out of reach of SA.
+
+Conclusion We introduced and formalized the problem of designing a Markov Chain that minimizes the expected absorption time. Our method allows efﬁciently ﬁnding locally optimal solutions thanks to a closed form expression for the objective function as well as its gradient, which can thus be evaluated without simulation. The design of an optimal reversible chain turns out to be a convex optimization problem and thus solvable optimally for reasonably sized state spaces. As an application, we used our method to optimize transition probabilities in local search algorithms.
+
+Acknowledgments This research is funded by NSF Expeditions in Computing grant #0832782 and Computing Research Infrastructure grant #1059284.
+
+References Aarts, E., and Lenstra, J. 2003. Local search in combinatorial optimization. Princeton University Press. Biere, A. 2009. Handbook of satisﬁability, volume 185. Ios Press Inc. Boyd, S., and Vandenberghe, L. 2004. Convex optimization. Cambridge university press. Boyd, S.; Diaconis, P.; and Xiao, L. 2004. Fastest mixing Markov chain on a graph. SIAM review 46(4):667 689.
+
+Byrd, R.; Lu, P.; Nocedal, J.; and Zhu, C. 1995. A limited memory algorithm for bound constrained optimization. SIAM Journal on Scientiﬁc Computing 16(5):1190 1208. Fouss, F.; Pirotte, A.; Renders, J.-M.; and Saerens, M. 2007. Random-walk computation of similarities between nodes of a graph with application to collaborative recommendation. Knowledge and Data Engineering, IEEE Transactions on 19(3):355 369. Grinstead, C., and Snell, J. 1997. Introduction to probability. Amer Mathematical Society. Hoos, H., and Stützle, T. 2004. Stochastic local search: Foundations & applications. Morgan Kaufmann. Jerrum, M., and Sinclair, A. 1997. The Markov chain Monte Carlo method: an approach to approximate counting and integration. Approximation algorithms for NP-hard problems 482 520. Kirkpatrick, S.; Gelatt Jr., D.; and Vecchi, M. 1983. Optimization by simmulated annealing. science 220(4598):671 680. Madras, N. 2002. Lectures on Monte Carlo Methods. American Mathematical Society. Meyer, C. 2000. Matrix analysis and applied linear algebral. Society for Industrial Mathematics. Neal, R. 1993. Probabilistic inference using Markov chain Monte Carlo methods. Technical report, Department of Computer Science, University of Toronto. Page, L.; Brin, S.; Motwani, R.; and Winograd, T. 1999. The Page Rank citation ranking: bringing order to the web. Technical report, Stanford Info Lab. Papadimitriou, C. 1991. On selecting a satisfying truth assignment. In Foundations of Computer Science, 1991. Proceedings., 32nd Annual Symposium on, 163 169. IEEE. Petersen, K., and Pedersen, M. 2008. The matrix cookbook. Technical University of Denmark. Russell, S.; Norvig, P.; Davis, E.; Russell, S.; and Russell, S. 2010. Artiﬁcial intelligence: a modern approach. Prentice hall Upper Saddle River, NJ. Schoning, T. 1999. A probabilistic algorithm for k-SAT and constraint satisfaction problems. In Foundations of Computer Science, 1999. 40th Annual Symposium on, 410 414. IEEE. Schoning, U. 2007. Principles of stochastic local search. In Unconventional Computation, volume 4618 of Lecture Notes in Computer Science, 178 187. Selman, B.; Kautz, H.; and Cohen, B. 1993. Local search strategies for satisﬁability testing. Cliques, coloring, and satisﬁability: Second DIMACS implementation challenge 26:521 532. Selman, B.; Mitchell, D.; and Levesque, H. 1996. Generating hard satisﬁability problems. Artiﬁcial intelligence 81(1):17 29. Wu, X.-M.; Li, Z.; So, A. M.-C.; Wright, J.; and Chang, S.-F. 2012. Learning with partially absorbing random walks. In Advances in Neural Information Processing Systems 25, 3086 3094. Zhou, Y.; He, J.; and Nie, Q. 2009. A comparative runtime analysis of heuristic algorithms for satisﬁability problems. Artiﬁcial intelligence 173(2):240 257.
+

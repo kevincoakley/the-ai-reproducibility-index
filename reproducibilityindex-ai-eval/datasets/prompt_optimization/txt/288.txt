@@ -1,0 +1,188 @@
+# 288.pdf
+
+Learning Continuous-Time Bayesian Networks in Relational Domains: A Non-Parametric Approach
+
+Shuo Yang School of Informatics and Computing Indiana University Bloomington, IN 47408
+
+Tushar Khot Allen Institute for AI Seattle, WA 98103
+
+Kristian Kersting Department of Computer Science TU Dortmund University Germany
+
+Sriraam Natarajan School of Informatics and Computing Indiana University Bloomington, IN 47408
+
+Many real world applications in medicine, biology, communication networks, web mining, and economics, among others, involve modeling and learning structured stochastic processes that evolve over continuous time. Existing approaches, however, have focused on propositional domains only. Without extensive feature engineering, it is difﬁcult if not impossible to apply them within relational domains where we may have varying number of objects and relations among them. We therefore develop the ﬁrst relational representation called Relational Continuous-Time Bayesian Networks (RCTBNs) that can address this challenge. It features a nonparametric learning method that allows for efﬁciently learning the complex dependencies and their strengths simultaneously from sequence data. Our experimental results demonstrate that RCTBNs can learn as effectively as stateof-the-art approaches for propositional tasks while modeling relational tasks faithfully.
+
+Introduction Modeling structured stochastic processes that evolve over time is an important and challenging task with applications in many ﬁelds ranging from surveillance to activity recognition to reliability monitoring of communication networks to treatment planning in biomedicine. Classical AI solutions such as Dynamic Bayesian networks (Murphy 2002) discretize the time into ﬁxed intervals and perform the modeling on these intervals. While discretization is often indeed reasonable, there are domains such as medicine in which no natural discretization is available; if we discretize time too ﬁnely, the learning problem can quickly become intractable, but if we discretize time too coarsely, we lose information. Therefore it is not surprising that models over ﬁnite spaces but across continuous time have been proposed. The most popular ones fall under the category of Continuous Time Markov Processes. They are described by an initial distribution over the states of the model and a matrix that speciﬁes the rate of transition between states. Its successor, Continuous-Time Bayesian Networks (CTBNs) make the problem more tractable by factorizing the rate matrix so that conditional independencies can be exploited (Nodelman, Shelton, and Koller 2002). The models can be learned
+
+Copyright c 2016, Association for the Advancement of Artiﬁcial Intelligence (www.aaai.org). All rights reserved.
+
+efﬁciently from data, see e.g. (Weiss, Natarajan, and Page 2012). Without extensive feature engineering, however, it is difﬁcult if not impossible to apply CTBNs to relational domains, in which e.g. there is a varying number of heterogeneous objects and relations among them. Many of today s datasets, however, are inherently relational and have no natural timeslices. Consider an Electronic Health Record (EHR). It typically contains demographic information, prescription history, lab tests, diagnoses, along with imaging data and possibly in the near future, genetic (SNPs) data as well. Another example is the human-to-X communication network where users typically call many different people, use a multitude of apps, take pictures, listen to music, and so on. Statistical Relational Learning (SRL) has been proven successful in such domains by combining the power of ﬁrst-order logic and probability (Getoor and Taskar 2007). As far as we are aware, there are no continuous-time SRL approaches. It is possible to model relational CTBNs in CTPPL (Pfeffer 2009), a general purpose probabilistic programming language for processes over continuous time. However, the use of a relational language allows us to develop a more powerful structure learning approach. Consequently, we develop Relational Continuous-Time Bayesian Networks (RCTBNs). They extend SRL towards modeling in continuous time by lifting CTBNs to relational data. The syntax and semantics are based on Bayesian Logic Programs (BLP) (Kersting and De Raedt 2002), and the use of the logical notation allows for an expressive representation that does not ﬁx the number of features in advance yet results in a homogeneous process. Although already interesting on its own, we go one step further. Based on Friedman s functional-gradient boosting (Friedman 2001), we develop a non-parametric learning approach for RCTBNs that simultaneously learns the dependencies between the trajectories in the data and the parameters that quantify these dependencies. Our extensive experimental evaluation demonstrates that RCTBNs are comparable to state-of-theart methods on propositional data but can handle relations faithfully, where propositional methods either fail or need to be engineered speciﬁcally for each task. To summarize, we make the following key contributions: (1) We present the ﬁrst continuous-time relational model. (2) We develop a non-parametric learning algorithm for learning these models. (3) We prove the convergence properties
+
+Proceedings of the Thirtieth AAAI Conference on Artificial Intelligence (AAAI-16)
+
+of our algorithm. (4) Finally, we show that our algorithm can even model propositional data created by other methods effectively while faithfully modeling relational data. We proceed as follows. After brieﬂy reviewing CTBNs, we lift them to the relational case and prove that the resulting RCTBNs are homogeneous. We then show how to learn RCTBNs from data and prove convergence. Before concluding, we present our experimental results.
+
+While we will introduce relational concepts on-the-ﬂy, let us brieﬂy review CTBNs and functional gradient boosting.
+
+Continuous Time Bayesian Networks (CTBNs)
+
+As mentioned earlier, although Dynamic Bayesian Networks (DBNs) can be effective temporal models, they require discretization of time to speciﬁc slots and cannot answer queries outside these discretizations. Naturally, the question is, what rate should the DBNs use if the events all occur at distinct paces? An obvious way is to model the system at the shortest possible period (i.e. highest changing rate). However, this can lead to an increased computational cost for inference, even an exponential explosion when performing inference tasks over time. Continuous time Markov processes (CTMPs) (El-Hay et al. 2006) avoid the requirement for choosing the sampling rate by modeling the time continuously. However, since it models the transition distributions over the joint states of all variables, the size of the CTMP intensity matrix increases exponentially in the number of variables. With the forte of compact representation carried over from BNs, CTBNs (Nodelman, Shelton, and Koller 2002) model the continuous time process as the CTMP family does, but use a factored representation that compactly models joint distributions. Following the conventional notations in BNs (Pearl 1988), we use X = {X1, X2, ..., Xn} to denote the collection of random variables, but now each Xi is not a discrete-valued variable but a process variable indexed by time t [0, ). More precisely, xi(t) denotes the value of Xi at time t. Accordingly, the instantiation of the parents of Xi at time t is represented as Pa Xi(t). The instantiation of a particular set of values of X(t) for all t is called a trajectory. The key difference to BNs is the use of conditional intensity matrices (CIMs) instead of conditional probability distributions. Recall that BNs use parameters P(Xi|paj i) which indicates the conditional distributions of Xi given its parents taking the jth conﬁguration. Since CTBNs model the distribution over the variable s trajectories, a CIM induces a distribution over the dynamics of Xi(t) given the values of Pa(Xi) at time t (denoted by paj i), which is deﬁned as:
+
+QXi|paj i =
+
+qx1 i |paj i qx1 i x2 i |paj i qx1 i x ri i |paj i qx2 i x1 i |paj i qx2 i |paj i qx2 i x ri i |paj i ... ... ... ... qx ri i x1 i |paj i qx ri i x2 i |paj i qx ri i |paj i
+
+where ri denotes the number of states the discrete variable Xi can take, qxk i |paj i =
+
+k =k qxk i xk i |paj i and qxk i |paj i ,
+
+qxk i xk i |paj i 0. It is factored into two components: q Xi, an exponential distribution over when the next transition will occur, and θXi = q Xk i Xk i /q Xk i (k = k), a multinomial distribution over the next state. For example, θx1 i x2 i |paj i is the probability of Xi transitioning from state 1 to state 2 given its parents value, paj i. If Xi is in state k, it would stay in this state for an amount of time that is exponentially distributed with parameter qxk i |paj i , given its parents value is paj i. The expected time to transition is Et = 1/qxk i |paj i . Upon transitioning, Xi shifts from its k-th state to k -th state with probability qxk i xk i |paj i /qxk i |paj i . For details, we refer to ﬁrst CTBN work (Nodelman, Shelton, and Koller 2002). Instead of a single probability distribution for Xi given a speciﬁc instantiation of its parents as in BNs, CTBNs have one CIM for every conﬁguration of its parent set. Since the number of conﬁgurations of Pa(Xi) equals to vi =
+
+Xt Pa(Xi) rt, there are vi conditional intensity matrices for Xi in a CTBN model, and each CIM has ri ri parameters. Because of the constraint qxk i |paj i =
+
+k =k qxk i xk i |paj i , the total number of independent parameters for a CTBN model over set X is
+
+Xi X vi(ri ri ri). For an individual variable Xi, its trajectory can be viewed as a conditional Markov process, which is inhomogeneous, because the intensities vary with time. It is worth noting that the CIM is not a direct function of time but rather a function of the current values of its parent variables, which also evolve with time. However, the global process of the variable set X is a homogeneous Markov process. In fact, any CTBN can be converted to a homogeneous Markov process by amalgamations (Nodelman 2007) over all its CIMs into a joint intensity matrix. Simply put, amalgamations are the summation over the expansions of all the CIMs over the entire variable set. Within the joint intensity matrix, all intensities corresponding to two simultaneous changes are zero because both variables cannot transit at the same instant. Finally, indeed it is sufﬁcient to construct a CTBN with two components: the initial distribution (denoted as P 0 X) which is speciﬁed as a Bayesian network B over X and a continuous transition model, speciﬁed by: i). a directed graph G similar as a BN frame but possibly with cycles; ii). a set of CIMs QX|Pa(X), for each variable Xi X.
+
+(Relational) Functional Gradient Boosting
+
+For learning RCTBNs, we will make use of (relational) functional gradient boosting. The standard gradient ascent approach starts with initial parameters θ0 and iteratively adds the gradient (Δi) of an objective function w.r.t. θi. Friedman(2001) proposed an alternate approach called functional gradient boosting where the objective function is represented using a regression function ψ over the examples x and the gradients are derived with respect to ψ(x). The key idea behind this approach is that, instead of computing the overall gradient, the gradients are approximated by computing them for each example. Each gradient term (Δm) is a set of a training example and a regression value given by the gradient w.r.t ψm(xi), i.e., < xi, Δm(xi) = LL(x) ψm(xi) >.
+
+To generalize from these regression examples, a regression function ˆψm (generally regression tree) is learned to ﬁt to the gradients . The ﬁnal model ψm = ψ0 + ˆψ1 + + ˆψm is a sum over these regression trees. This work has been extended to relational models (Natarajan et al. 2012; Karwath, Kersting, and Landwehr 2008; Sutton et al. 2000; Natarajan et al. 2011) by replacing the propositional trees with relational regression trees (Blockeel and Raedt 1998). If we assume the probability of an example (yi) given its parents/neighbors(xi) as a sigmoid of ψ, the functional gradient of each example xi, yi w.r.t ψ is
+
+log P(yi; xi) ψ(yi = 1; xi) = I(yi = 1; xi) P(yi = 1; xi)
+
+where I is the indicator function that is 1 if yi = 1 and 0 otherwise. The expression is simply the adjustment required to match the predicted probability with the true label of the example. If the example is positive and the predicted probability is smaller than 1, this gradient is positive indicating that the predicted probability should move towards 1. Conversely, if the example is negative and the predicted probability is larger than 0, the gradient is negative, driving the value the other way.
+
+Relational CTBNs We now introduce Relational CTBNs (RCTBNs) and then develop an efﬁcient learning approach for them.
+
+Syntax and Semantics Consider the following motivating example. It is well known that the probability of developing type 2 diabetes (a hereditary disease) increases with age. Its trajectory can be modeled by CTBNs based on the expected transition time learned from data. Due to the genetic disposition, the transition probability of a person s diabetes status depends not only on his/her behavior but also on trajectories of his/her family members diabetes status. These are in turn dynamic processes. To model relations over time faithfully, we adapt ﬁrst-order logic syntax. For example, we model the family dependency using two (temporal) predicates
+
+domain(Diabetes/2, discrete, [true, false]) domain(Family Member/2, discrete, [true, false])
+
+The domain representation of Diabetes/2 can be interpreted as a predicate that has two arguments the ﬁrst argument running over persons and the second argument denoting the continuous time. As a binary predicate, Diabetes takes discrete values of true/false. Family Member is a binary relation between two persons and is not temporal. Hence, it does not have time as a parameter. To state that Mary does not have diabetes initially, we use Diabetes(mary, t0). 1. To denote that she gets diabetes at time ti, we use Diabetes(mary, ti). . Family Member(x, y) denotes that x is a family member of y. A sample data set could just be:
+
+1 and are values that we denote explicitly as against negatives in FOL. This is merely for notational simplicity.
+
+Training examples Background Knowledge Diabetes(mary, t0). Family Member(ann, mary). Diabetes(ann, t2). Family Member(eve, mary). Diabetes(tom, t3). Family Member(ian, tom). Diabetes(john, t4). Family Member(jack, bob). Family Member(bob, mary). Family Member(tom, mary).
+
+Now, consider the following (probabilistic) rule:
+
+x, t1, y, t, Diabetes(x, t1) Family Member(y, x) Diabetes(y, t) t1 < t < t2
+
+P(Diabetes(x, t2) ) = 1 e q1(t2 t)
+
+It states that for all the persons (x) who do not have diabetes at time t1, if one of his/her family members (y) develops diabetes at t > t1, then the probability that x will have diabetes at time t2 follows the exponential distribution speciﬁed at the end of the rule (with parameter q1). Another rule is:
+
+x, t1, y, t, Diabetes(x, t1) Family Member(y, x) Diabetes(y, t) t1 < t < t2
+
+P(Diabetes(x, t2) ) = 1 e q2(t2 t1)
+
+This rule contains different conditions from the ﬁrst rule and says that if no family members develop diabetes in the time interval t1 to t2, the probability that the person will have diabetes is an exponential distribution with parameter q2. It is clear that, if we had used a propositional CTBN, the dimension of this feature space (the number of CIMs) would be exponential in the number of family members the individual could have. In turn, when the data set is rich in Family Member relationships, this can greatly deteriorate the learning efﬁciency as observed by Weiss et.al(2012). Hence, following the standard observations inside SRL (Getoor and Taskar 2007), we exploit the ability to tie parameters using logic. More formally: Deﬁnition A RCTBN clause consists of two components: a ﬁrst-order horn clause that deﬁnes the effect of a set of inﬂuencing predicates on a target predicate and a conditional intensity matrix (CIM) that models the probability of transition of the target given the inﬂuences. Deﬁnition A RCTBN program2 is a set of RCTBN clauses. Note that there could be multiple clauses with the same head, indicating the target trajectory depends on multiple parent trajectories. Second, since we are in the relational setting, there can be many instances that satisfy a single rule for a single target. For instance, in the above rule, there can be multiple family members (i.e., several instances of y) for the current person x and there can be multiple rules for predicting onset of diabetes. One is tempted to use various combining rules, see e.g. (Natarajan et al. 2009), for combining the different distributions from multiple clauses. However, for RCTBNs, the default amalgamation operation is sufﬁcient to guarantee a homogeneous Markov process.
+
+2This is akin to Bayesian Logic Programs (Kersting and De Raedt 2002). Whereas, in the case of BLPs, a probabilistic clause consists of a ﬁrst-order logic clause and a probability distribution associated with it, RCTBNs have a conditional intensity matrix associated with every clause, and the predicates are indexed by time.
+
+Theorem 1. Given a set of CIMs associated with multiple RCTBN clauses, the amalgamation operation on the CIMs will result in a consistent homogeneous Markov process. The amalgamation operation is equivalent to applying the Noisy Or combining rule to these RCTBN clauses.
+
+The intuition is that the amalgamation process is additive in the parameters. Similarly, we can show that the Noisy Or operation on the exponential distribution adds the conditional intensities as well. That is, simple addition of the conditional intensities is our default combination function for the intensities (this is equivalent to applying Noisy-Or combining rule to independent transition probabilities). Nevertheless, developing equivalents of other combination functions such as weighted-mean and Noisy-And (Natarajan et al. 2009) remains an interesting direction for future research. Moreover, aggregators as used in other SRL models such as Probabilistic Relational Models (Getoor et al. 2001) can also be adopted easily in our learning formalism by allowing the search to consider aggregators of certain predicates. Finally, it is interesting to note that unlike the directed model case of SRL models (for example BLPs), there is no necessity for explicitly checking for cycles. This is due to the fundamental assumption of the CTBN model: two variables cannot transition out of their current state at the same instant. So, the arcs in the transition model represent the dependencies over the trajectories, which always point from the previous time towards the current time. More precisely, Xi Xj in the transition model means Xi(t) Xj(t + t) and Xj(t) Xi(t + t). Note that t could be different in these two relations as, unlike DBNs which have a predeﬁned sampling rate before learning the model, CTBNs model transitions over continuous time. Thus, a target variable could transit anytime based on a speciﬁc CIM during the period after the parent set changes into its current joint state and before any of them transits out of the current state. As there are no cycles in a BN within any single time slice, chain rule of BNs holds in CTBNs.
+
+Learning RCTBNs
+
+We now develop a non-parametric approach for learning RCTBNs from data. Note that if the training data is complete, then during the entire trajectory of X, the values of Pa(X) are known. In turn, it is explicit at any time point which conditional intensity matrix is dominating the dynamics of X. Thus, the likelihood of the parameters can be decomposed into the product of the likelihood of the individual parameters (Nodelman, Shelton, and Koller 2003). This parameter modularity along with the structure modularity of CTBNs allow the parameters of CTBNs to be learned locally. Besides, we notice that the likelihood function is also decomposable over individual transitions along the trajectories because of the memoryless property of the exponential distribution. These lay out the theoretical foundation for applying the non-parametric RFGB approach. Note that each training example is a segment of a trajectory that includes not more than one transition of the target predicate. For example, Figure 1 shows the trajectories of Blood Pressure(BP), Diabetes and CV D for patient
+
+Examples Facts CV D(John, t0). BP(John, t0, low). CV D(John, t1). Diabetes(John, t0, false). CV D(John, t2). BP(John, t1, high). CV D(John, t3). BP(John, t2, low). CV D(John, t4). Diabetes(John, t3, true). CV D(John, t5). BP(John, t4, high). CV D(John, t6). BP(John, t6, low).
+
+Figure 1: Example trajectories of John.
+
+John. Let us assume that the goal is to predict the transition of CV D from low to high. As can be observed, every feature/predicate transits at different time points (fundamental assumption of CTBNs). This can be represented in a logical notation as we show in the bottom half of Figure 1. Now, we ﬁrst deﬁne the transition distribution from the perspective of each segment:
+
+positive examples (xk i xk i ) : P(xk i xk i |paj i) = 1 exp qxk i |paj i T[xk i xk i |paj i] qxk i xk i |paj i qxk i |paj i negative examples (xk i xk i ) : P(xk i xk i |paj i) = 1 exp qxk i |paj i T[xk i xk i |paj i] qxk i xk i |paj i qxk i |paj i negative examples (xk i xk i ) : P(xk i xk i |paj i) = exp qxk i |paj i T[xk i xk i |paj i]
+
+where T[xk i xk i |paj i] is the residence time of Xi starting from being in its k-th state till transiting to its k -th state given its parents being in their j-th joint state. We deﬁne the function value ϕxk i xk i |paj i ( , ) such that
+
+qxk i xk i |paj i = e ϕxk i xk i |paj i [0, ). Also observe that since qxk i xk i |paj i monotonically increases with ϕxk i xk i |paj i , optimization w.r.t. qxk i xk i |paj i for CTBNs could be addressed by maximizing the loglikelihood function w.r.t. ϕxk i xk i |paj i . To summarize, instead of maximizing the likelihood function by calculating the sufﬁcient statistics ˆT[xk i |paj i], the total amount of time that Xi = xk i while Pa(Xi) = paj i, and M[xk i xk i |paj i], the total number of transitions aggregated over the trajectories (Nodelman, Shelton, and Koller 2003), we optimize the global loglikelihood function by maximizing the individual likelihood of all the segments each of which has a weight (i.e. ϕxk i xk i |paj i ) attached to it. In the case of binary valued target predicates, the target variable has to transit to the other state upon transiting out of the current state, so qxk i xk i |paj i (k = k) = qxk i |paj i , hence
+
+e ϕxk i xk i |paj i (k = k) = e ϕxk i |paj i , and the negative examples
+
+now only contain one case where no transition happened. So, the gradient function could be derived as:
+
+LL ϕxk i xk i |paj i = LL qxk i xk i |paj i e ϕxk i xk i |paj i
+
+positive examples (xk i xk i ) :
+
+ϕ xk i |paj i T [xk i xk i |paj i ] e
+
+ϕ xk i |paj i T [xk i xk i |paj i ]
+
+ϕ xk i |paj i T [xk i xk i |paj i ]
+
+negative examples (xk i xk i ) : T[xk i xk i |paj i] exp(ϕxk i xk i |paj i )
+
+= e ϕxk i |paj i T[xk i xk i |paj i]
+
+Based on its deﬁnition in (1), the transition probability for positive examples: prob+ = 1 exp( e ϕxk i |paj i T[xk i xk i |paj i]), so the gradients function can be represented in the terms of prob+ as:
+
+LL ϕxk i xk i |paj i =
+
+positive examples (xk i xk i ) : (1 prob+) ln(1 prob+)
+
+prob+ negative examples (xk i xk i ) : ln(1 prob+)
+
+This presents the weight updates of the examples in each iteration based on the current model. Plugging (3) into the RFGB results in a convergent learner. More precisely,
+
+Theorem 2. There exist global maxima for the loglikelihood function.
+
+Proof. The Hessian functions of the loglikelihood function w.r.t. ϕxk i xk i |paj i equals to:
+
+positive examples (xk i xk i ) : (prob++ln(1 prob+)) (prob+ 1) ln(1 prob+)
+
+(prob+)2 negative examples (xk i xk i ) : ln(1 prob+)
+
+Since prob+ [0, 1], we could derive the value ranges as: ln(1 prob+) ( , 0], (prob+ + ln(1 prob+)) ( , 0], prob+ 1 [ 1, 0], and (prob+)2 [0, 1], hence the Hessian function w.r.t. ϕxk i xk i |paj i would always be nonpositive for any ϕxk i xk i |paj i . So, the loglikelihood is a concave function of ϕxk i xk i |paj i , which has global maxima.
+
+Theorem 3. RFGB for CTBNs converges when the predictions reach the true values. In other words, RFGB for CTBNs will converge to global maxima.
+
+Proof. For positive examples, let a = 1 prob+, based on (3) and L Hˆopital s rule, lim prob+ 1 + equals to
+
+lim a 0+ a ln a
+
+1 a = lim a 0+ ln a 1 1
+
+a = lim a 0+ 1/a 1/a2 = 0+
+
+Algorithm 1 RCTBN-RFGB: RFGB for RCTBNs
+
+1: function RCTBNBOOST(TP, OP) 2: for CT in TP do Iterate through target predicates 3: ϕCT 0 := Initial function Empty tree 4: for 1 m M do M gradient steps 5: Tr := Gen Examples(CT, ϕCT m 1, OP) 6: Generate examples 7: ΔCT m := Fit Rel Regression Tree(Tr, OP) 8: Fit trees to gradients 9: ϕCT m := ϕCT m 1 + ΔCT m Update model 10: end for 11: end for 12: end function
+
+Algorithm 2 Example generation for RCTBNs
+
+1: function GENEXAMPLES(CT, ϕ, OP) 2: Tr := 3: for tri OP do Iterate over all transitions in OP 4: Compute the residence time T of the target predicate 5: Compute prob+ = f(T, ϕ) Transition probability 6: if tri CT then 7: Δ(tri) = (1 prob+) ln(1 prob+)
+
+prob+ 8: Compute gradient of positive example 9: else 10: Δ(tri) = ln(1 prob+) 11: Compute gradient of negative example 12: end if 13: Tr := Tr < tri, Δ(tri) > 14: Update relational regression examples 15: end for 16: return Tr Return regression examples 17: end function
+
+For negative examples,
+
+lim prob+ 0 = lim prob+ 0 ln(1 prob+) = 0
+
+As shown above, + [0, + ) and converges when the prediction equals the true value of positives (i.e. prob+ = 1) while ( , 0] and converges when the prediction equals the true value of negatives (i.e. prob+ = 0).
+
+The algorithm for learning RCTBNs is summarized in Alg. 1, where we use OP to denote observed predicates, TP to denote the set of target predicate transitions that we are interested in and CT, the current target transition (for example, low to high of CVD). In each gradient step, we ﬁrst generate examples (denoted as Tr) based on the current ϕ function. We use standard off-the-shelf relational regression tree learning approaches (Blockeel and Raedt 1998) to get a regression tree that ﬁts these gradients Tr (function Fit Rel Regression Tree). Then, we add the learned tree ΔCT m to the model and repeat this process. The examples are generated using Alg. 2. Since any non-transition can be used to generate a negative example, we can potentially have inﬁnite negative examples (for every time point). To prevent skew and scalability issues, we generate negative examples only at time points when a certain predicate other than the target predicate has a transition. Algorithmically, we iterate over all the transitions in the trajectories. If the transition is
+
+Figure 2: Left three columns, propositional domains (Q1): The results show no statistically signiﬁcant difference between RCTBNs and state-of-the-art methods. Right column, relational experiment (Q2): (Upper frame) RCTBN model of CVD. (Bottom frame) The results show that RCTBNs can capture relations faithfully. As there is no continuous time relational model, the results are compared against ground truth . Note that the ground truth does not have AUC = 1.0 because when we generated the data using forward sampling, the values are sampled based on the transition intensity calculated by P = 1 e q t. The AUC of ground truth is calculated based on these generating transition probabilities instead of the determinant values (i.e. 0 for positive examples and 1 for negative examples).
+
+over the target predicate, we generate a regression example using the gradients for positive examples from (3). If the target predicate does not transit in this segment, we treat it as a negative example, and compute the gradient accordingly.
+
+Experiments Our intention is to investigate whether RCTBNs truly generalize CTBNs to relational domains by addressing the following two questions: (Q1) How does RCTBN compare to CTBNs on propositional domains? (Q2) Can RCTBN-RFGB learn relational models faithfully where CTBNs would fail or need extensive feature engineering ? To this aim we evaluated RCTBN-RFGB on propositional and relational data sets and compared it to state-ofthe-art where possible. More precisely, we employed three standard CTBN datasets from prior literature, i.e. the Drug model (Nodelman, Shelton, and Koller 2003), Multi Health model (Weiss, Natarajan, and Page 2012) and S100 model (Weiss, Natarajan, and Page 2012). In the drug domain, the data is generated for length of 10, the target predicate is Joint Pain(X, T) and other variables include the trajectories of Eating, Fullstomach, Hungry, Uptake, Concentration, Barometer, and Drowsy. The Multi Health data has the target predicate Atherosclerosis(X, T) and trajectories of Gender, Smoking, Age, Glucose, BMI, BP, Chest Pain, Abnormal ECG, MI, Troponin,
+
+Thrombolytic Therapy, Arrhythmia, Stroke, and HDL, for a length of 100. The S100 domain has 100 binary valued trajectories of length 2 and the target is S100(X, T). We compared RCTBN-RFGB learning approach with the state-of-the-art propositional CTBN learning approachmf CTBN (Weiss, Natarajan, and Page 2012) on these data. Note that these are specialized domains created by the authors of the respective papers (Nodelman et al. for Drug and Weiss et al. for Multi Health and S100). Our goal is to demonstrate that even for data that are not created synthetically by our model, we can still learn a comparably accurate model from them. Moreover, our formalism can handle structured inputs/outputs while these prior work cannot handle them without signiﬁcant feature engineering. We ran 5-fold cross validation to generate the learning curve of the loglikelihood and AUC-ROC on the test set. (Q1) RCTBN compares well to CTBN on propositional domains: As the left three columns in Figure 2 show, our method is comparable (no statistically signiﬁcant difference at p=0.05) to the best propositional method i.e. mf CTBN on data created by mf CTBN model. This answers (Q1) afﬁrmatively RCTBN is comparable to state-of-the-art algorithms for modeling propositional dynamic processes. (Q2) RCTBN can capture relations faithfully where CTBNs would fail or need extensive engineering: The relational data is generated by a cardiovascular disease(CVD) model shown in Figure 2(right column, top) over a duration of 50 years. We used a latent variable, Healthy(X) to generate the transition patterns of dietary and exercise habit for individuals with healthy/unhealthy lifestyle. CV D(X, T) is
+
+our target predicate whose CIMs are conditioned on both the features related to the target individual and the CVD status of his/her parents. We used forward sampling (Nodelman 2007) to generate 200 trajectories for individuals whose parents are absent in the data (i.e. sample their CVD transitions based on CIMs conditioned only on white parent nodes in Figure 2(right, top)) and 200 trajectories for individuals who have one or both parents in the data (CIMs conditioned on white and blue parent nodes in Figure 2(right, top)). For this dataset, we present the results averaged over 5 runs compared against the ground truth in Figure 2 (right column, bottom). As can be observed, our approach is comparable to the ground truth. A more compelling result is that we are able to retrieve the structure of the CVD predicate, i.e., the learned tree includes the CVD status of the parents. This answers (Q2) afﬁrmatively, i.e., our proposed approach does model relations faithfully3.
+
+We proposed the ﬁrst relational model that can faithfully model continuous time. Our model is inspired from the successes in the CTBNs and the SRL communities. Besides, we adapt and reﬁne the leading learning algorithm for SRL models to the temporal case. The key innovation is that the conditional intensity is deﬁned as a monotonic function of the RFBG function value, hence, maximizing w.r.t. function values can maximize the loglikelihood of the trajectories. Our resulting algorithm is non-parametric and can learn the dependencies and the parameters together. Our initial results are promising and show that we can indeed recover the original structure and faithfully model the relational trajectories. Our current learning approach is discriminative and we are only learning for a single query. Extending this to generative learning and modeling jointly over multiple predicates is our next step. More applications of the algorithm to complex tasks such as Electronic Health Records, gene experimental databases, network ﬂow modeling, and monitoring the reliability of human-to-X communication systems, among others, with asynchronous events are exciting directions. Adaptation of different types of combination functions is another important direction. Finally, improving inference is essential to scale up our learning algorithm to a large number of tasks and is also an interesting direction for future research.
+
+Acknowledgments SY and SN gratefully acknowledge National Science foundation grant no. IIS-1343940. KK acknowledges the support of the DFG Collaborative Research Center SFB 876, project B4. The authors would like to thank David Page and Jeremy Weiss for their inputs, Jeremy Weiss for the mf CTBN code and inputs, and Christoph Ide for the discussion on communication networks.
+
+3Note that our work is the ﬁrst dynamic relational model to handle continuous time, see also the discussion in the introduction. Other formalisms exist to handle continuous variables but not continuous time which in our case is not a variable by itself but rather an argument of all the predicates. Hence, our relational baseline is the ground truth.
+
+References Blockeel, H., and Raedt, L. D. 1998. Top-Down Induction of First-Order Logical Decision Trees. Artif. Intell. 101(12):285 297. El-Hay, T.; Friedman, N.; Koller, D.; and Kupferman, R. 2006. Continuous Time Markov Networks. In UAI. Friedman, J. 2001. Greedy function approximation: A gradient boosting machine. Annals of Statistics 29. Getoor, L., and Taskar, B. 2007. Introduction to Statistical Relational Learning. Adaptive computation and machine learning. MIT Press. Getoor, L.; Friedman, N.; Koller, D.; and Pfeffer, A. 2001. Learning probabilistic relational models. In Dzeroski, S., and Lavrac, N., eds., Relational Data Mining. Springer Verlag. Karwath, A.; Kersting, K.; and Landwehr, N. 2008. Boosting relational sequence alignments. In ICDM. Kersting, K., and De Raedt, L. 2002. Basic Principles of Learning Bayesian Logic Programs. Technical report, Institute for Computer Science, University of Freiburg. Murphy, K. 2002. Dynamic Bayesian Networks: Representation, Inference and Learning. Ph.D. Dissertation, UC Berkeley, Computer Science Division. Natarajan, S.; Tadepalli, P.; Dietterich, T. G.; and Fern, A. 2009. Learning ﬁrst-order probabilistic models with combining rules. Annals of Mathematics and AI. Natarajan, S.; Joshi, S.; Tadepalli, P.; Kristian, K.; and Shavlik, J. 2011. Imitation learning in relational domains: A functional-gradient boosting approach. In IJCAI. Natarajan, S.; Khot, T.; Kersting, K.; Guttmann, B.; and Shavlik, J. 2012. Gradient-based boosting for statistical relational learning: The relational dependency network case. Machine Learning. Nodelman, U.; Shelton, C.; and Koller, D. 2002. Continuous Time Bayesian Networks. In Proceedings of the Eighteenth Conference on Uncertainty in Artiﬁcial Intelligence (UAI), 378 387. Nodelman, U.; Shelton, C.; and Koller, D. 2003. Learning Continuous Time Bayesian Networks. In Proc. Nineteenth Conference on Uncertainty in Artiﬁcial Intelligence (UAI), 451 458. Nodelman, U. 2007. Continuous Time Bayesian Networks. Ph.D. Dissertation, Stanford University. Pearl, J. 1988. Probabilistic reasoning in intelligent systems: Networks of plausible inference. Morgan Kaufmann Publishers Inc. Pfeffer, A. 2009. CTPPL: A continuous time probabilistic programming language. In Proceedings of the 21st International Joint Conference on Artiﬁcial Intelligence (IJCAI), 1943 1950. Sutton, R.; Mc Allester, D.; Singh, S.; and Mansour, Y. 2000. Policy gradient methods for reinforcement learning with function approximation. In NIPS. Weiss, J. C.; Natarajan, S.; and Page, D. 2012. Multiplicative Forests for Continuous-Time Processes. In NIPS, 467 475.
+

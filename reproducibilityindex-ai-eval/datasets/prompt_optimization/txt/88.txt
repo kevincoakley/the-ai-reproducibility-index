@@ -1,0 +1,342 @@
+# 88.pdf
+
+Contextual Symmetries in Probabilistic Graphical Models
+
+Ankit Anand Indian Institute of Technology, Delhi
+
+ankit.anand@cse.iitd.ac.in
+
+Aditya Grover Stanford University adityag@cs.stanford.edu
+
+Mausam and Parag Singla Indian Institute of Technology, Delhi
+
+{mausam,parags}@cse.iitd.ac.in
+
+An important approach for efﬁcient inference in probabilistic graphical models exploits symmetries among objects in the domain. Symmetric variables (states) are collapsed into meta-variables (metastates) and inference algorithms are run over the lifted graphical model instead of the ﬂat one. Our paper extends existing deﬁnitions of symmetry by introducing the novel notion of contextual symmetry. Two states that are not globally symmetric, can be contextually symmetric under some speciﬁc assignment to a subset of variables, referred to as the context variables. Contextual symmetry subsumes previous symmetry deﬁnitions and can represent a large class of symmetries not representable earlier. We show how to compute contextual symmetries by reducing it to the problem of graph isomorphism. We extend previous work on exploiting symmetries in the MCMC framework to the case of contextual symmetries. Our experiments on several domains of interest demonstrate that exploiting contextual symmetries can result in signiﬁcant computational gains.
+
+1 Introduction
+
+An important approach for efﬁcient inference in probabilistic graphical models exploits symmetries in the underlying domain. It is especially useful for statistical relational learning models such as Markov logic networks [Richardson and Domingos, 2006], which exhibit repeated sub-structures many objects are indistinguishable from each other and their associated relations have identical probability distributions. Lifted inference algorithms (see [Kimmig et al., 2015] for a survey) exploit this phenomenon by grouping symmetric states (variables) into meta-states (meta-variables) and performing inference in this reduced (lifted) graphical model.
+
+Early approaches to lifted inference devised ﬁrst order extensions of propositional inference algorithms. These include approaches for lifting exact inference algorithms such as variable elimination [Poole, 2003; de Salvo Braz et al., 2005], weighted model counting [Gogate and Domingos, 2011], knowledge compilation [Van den Broeck et al., 2011], as
+
+well as lifting approximate algorithms such as belief propagation [Singla and Domingos, 2008; Kersting et al., 2009; Singla et al., 2014], Gibbs sampling [Venugopal and Gogate, 2012] and importance sampling [Gogate et al., 2012]. In all these approaches, the lifting technique is tied to the speciﬁc algorithm being considered. More recently, another line of work [Jha et al., 2010; Bui et al., 2013; Niepert and Van den Broeck, 2014; Sarkhel et al., 2014; Kopp et al., 2015] has started looking at the notion of symmetry independent of the inference technique. In several cases, these symmetries are compactly represented using permutation groups. The computed symmetries have been used downstream for lifting existing algorithms such as variational inference [Bui et al., 2013], (integer) linear programming [Noessner et al., 2013; Mladenov et al., 2014], and Markov chain Monte Carlo (MCMC) [Niepert, 2012; Van den Broeck and Niepert, 2015], which is our focus.
+
+A key shortcoming of existing algorithms is that they only identify and exploit sets of variables (states) that are symmetric unconditionally. Our goal is to extend the notion of symmetries to contextual symmetries, sets of states that are symmetric under a given context (variable-value assignment). Our proposal is inspired by the extension of conditional independence to context-sensitive independence [Boutilier et al., 1996], and analogously extends unconditional symmetries to contextual. As our ﬁrst contribution, we develop a formal framework to deﬁne contextual symmetries. We also present an algorithm to compute contextual symmetries by reducing the problem to graph isomorphism.
+
+Figure 1(a) illustrates an example of contextual symmetries. A couple A and B may like to go to a romantic movie. They are somewhat less (equally) likely to go alone compared to when they go together. However if the movie is a thriller, A may be less interested in going by herself, but B may not change his behavior. Hence, A and B are symmetric to each other if the movie is romantic, but not symmetric if the movie is a thriller. We will call the A and B contextually symmetric conditioned on the movie being romantic.
+
+Finally, our paper extends the line of work on Orbital MCMC [Niepert, 2012] a state-of-the-art approach to exploit unconditional symmetries in a generic MCMC framework. Orbital MCMC achieved reduced mixing times compared to Gibbs sampling in domains where such symmetries exist. We design CON-MCMC, an algorithm that uses con-
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+Figure 1: Movie Network a): Contextual Symmetry when Genre is Romantic b) Orbital Symmetry
+
+textual symmetries within the MCMC framework. Our experiments demonstrate that on various interesting domains (relational and propositional), where contextual symmetries may be present, CON-MCMC can yield substantially gains compared to Orbital MCMC and Gibbs Sampling. We also release a reference implementation of CON-MCMC sampler for wider use.1
+
+2 Background
+
+Let X = {X1, . . . , Xn} be a ﬁnite set of discrete random variables. For ease of exposition, we consider Boolean random variables although our analysis extends more generally to n-ary random variables. We denote s 2 {0, 1}n to represent a state. A graphical model G over X can be represented as the set of pairs {fk, wk}m
+
+k=1 where fk is a formula (feature) over a subset of variables in X and wk is the associated weight [Koller and Friedman, 2009]. This is the representation used in several existing models such as Markov logic networks [Domingos and Lowd, 2009].
+
+2.1 Symmetries in Graphical Models
+
+Some states may be symmetric; thus, they will have the same joint probability. This fact can be exploited in inference algorithms. To deﬁne symmetries, we make use of the formalism of automorphism groups, which are generic representations for symmetries between any set of objects. Automorphism groups over graphical models are deﬁned using another algebraic structure called a permutation group.
+
+A permutation is a bijection from the set X onto itself. We use (X) to denote the application of to the element X 2 X. We also overload by denoting (s) as the permutation of a state s in which each component random variable X is permuted using (X).
+
+A permutation group is a set of permutations which contains the identity element, has a unique inverse for every element in the set, and is closed under composition operator.
+
+Following previous work [Niepert, 2012] we deﬁne symmetries and automorphism groups in graphical models as follows:
+
+1https://github.com/dair-iitd/con-mcmc
+
+Deﬁnition 2.1. A symmetry of a graphical model G over the set X is represented as the permutation of the variables in X that maps G back on to itself, i.e. results in the same set of weighted formulas.
+
+Deﬁnition 2.2. An automorphism group of a graphical model G is deﬁned as the permutation group ( ) over G such that each 2 is a symmetry of G.
+
+This deﬁnition of an automorphism group of a graphical model is analogous to that of an automorphism group of an edge-colored graph, where variables in G act as vertices in graph, features act as edges (or hyperedges) and weights act as colors on edges. We next deﬁne an orbit of a state.
+
+Deﬁnition 2.3. The orbit (Γ) of a state s under the automorphism group is deﬁned as all the states that can be reached by applying a symmetry 2 on the variables of s, i.e., Γ (s) = {s0 2 {0, 1}n | 9 2 s.t. (s) = s0}.
+
+Henceforth, we will refer to these unconditional symmetries of a graphical model as orbital symmetries. Let P(s) be the probability distribution deﬁned by model G over the states.
+
+Theorem 2.1. If is an automorphism group of G, then 8s0 2 Γ (s) : P(s) = P(s0), i.e. orbital symmetries of a graphical model are probability preserving transformations.
+
+Therefore, the automorphism group for a graphical model is also referred to as an automorphism group for the underlying probability distribution. The symmetries of a graphical models as deﬁned above can be obtained via solving a graph automorphism problem. Though the problem is not known to be in P or NP-complete,2 efﬁcient solutions can be obtained using the software such as Saucy and Nauty [Darga et al., 2008; Mc Kay and Piperno, 2014].
+
+2.2 Markov chain Monte Carlo
+
+Markov chain Monte Carlo (MCMC) is a popular approach for approximate inference in graphical models. A Markov chain is set up over the state space such that its stationary distribution is the same as the underlying probability distribution. An Orbital Markov chain [Niepert, 2012] exploits the orbital symmetries of a model by setting up a Markov chain combining the original MCMC moves with orbital moves. Let Mo denote an orbital Markov chain and M be the corresponding original Markov chain. Then, given the current state s(t), the next state s(t+1) in Mo is sampled as follows:
+
+original move: sample an intermediate state s0(t+1) from
+
+s(t) based on the transition probability in M.
+
+orbital move: sample a next state s(t+1) uniformly at
+
+random from the orbit Γ (s0(t+1)).
+
+Orbital MCMC converges to the same stationary distribution as the original MCMC and is shown to have signiﬁcantly faster convergence properties.
+
+2A quasipolynomial time algorithm [Babai, 2015] has been proposed recently for the related graph isomorphism problem which remains to be veriﬁed.
+
+3 Contextual Symmetries Our work proposes the novel notion of contextual symmetries symmetries that only hold under a given context. We now extend the deﬁnitions of the previous section to their contextual counterparts. First we deﬁne a context.
+
+Deﬁnition 3.1. A context C is a partial assignment, i.e., a set of pairs (Xi, xi), where Xi 2 X and xi 2 {0, 1}, and no Xi is repeated in the set.
+
+For example, in Figure 1, we can deﬁne a context (Genre, Romantic ). We refer to a context as a single variable context if there is only one element in the context set.
+
+We say that a variable Xi appears in a context if there is a pair (Xi, xi) 2 C. Given a context C, we will use XC to denote the subset of variables of X which appear in C. We will use XC to denote the complement of this set. Given a state s, we will use Xi(s) to denote the value of Xi in state s. We say that a state s is consistent with the context C iff 8(Xi, xi) 2 C we have xi = Xi(s).
+
+In order to deﬁne contextual automorphism, we will need to deﬁne the notion of a reduced model.
+
+Deﬁnition 3.2. Given a graphical model G = {fk, wk}m
+
+k=1, and a context C, the reduced model Gr
+
+C is deﬁned as the new graphical model obtained by substituting Xi = xi in each formula fk for all (Xi, xi) 2 C and keeping the original weights wk.
+
+Note that Gr
+
+C is deﬁned over the set XC. As an example, if the model is represented by the formulas {(P _ Q, w1), (R_Q_S, w2)}, the reduced model under the single variable context {(R, 0)} will be {(P _ Q, w1) and (Q _ S, w2)}. In the factored form representation, reduction by a context corresponds to ﬁxing the values of the context variables in the potential table. E.g., in Figure 1 given the context Romantic , we reduce the factor to the bottom four rows of the potential table where Genre has value Romantic . We are now ready to deﬁne a contextual symmetry of a graphical model.
+
+Deﬁnition 3.3. A contextual symmetry of a graphical model G under context C is represented as a permutation of variables in X s.t. a) (Xi) = Xi, 8Xi 2 XC i.e. variables in the context are mapped to themselves, and b) 9 an orbital symmetry r of the reduced model Gr
+
+C such that (Xi) = r(Xi) 8Xi 2 XC, i.e. mapping of the remaining variables deﬁnes an orbital symmetry of the reduced graphical model under context C.
+
+For example, in Figure 1, let a permutation be: (G) = G, (A) = B, (B) = A. is a contextual symmetry under the context (Genre, Romantic ), but not under the context (Genre, Thriller ).
+
+Deﬁnition 3.4. A contextual automorphism group of a graphical model G under context C is deﬁned as a permutation group ( C) over G, such that each 2 C is a contextual symmetry of G under context C.
+
+Deﬁnition 3.5. The contextual orbit of a state s under the contextual automorphism group C (given the context C) is the set of those states which are consistent with C and can be reached by applying 2 C to s, i.e., Γ C(s) =
+
+{s0 2 {0, 1}n | 9 2 C s.t. (s) = s0 V 8(Xi, xi) 2 C, Xi(s0) = xi}.
+
+Note that s must be consistent with C for it to have a nonempty contextual orbit. Analogous to orbital symmetries, contextual symmetries are also probability preserving.
+
+Theorem 3.1. A contextual symmetry of G under context C = {(Xi, xi)} is probability preserving (P(s) = P( (s))), as long as s is consistent with C.
+
+3.1 Relationship with Related Concepts The set of contextual symmetries subsumes that of orbital symmetries any orbital symmetry is a contextual symmetry under a null context ;. The two notions are even more related, as the following two lemmas show. Let X I
+
+be the set of variables that map onto itself in a permutation , i.e. 8X 2 X I
+
+Lemma 1. An orbital symmetry is a contextual symmetry under a context C if XC X I
+
+Lemma 2. Let V X. If a permutation is a contextual symmetry of G under all possible contexts Ci where XCi = V , then is an orbital symmetry of G.
+
+We now distinguish the notions of context and contextual symmetries from two other related concepts. First, a context is different from evidence. External information in the form of evidence modiﬁes the underlying distribution represented by the graphical model. In contrast, a context has no effect on the underlying distribution.
+
+Second, it might be tempting to confuse contextually symmetric states with contextually independent states [Boutilier et al., 1996]. In the example of Figure 1(a) given Genre= Thriller , A and B are contextually independent, i.e., probability of A does not change depending on B. For this context A and B are non-symmetric. For Genre= Romantic A and B are symmetric but not independent.
+
+Finally, in Section 7, we discuss the relationship between contextual symmetries and the recent notion of conditional decomposability [Niepert and Van den Broeck, 2014].
+
+3.2 Computing contextual symmetries Computing contextual symmetries for G under a context C is equivalent to computing orbital symmetries on the reduced model Gr
+
+k=1. To compute orbital symmetries we adapt the procedure from Niepert [2012]. Following Niepert, we describe the construction when each f r
+
+k is a clause, though it can be extended to the more general case.
+
+Niepert s procedure creates a colored graph, with two nodes corresponding to every variable (one each for the positive and negative state), and one node for every formula f r
+
+k. Edges exist between the positive and negative states of every variable, and also between the formula nodes and the variable nodes (either positive or negative) appearing in the formula. Finally, colors are assigned to nodes based on the following criteria: (a) every positive variable node is assigned a common color, (b) every negative variable node is assigned a different common color, and (c) every unique formula weight wr
+
+k is assigned a new color. The formula nodes f r
+
+k inherit the color associated with their weight wr
+
+This color graph is then passed through a graph isomorphism solver (e.g., Saucy), which computes the automorphism group for Gr
+
+C. This is equivalent to computing contexual automorphism group for G under C: Theorem 3.2. The automorphism group for the color graph of the reduced graphical model Gr
+
+C along with an identity mapping of the context variables gives a contextual automorphism group of G under C.
+
+Note that in case we have any evidence E available, the reduced model over which we induce a colored graph corresponds to Gr
+
+C[E. This is in contrast with original Niepert s procedure, where evidence nodes are not removed from the color graph and instead act as additional formulas for the original graphical model with inﬁnity weights. This elimination of evidence nodes helps discover many more symmetries in the corresponding color graph while still preserving correctness. For example, if the model is represented by formulas {(P _ R, w1), (Q, w1)}, and evidence is ( R), P and Q become symmetric only if R is eliminated from the color graph, and not in Niepert s procedure.
+
+4 Contextual MCMC We now extend the Orbital MCMC algorithm from Section 2.2 so that it can exploit contextual symmetries; our algorithm is named CON-MCMC, and is parameterized by 2 [0, 1). Orbital MCMC reduces mixing times over original MCMC, because it can easily transition between high probability states falling in the same orbit, which may otherwise be separated by low probability regions. Unfortunately, as Figure 1 demonstrates, a domain may have little orbital symmetry, but still important contextual symmetry. CONMCMC( ) exploits these for inference.
+
+We are given a set of context variables V X (more on this later). Let CV denote the set of all possible contexts involving all the variables in V . Overloading the notation, we will use CV (s) to denote the (unique) context in CV consistent with state s. We compute contextual symmetries C under each context C 2 CV using the algorithm from Section 3. We are also given an original regular Markov chain M that converges to the desired probability distribution (s). CONMCMC( ) runs a Contextual Markov Chain Mcon( ) that samples a state s(t+1) from s(t) as follows:
+
+1. Gibbs-orig move: We sample an intermediate state s0(t+1) from the current state s(t) as: (a) with probability (Gibbs): ﬂip a random context variable in s(t) using Gibbs transition probability. (b) with probability 1- (original): make the move from s(t) based on the transition probability in M.
+
+2. con-orbital move: Let C = CV (s0(t+1)) be the context consistent with s0(t+1). Let Γ C(s0(t+1)) denote the contextual orbit of s0(t+1) under the context C. Sample a state s(t+1) uniformly at random from Γ C(s0(t+1)).
+
+When = 0 our algorithm reduces to a direct extension of Orbital MCMC, where in second step, we sample uniformly from a contextual orbit instead of the original orbits. In the more interesting case of > 0, we enable the Markov chain
+
+to move more freely between different contexts using a Gibbs ﬂip over the context variables. This Gibbs transition helps us carry over the effect of symmetries exploited under one context (via the orbital moves in step 2) to others. This can be especially useful when symmetries are unevenly distributed across multiple contexts (as also conﬁrmed by our experiments).
+
+In order to sample a state uniformly at random from a contextual orbit, we use the product replacement algorithm [Pak, 2000] as described and used by Niepert [2012]. Recall that since we are working with contextual permutations, the context variables are mapped to themselves and we are guaranteed to not change the context. Next, we show that CONMCMC( ) converges to the desired stationary distribution (s). We need the following lemma. Lemma 3. Let M1 and M2 be two Markov chains deﬁned over a ﬁnite state space S with transition probability functions P1 and P2, respectively, such that (s) is a stationary distribution for both P1, P2, i.e., (s) = P
+
+r2S (r) Pi(r ! s), i 2 {1, 2}. Further, let M2 be regular. Then, the Markov chain M 0 with the transition function P 0(s ! r) = P1(s ! r) + (1 ) P2(s ! r) is also regular and has a unique stationary distribution (s) for 2 [0, 1).
+
+Let M go( ) refer to the family of Markov chains constructed using only step 1 of our algorithm i.e. no orbital moves. M is regular with the stationary distribution (s). Further, each individual Gibbs ﬂip over a variable satisﬁes stationarity with respect to the underlying distribution (s) [Koller and Friedman, 2009]. Hence, using Lemma 3, M go( ) is regular with (s) as a stationary distribution. Theorem 4. The family of contextual Markov chains M con( ) constructed using CON-MCMC( ) converges to the stationary distribution of original Markov chain M for any choice of context variables V and 2 [0, 1).
+
+Proof. Let (s) be the stationary distribution of M. Since M go( ) is regular it is easy to see that M con( ) is also regular (there is always a non-zero probability of coming back to the same state in an orbital move). Therefore, M con( ) converges to a unique stationary distribution. Then, we only need to show that (s) is the stationary distribution of M con( ). Let S = {0, 1}n denote the set all of all the states. For r, s 2 S, let P go[ ](s ! r) and P con[ ](s ! r) represent the transition probability functions of M go[ ] and M con[ ], respectively. In order to show that M con[ ] also converges to (s), we need to show that:
+
+(r)P con[ ](r ! s) (1)
+
+The RHS of the above equation can be written as:
+
+s02Γ CV (s)(s)
+
+P go[ ](r ! s0) 1 |Γ CV (s)(s)|
+
+s02Γ CV (s)(s)
+
+(r)P go[ ](r ! s0) 1 |Γ CV (s)(s)|
+
+s02Γ CV (s)
+
+(r)P go[ ](r ! s0)
+
+1 |Γ CV (s)(s)|
+
+s02Γ CV (s)
+
+(s0) 1 |Γ CV (s)(s)|
+
+s02Γ CV (s)
+
+(s) 1 |Γ CV (s)(s)|
+
+Here, recall that CV (s) denotes the contextual automorphism group for the (unique) context CV (s) consistent with the state s, and Γ CV (s)(s) denotes the corresponding orbit. Step 1 above follows from the deﬁnition of contextual orbital move. Step 4 follows from the stationarity of M go[ ]. Step 5 follows from the fact that all the states in the same contextual orbit have the same probability (Theorem 3.1).
+
+5 Experimental Evaluation
+
+Our experiments evaluate the use of contextual symmetries for faster inference in graphical models. We compare our approach against Orbital MCMC, which is the only available algorithm that exploits symmetries in a general MCMC framework. We also compare with vanilla Gibbs sampling, which does not exploit any symmetries. We implement CONMCMC( ) as an extension of the original Orbital MCMC implementation3 available in the GAP language [GAP, 2015]. The existing implementation uses Saucy [Darga et al., 2008] for graph isomorphism and Gibbs sampler as the base Markov chain. We experiment on two versions each of two different domains, with context variables pre-speciﬁed. We next describe our domains.
+
+5.1 Domains and Methodology Sports Network: This Markov network models a group of students who may enter a future sport league, which could be for one of two sports, badminton or tennis (modeled as the variable Sport). Each student belongs to one of the dorms on campus. The league accepts both singles as well as doubles entries. For each student X, the domain has a variable for playing singles, SX. For each pairs of students X, Y coming from the same dorm, we have a variable indicating that they will play doubles together, DXY . Multiple students (in the same dorm) train together in training groups, which are different for the two sports. A student s participation in the league for a given sport is (jointly) inﬂuenced by the participation of other students in her training group for that sport. Moreover, if two students decide to play singles, it increases the probability that they may also team up to play doubles independent of their training groups. In this domain, different subsets of students in a dorm (based on their training groups) are symmetrical to each other depending upon Sport, which becomes a natural choice for the context. In our experiments, we use training groups of 5 students and dorms with 25 students each.
+
+3https://code.google.com/archive/p/lifted-mcmc/
+
+Young and Old: This domain is modeled as an MLN and is an extension of the Friends and Smokers (FS) [Singla and Domingos, 2008] network. Y &O has a propositional variable Is Y oung determining whether we are dealing with a population of youngsters or older folks. For every person X in the domain, we have predicates Smokes(X), Cancer(X) and Eats Out(X). We also have the predicate Friends(X, Y ) for every pair of persons. We have rules stating that young persons are more likely to smoke and older people are less likely to smoke. Similarly, we have rules stating that young people are more likely to eat out and old people are less likely to eat out. When the population is young, everyone has the same weight for the smoking rule and slightly different weight (sampled from a Gaussian) for eating out. When the population is old, everyone has a slightly different weight (again sampled from a Gaussian) for smoking and the same weight for eating out. As in the original FS, we have rules stating smoking causes cancer and friends have similar smoking habits. We also have rules stating that cancer and friends variables have low prior probabilities. In this domain, smoking, cancer and friends variables are symmetric to each other when population is young, whereas all eating out variables are symmetric when the population is old. Clearly, Is Y oung is a natural choice for context in this domain.
+
+An important property of both these domains is that different contextual symmetries exist for both assignments of the respective context variables. To test the robustness of CONMCMC we further modify these domains so that contextual symmetries exist only on one of the two assignments of context variable. In Y &O (Single), we give (slightly) different weights to Eats Out(X) variables when Is Y oung is false, i.e., symmetries exist only when Is Y oung is true. In Sports Network (Single), SX variables involved in a training group are symmetric only for tennis; for badminton, each SX in a group behaves (slightly) differently. We refer to these two variations as the Single side versions of the original domains.
+
+For these four domains, we plot run time vs. the KLdivergence between approximate marginal probabilities computed by each algorithm and the true marginals.4 For both Orbital MCMC and CON-MCMC, the time to compute symmetries is included in the run time. For each problem we run 20 iterations of each algorithm and take the mean of the marginals to reduce variance of the measurements. We also plot the 95% conﬁdence intervals. We show CON-MCMC results for = 0 and 0.01, which was chosen based on performance on smaller problem sizes. We perform various control experiments by varying the size of domains, amount of available evidence, marginal posterior probability of the context variable and the value of parameter. All the experiments are run on a quad-core Intel i-7 processor.
+
+5.2 Results Figures 2 and 3 show the representative graphs across multiple domains and varying experimental conditions. We ﬁnd that CON-MCMC(0.01) almost always performs the best or at par with the best of other three algorithms. CONMCMC(0) usually performs better than Gibbs and Orbital
+
+4computed by running a Gibbs sampler for sufﬁciently long time.
+
+Figure 2: (a) CON-MCMC effectiveness increases tremendously with increasing domain sizes. Note that y-axes are on different scales. (c) New orbital symmetries are created with increasing evidence, leading to improved performance of Orbital MCMC. (b, d) Curves for Sports Network (Single) and Y & O (Single) respectively CON-MCMC(0.01) performs the best and vastly outperforms CON-MCMC(0).
+
+MCMC, but its performance can be closer to Gibbs or CONMCMC( ) depending upon the experimental setting. Orbital MCMC does not usually offer much advantage over Gibbs, primarily because these domains don t have many orbital symmetries. For Sports Network, there are no orbital symmetries at all; Orbital MCMC avoids the overhead of the orbital move and performs at par with Gibbs. For Y &O Orbital MCMC ﬁnds a few symmetries, which don t particularly help in reducing mixing time. However, it still incurs the overhead of orbital moves, leading to a signiﬁcantly worse performance compared to Gibbs.
+
+Variation with Domain Size: Figure 2(a) compares the algorithms as we increase the domain size for the Sports network from 50 to 200 students. The overall trends remain similar, i.e., CON-MCMC algorithms outperform Gibbs and Orbital MCMC by huge margins. A closer look reveals that the y-axes are at different scales for the three curves the relative edge of CON-MCMC algorithms increases substantially with larger domain sizes.
+
+Variation with Amount of Evidence: Figure 2(c)) compares the performance of the algorithms as we vary the amount of (random) evidence available from 0% to 60% in the Y &O domain on predicates other than Friends(X, Y ) using a domain size of 50. As earlier, CON-MCMC algorithms outperform others. We observe that the relative gain of CON-MCMC algorithms with Orbital MCMC decreases with increasing evidence (for 30% evidence Orbital MCMC overlaps with Gibbs, for 60% evidence, Orbital MCMC overlaps with CON-MCMC). We believe that this is due the fact that more evidence tends to disconnect the network introducing additional symmetries which can be exploited by Orbital MCMC. Nevertheless, CON-MCMC algorithms perform at least as well as Orbital MCMC for all values of evidence that we tested on.
+
+Variation across Versions of a Domain: Figure 2(b) and 2(d) show the plots for the Single side versions of Sports network and Y &O, respectively. We observe a signiﬁcant difference in the performance of the two CON-MCMC algorithms. The reason is subtle. Since symmetries exist only on one side, that side mixes quickly for CON-MCMC(0); however, the other side does not mix as well, because of lack of symmetries. CON-MCMC( ) for > 0 mitigates this by upsampling the ﬂip of the context variable. This enables the rapid mixing on symmetry side to regularly inﬂuence the nonsymmetry side (via Gibbs move), which leads to a faster mixing on that side too. Nevertheless, CON-MCMC(0) is still able to outperform both Gibbs sampling as well as Orbital MCMC by exploiting the single sided symmetry.
+
+We also observe in the ﬁrst graph of Figure 2(c), that CON-MCMC(0) performs somewhat worse than CONMCMC(0.01). We believe that the reason for performance in this two-sided symmetry domain is similar to the single-sided case. In Y &O, when Is Y oung =true, substantial symmetries may exist due to smoking, cancer and friends variables. However, on the other side, the symmetries are far less (only for eating out variables). This implies that CON-MCMC(0) will have much faster mixing on one side, but not on the other. On the other hand, CON-MCMC(0.01) will upsample context variable ﬂips and allow the stronger symmetry side to inﬂuence the other. In general, CON-MCMC( ) performance is highly robust to varieties of symmetric and asymmetric domains.
+
+Variation with Posterior of Context Variable: We investigate performance on Single-sided domains further by varying the posterior marginal probability of the context variable. Figure 3 shows the results for Sports network (Single) with marginal probability of Sport = tennis varying from 0.09 to 0.91. Note that Sport = tennis side is the side where symmetries exist.
+
+Figure 3: CON-MCMC effectiveness increases in Single Side Symmetry cases as we increase the marginal of context variable to the side having symmetry from 0.09 to 0.91. CON-MCMC(0.01) provides signiﬁcant gains even at very low posterior values. CON-MCMC(0) performance improves with increase in the marginal.
+
+Figure 4: =0.01 and =0.1 work best across both domains. Very high as well as very low values of lead to poor performance.
+
+The graphs show an interesting trend. Even for very low marginals, CON-MCMC(0.01) is able to beneﬁt from one sided symmetries. Since the marginal is low we expect any MCMC algorithm to spend most of its time on the nonsymmetry side. However, CON-MCMC(0.01) will still go back and forth several times between two sides; each ﬂip to symmetry side and back will help in potentially reaching a different region of the state space leading to better mixing on the non-symmetry side.
+
+Not surprisingly, CON-MCMC(0) does not perform as well for low marginals it does not get to switch contexts as often, and ends up mixing slowly on the important, non symmetry side. As marginal of the context variable increases, the relative performance of CON-MCMC(0) improves substantially. As marginal becomes high (0.91), both CON-MCMC samplers end up sampling mostly on the symmetry side, and can reap beneﬁts of symmetries similarly. We also conduct these experiments for the Y &O domain and observe a very similar behavior.
+
+Variation with Parameter: Figure 4 shows the performance of CON-MCMC( ) for different values of in the range 0.001 to 0.5 for both Sports network (single) and Y &O (single) domains. Our algorithm is fairly robust for values of between 0.01 and 0.1. Its performance starts to degrade for very low as well as very high values of . For very low values of , algorithm s behavior approaches that of CONMCMC(0). For very high values of , the algorithm spends too much time ﬂipping the context variable and not enough time exploring the state space, resulting in poor performance.
+
+Overall, we conclude that CON-MCMC(0.01) is robust to various experimental settings and obtains the best results signiﬁcantly outperforming Orbital MCMC and Gibbs. This underscores the importance of our contextual symmetry frame-
+
+work for probabilistic inference.
+
+6 Discussion and Future Work While our work extends the capability of lifted inference to a wider range of settings, it also raises important questions. In many cases, the set V of context variables is known from domain knowledge or domain description especially in relational models. An open question is how to automatically compute a good set V , since trying all possible sets can be prohibitive. We have designed a heuristic approach that greedily chooses the most useful context variable every iteration and adds it to the context set. It uses a few initial rounds of the color passing algorithm [Kersting et al., 2009] to approximate the amount of additional symmetry obtained by making a variable part of the context. More experiments are needed to assess the effectiveness of our approach.
+
+Another important observation is that the set of contextual symmetries may not monotonically increase with increasing context size. This may happen if additional context variables break existing symmetries, since context variables are forced to undergo identity mapping. Then, how do we design algorithms so that their effectiveness monotonically increases with larger contexts in all cases? This is an important direction for future work.
+
+Another question concerns the robustness of performance of symmetry-based inference algorithms. Over the course of our experiments, we tested our algorithms on several domain variations. While in most cases CON-MCMC(0.01) and CON-MCMC(0) performed much better than Gibbs, in rare cases, the performance was worse too. Further investigations revealed two main sources of lower performance.
+
+The ﬁrst and more prominent cause is the trade-off between mixing speed and sampling time. Because all symmetrybased algorithms run an expensive product replacement algorithm [Pak, 2000] to sample from an orbit, next samples for CON-MCMC (and Orbital MCMC) are generated much slower than Gibbs. In domains where symmetries are prevalent, this slower sampling is mitigated by rapid mixing, but in other domains, it could result in a worse performance. An intelligent wrapper that guesses whether to exploit symmetries or not in a given domain will be crucial for developing a robust inference algorithm. The second reason for lower performance is subtle. CON-MCMC( ) is able to exploit contextual symmetries (even single-sided) in a wide variety of settings, but in one situation it can lose to other algo-
+
+rithms. This happens when the context variable has a huge Markov blanket, so much so that one Gibbs move that ﬂips the context variable becomes overbearingly costly. Since CON-MCMC( ) upsamples ﬂips of context variables, this can cause signiﬁcant loss to overall performance, even though the mixing is much faster with respect to number of samples.
+
+Another observation relates to the effect of evidence in a domain. Evidence can both help and hurt symmetries in an inference problem. In some cases, evidence can break existing symmetries and reduce the relative gain of symmetrybased algorithms. In other cases, evidence can break edges and create new symmetries and help them. While in our experiments, we didn t ﬁnd CON-MCMC(0.01) to be ever worse than Gibbs due to additional evidence, such pathological cases can be constructed.
+
+It would be interesting to see how algorithms other than MCMC can beneﬁt from our contextual symmetry framework. In the future, we would also like to explore approximate contextual symmetries that could make our contribution applicable to several other domains, where exact contextual symmetries cannot be found. We would also like to theoretically analyze the mixing time of CON-MCMC.
+
+7 Related Work
+
+Some papers have discussed methods for computing symmetries under a given evidence [Van den Broeck and Darwiche, 2013; Venugopal and Gogate, 2014; Kopp et al., 2015]. As discussed in Section 3.2, the algorithm for computing contextual symmetries is closely related to computing evidencebased symmetries. The main difference is in the way we use these symmetries for downstream inference.
+
+While our general notion of contextual symmetries is novel it has connections to a few recent works. The Rock It system [Noessner et al., 2013] identiﬁes contextual symmetries in a very special case in which the domain theory has a set of disjunctive clauses of a speciﬁc kind gi _ c where each gi is a single literal (or its negation). For this setting, c is a natural context and symmetries among gis can be exploited. Rock It does not provide any general notion beyond this special case. It constructs a reduced ILP for MAP inference instead of marginal inference, as in our case.
+
+There is recent work on exploring connections between the concept of exchangeablility of random variables and tractability of probabilistic inference [Niepert and Van den Broeck, 2014]. Our contextual symmetries can be seen as a generalization of their conditional decomposability to conditional partial decomposability where the sufﬁcient statistics are precisely the contextual orbits. Whereas Niepert and Broeck [2014] primarily focus on developing the theory for conditional decomposability, we propose and additionally connect this with the symmetries present in the structure of a graphical model. Further, unlike them we develop an algorithm to compute these conditional decompositions (contextual symmetries in our case) and show how they can be used in practice for efﬁcient probabilistic inference.
+
+As discussed in Section 1, our work builds upon the recent literature on lifted inference that pre-computes explicit domain symmetries using automorphism groups [Niepert, 2012;
+
+Bui et al., 2013; Van den Broeck and Niepert, 2015] and exploits them for efﬁcient inference. Our work is most closely related to Orbital MCMC [Niepert, 2012]. Our experimental results shows the value of CON-MCMC over Orbital MCMC that does not incorporate contextual symmetries.
+
+Our contextual symmetries are also analogous to conditional symmetries in constraint satisfaction problems (CSPs) [Gent et al., 2005; Walsh, 2006; Gent et al., 2007]. CSP symmetries are called conditional if symmetry groups exist only in a sub-problem of the original CSP, i.e., in a CSP with one or more additional constraints. The CSP problem setting and their actual manifestation in algorithms are quite different from lifted inference, but their deﬁnition and use of conditional symmetries is in the same spirit as ours.
+
+8 Conclusions
+
+We present a novel framework for contextual symmetries in probabilistic graphical models. Contextual symmetries generalize and extend previous notions of orbital symmetry. Given any context, we can efﬁciently compute these symmetries by reducing it to the problem of colored graph isomorphism. While our framework is independent of any inference algorithm, we illustrate its applicability by proposing CON-MCMC, an MCMC approach that exploits contextual symmetries. Our experiments on several domains validate the efﬁcacy of CON-MCMC, where it outperforms existing state-of-the-art techniques for symmetry-based MCMC by wide margins. Finally, we have released a reference implementation of CON-MCMC for wider use by the research community.
+
+Acknowledgements
+
+We are grateful to Mathias Niepert for sharing the code implementation of Orbital MCMC and for answering our queries on the code. We would also like to thank the anonymous reviewers for their comments and feedback. We thank Ritesh Noothigattu for discussions and comments on this research. Ankit Anand is supported by TCS Research Scholars Program. Mausam and Parag Singla are supported by Visvesvaraya faculty research awards by Govt. of India. Mausam is also supported by Google and Bloomberg research awards.
+
+[Babai, 2015] L aszl o Babai. Graph isomorphism in quasipolynomial time. ar Xiv preprint ar Xiv:1512.03547, 2015.
+
+[Boutilier et al., 1996] Craig Boutilier, Nir Friedman, Moi-
+
+ses Goldszmidt, and Daphne Koller. Context-speciﬁc Independence in Bayesian Networks. In Proceedings of the Twelfth International Conference on Uncertainty in Artiﬁcial Intelligence, UAI 96, pages 115 123, San Francisco, CA, USA, 1996. Morgan Kaufmann Publishers Inc.
+
+[Bui et al., 2013] H. Bui, T. Huynh, and S. Riedel. Automor-
+
+phism groups of graphical models and lifted variational inference. In Proc. of UAI-13, pages 132 141, 2013.
+
+[Darga et al., 2008] Paul T Darga, Karem A Sakallah, and
+
+Igor L Markov. Faster symmetry discovery using sparsity of symmetries. In Proceedings of the 45th annual Design Automation Conference, pages 149 154. ACM, 2008. [de Salvo Braz et al., 2005] R. de Salvo Braz, E. Amir, and
+
+D. Roth. Lifted ﬁrst-order probabilistic inference. In Proc. of IJCAI-05, pages 1319 1325, 2005. [Domingos and Lowd, 2009] Pedro Domingos and Daniel
+
+Lowd. Markov Logic: An Interface Layer for Artiﬁcial Intelligence. Synthesis Lectures on Artiﬁcial Intelligence and Machine Learning. Morgan & Claypool Publishers, 2009. [GAP, 2015] The GAP Group. GAP Groups, Algorithms,
+
+and Programming, Version 4.7.9, 2015. [Gent et al., 2005] Ian P Gent, Tom Kelsey, Steve A Lin-
+
+ton, Iain Mc Donald, Ian Miguel, and Barbara M Smith. Conditional symmetry breaking. In Principles and Practice of Constraint Programming-CP 2005, pages 256 270. Springer, 2005. [Gent et al., 2007] Ian P Gent, Tom Kelsey, Stephen A
+
+Linton, Justin Pearson, and Colva M Roney-Dougal. Groupoids and conditional symmetry. In Principles and Practice of Constraint Programming CP 2007, pages 823 830. Springer, 2007. [Gogate and Domingos, 2011] V. Gogate and P. Domingos.
+
+Probabilisitic theorem proving. In Proc. of UAI-11, pages 256 265, 2011. [Gogate et al., 2012] V. Gogate, A. Jha, and D. Venugopal.
+
+Advances in lifted importance sampling. In Proc. of AAAI12, pages 1910 1916, 2012. [Jha et al., 2010] Abhay Kumar Jha, Vibhav Gogate, Alexandra Meliou, and Dan Suciu. Lifted inference seen from the other side : The tractable features. In Proc. of NIPS-10, pages 973 981, 2010. [Kersting et al., 2009] K. Kersting, B. Ahmadi, and S. Natarajan. Counting belief propagation. In Proc. of UAI-09, pages 277 284, 2009. [Kimmig et al., 2015] A. Kimmig, L. Mihalkova, and L. Getoor. Lifted graphical models: A survey. Machine Learning, 99(1):1 45, 2015. [Koller and Friedman, 2009] D. Koller and N. Friedman.
+
+Probabilistic Graphical Models: Principles and Techniques. MIT Press, 2009. [Kopp et al., 2015] Timothy Kopp, Parag Singla, and Henry
+
+Kautz. Lifted symmetry detection and breaking for map inference. In Advances in Neural Information Processing Systems, pages 1315 1323, 2015. [Mc Kay and Piperno, 2014] Brendan D. Mc Kay and Adolfo
+
+Piperno. Practical graph isomorphism. Journal of Symbolic Computation, 60(0):94 112, 2014. [Mladenov et al., 2014] M. Mladenov, K. Kersting, and A. Globerson. Efﬁcient lifting of MAP lp relaxations using k-locality. In Proc. of AISTATS-14, pages 623 632, 2014.
+
+[Niepert and Van den Broeck, 2014] Mathias Niepert and Guy Van den Broeck. Tractability through exchangeability: A new perspective on efﬁcient probabilistic inference. In Proceedings of the 28th AAAI Conference on Artiﬁcial Intelligence (AAAI), 2014. [Niepert, 2012] Mathias Niepert. Markov chains on orbits of
+
+permutation groups. In Proc. of UAI-12, 2012. [Noessner et al., 2013] J. Noessner, M. Niepert, and H. Stuckenschmidt. Rock It: Exploiting parallelism and symmetry for MAP inference in statistical relational models. In Proc. of AAAI-13, pages 739 745, 2013. [Pak, 2000] I. Pak. The product replacement algorithm is polynomial. In Foundations of Computer Science, 2000. Proceedings. 41st Annual Symposium on, pages 476 485, 2000. [Poole, 2003] D. Poole. First-order probabilistic inference.
+
+In Proc. of IJCAI-03, pages 985 991, 2003. [Richardson and Domingos, 2006] M. Richardson and P. Domingos. Markov logic networks. Machine Learning, 62, 2006. [Sarkhel et al., 2014] S. Sarkhel, D. Venugopal, P. Singla,
+
+and V. Gogate. Lifted MAP inference for Markov logic networks. In Proc. of AISTATS-14, pages 895 903, 2014. [Singla and Domingos, 2008] P. Singla and P. Domingos.
+
+Lifted ﬁrst-order belief propagation. In Proc. of AAAI-08, pages 1094 1099, 2008. [Singla et al., 2014] P. Singla, A. Nath, and P. Domingos.
+
+Approximate lifting techniques for belief propagation. In Proc. of AAAI-14, pages 2497 2504, 2014. [Van den Broeck and Darwiche, 2013] Guy Van den Broeck
+
+and Adnan Darwiche. On the complexity and approximation of binary evidence in lifted inference. In Advances in Neural Information Processing Systems, pages 2868 2876, 2013. [Van den Broeck and Niepert, 2015] G. Van den Broeck and
+
+M. Niepert. Lifted probabilistic inference for asymmetric graphical models. In Proc. of AAAI-15, 2015. [Van den Broeck et al., 2011] G. Van den Broeck, N. Taghipour, W. Meert, J. Davis, and L. De Raedt. Lifted probabilistic inference by ﬁrst-order knowledge compilation. In Proc. of IJCAI-11, 2011. [Venugopal and Gogate, 2012] D. Venugopal and V. Gogate.
+
+On lifting the Gibbs sampling algorithm. In Proc. of NIPS12, pages 1664 1672, 2012. [Venugopal and Gogate, 2014] Deepak Venugopal and Vib-
+
+hav G Gogate. Scaling-up importance sampling for Markov logic networks. In Advances in Neural Information Processing Systems, pages 2978 2986, 2014. [Walsh, 2006] Toby Walsh. General symmetry breaking constraints. In Principles and Practice of Constraint Programming-CP 2006, pages 650 664. Springer, 2006.
+

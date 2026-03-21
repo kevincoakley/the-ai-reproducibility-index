@@ -1,0 +1,544 @@
+# dynamic_auctions_with_bank_accounts__dfb18952.pdf
+
+Dynamic Auctions with Bank Accounts
+
+Vahab Mirrokni and Renato Paes Leme
+
+Google Research, NY, USA {mirrokni, renatoppl}@google.com
+
+Pingzhong Tang and Song Zuo Institute for Interdisciplinary Information Sciences,
+
+Tsinghua University, Beijing, China {kenshinping, songzuo.z}@gmail.com
+
+Consider a buyer with independent additive valuations for a set of goods, and a seller who is constrained to sell one item at a time in an online fashion. If the seller is constrained to run independent auctions for each item, then he would run Myerson s optimal auction for each item. If the seller is allowed to use the full power of dynamic mechanism design and have the auction for each item depend on the outcome of the previous auctions, he is able to perform much better. The main issues in implementing such strategies in online settings where items arrive over time are that the auction might be too complicated or it makes too strong assumptions on the buyer s rationality or seller s commitment over time. This motivates us to explore a restricted family of dynamic auctions that can be implemented in an online fashion and without too much commitment from the seller ahead of time. In particular, we study a set of auction in which the space of single-shot auctions is augmented with a structure that we call bank account, a real number for each node that summarizes the history so far. This structure allows the seller to store deﬁcits or surpluses of buyer utility from each individual auction and even them out on the long run. This is akin to enforcing individual rationality constraint on average rather than per auction. We also study the effect of enforcing a maximum limit to the values that bank account might grow, which means that we enforce that besides the auction being individually rational on average it is also not far from being individually rational at any given interval. Interestingly, even with these restrictions, we can achieve signiﬁcantly better revenue and social welfare compared to separate Myerson auctions.
+
+This work was supported by the National Basic Research Program of China Grant 2011CBA00300, 2011CBA00301, the Natural Science Foundation of China Grant 61033001, 61361136003, 61303077, 61561146398, a Tsinghua Initiative Scientiﬁc Research Grant and a China Youth 1000-talent program. We acknowledge anonymous reviewers for helpful comments.
+
+1 Introduction
+
+The theory of dynamic mechanism design shows that if auctions are repeated over time and buyers and sellers care about the aggregate outcome of all auctions (as opposed to the outcome of each individual auction), then it is possible to design mechanisms that are superior to running the same static single-shot auction in terms of both revenue and social welfare. This is in contrast to the auction formats used by search engines to sell internet advertisement, which are mostly static single-shot auctions. The advantage of static formats is that they are easy to implement and the economic principles behind them are well understood. Nevertheless, by restricting to static mechanisms, exchanges are forgoing possibly very signiﬁcative gains in revenue.
+
+What are the barriers preventing dynamic mechanisms to become more prevalent in internet advertisement? If the seller is allowed to use the full power of dynamic mechanism design and have the auction for each item depend on the outcome of the previous auctions, such dependency induces a gigantic design space, making it difﬁcult to solve for or even to describe such auctions. This creates problems not only for the mechanism designer but also for buyers participating in the mechanism, who need to play in a mechanism where every decision may lead to unintended repercussions.
+
+Our goal in this paper is to study a restricted family of dynamic mechanisms, called bank account mechanisms, in which single-shot auctions are augmented with a structure we call bank account, a real number for each node that summarizes the history so far. This structure allows the seller to store deﬁcits or surpluses of buyer utility from each individual auction and even them out on the long run, satisfying individual rationality on average.
+
+In dynamic mechanism design the incentive compatibility and individual rationality constraints are satisﬁed on average over all queries and not per each individual query. One can think of bank account balance as how far each individual auction is from satisfying per-query incentive constraints. In other words, bank accounts quantify how far a certain dynamic mechanism is from a static mechanism.
+
+This last observation motivates us to introduce the notion of a bank account limit, which is the maximum bank account balance allowed. A mechanism with zero limit corresponds to a static mechanism. We identify a trade-off between the bank account limit and the revenue extracted: the revenue extracted
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+per stage is upper bounded by the Myerson revenue plus the bank account limit (Theorem 3), and is lower bounded by constructed deterministic bank account mechanisms (Theorem 2).
+
+We further identify a subset of bank account mechanisms, called double-reserve auctions, that can be easily implemented and can guarantee higher revenue than simply run separate Myerson auctions for each item (Theorem 2), while ensuring the same buyer utility as separate Myerson auction.
+
+We also put forward an algorithm to compute the optimal double-reserve auction with any given bank account limit constraints via dynamic programming. Furthermore, the algorithm admits an FPTAS for any multiplicative - approximation (Theorem 4).
+
+Finally, we empirically evaluate the revenue performance of a heuristically constructed double-reserve auction and the optimal one on an inﬁnite sequence of i.i.d. items. Moreover, we prove a lower bound of its revenue as a function of the bank account limit for any regular distribution (Theorem 5).
+
+In a parallel work [Zuo et al., 2016], we consider the dynamic mechanism design under ex-post IR constraints. We also prove a characterization result concerning sufﬁciency of bank account mechanism in that setting and establish some simple bank account mechanisms that guaratee constant approximation ratios to the optimal revenue.
+
+Related Work The area of dynamic mechanism design has attracted a large body of research work in the last decade [Cavallo, 2008; Pai and Vohra, 2008; Pavan et al., 2008; Cavallo et al., 2009; Gershkov and Moldovanu, 2009; Bergemann and V alim aki, 2010; Gershkov and Moldovanu, 2010; Athey and Segal, 2013; Kakade et al., 2013; Papadimitriou et al., 2014; Pavan et al., 2014]. We refer to [Bergemann and Said, 2011] for a comprehensive survey on the topic and cite here a couple of representative papers: [Bergemann and V alim aki, 2010] study the problem of efﬁcient mechanism design in a dynamic environment where agents receive private information over time, and generalize the idea of pivot mechanisms [Green and Laffont, 1977] to this dynamic setting. [Pavan et al., 2014] provide characterization of dynamic local and global incentive compatibility constraints, and use the characterization to design optimal dynamic mechanisms in Markov environments. However, the optimal mechanism is individually rational only when the initial signal being observed, while in our independent valuation setting, it leads to full surplus extraction from all rest stages. [Papadimitriou et al., 2014] work on the discrete (except for the last stage) and correlated valuation distribution setting, and prove hardness results to compute deterministic optimal mechanism subject to ex post individually rational constraint for the two-stage case.
+
+The problem of optimal multidimensional mechanism design [Manelli and Vincent, 2006; 2007; Cai et al., 2012a; 2012b; Hart and Nisan, 2012; Daskalakis et al., 2013; Li and Yao, 2013; Wang and Tang, 2014; Daskalakis et al., 2015; Cai et al., 2016] is closely related to our approach, especially the bundling technique used to improve the expected revenue [Tang and Sandholm, 2012; Babaioff et al., 2014].
+
+2 Preliminaries and Model Problem Consider the problem for selling a sequence of items, one at each stage, to a buyer who has independent additive valuations for the items. In each stage t 2 [T], the type (or valuation) vt 2 R+ of the buyer is privately drawn from a public distribution Ft, i.e., vt Ft. The prior distribution Ft is independent stage-wise.
+
+The outcome of each stage t is speciﬁed by a pair (xt, pt), where xt 2 [0, 1] denotes the probability of item the buyer obtains in stage t and pt 2 R+ denotes the corresponding payment. The buyer utility (or simply utility) of this stage is
+
+ut( ; vt) = xt( ) vt pt( ).
+
+Then the seller s objective is to design some mechanism that maximizes the total revenue, PT
+
+=1 pt. Let v( , 0) = v , . . . , v 0 be the vector of buyer s types from stage to 0. Similar for x( , 0) = x , . . . , x 0, p( , 0) = p , . . . , p 0, etc.
+
+2.1 Dynamic Mechanisms By revelation principle, it is without loss of generality to restrict attention to direct mechanisms, where the agent reports its private type to the mechanism in each stage. Deﬁnition 1 (Direct Mechanism). A direct mechanism is a pair of allocation rule and payment rule, i.e., M = hx(1,T ), p(1,T )i, where xt : Rt
+
++ ! [0, 1], pt : Rt
+
++ ! R+, 8t. Furthermore, the allocation x(1,T ) and payment p(1,T ) satisfy the following constraints,
+
+Incentive compatible (IC). Incentive compatible in per-
+
+fect Bayesian equilibrium: for any history, truth-telling is the best response for current and upcoming stages in expectation. Individually rational (IR). Stage-wise interim individ-
+
+ually rational: for any history, the expected utility for current and upcoming stages is non-negative. Formally, we ﬁrst deﬁne the following notation for the expected buyer utility after stage t, with given history v(1,t) and bidding strategy b(t+1,T ), i.e.,
+
+b(t+1,T ) t (v(1,t)) = Ev(t+1,T )
+
+(1, ) = v(1,t), bt+1(vt+1), . . . , b (v ). We use Ut without superscript to denote the utility by truthful bidding, and the formal deﬁnitions are 8t, v(1,t), v0
+
+t, b(t+1,T ),
+
+IC: ut(v(1,t); vt) + Ut(v(1,t))
+
+ut(v(1,t 1), v0
+
+b(t+1,T ) t (v(1,t 1), v0
+
+IR: ut(v(1,t); vt) + Ut(v(1,t)) 0 (3)
+
+For for any mechanism M, denote the overall expected revenue by REV(M) = Ev(1,T )
+
+=1 p (v(1, ))
+
+, overall expected buyer utility by UTL(M) = U0, and overall expected efﬁciency by EFF(M) = UTL(M) + REV(M).
+
+The mechanism is deterministic, if for each stage t, and any history v(1,t), xt(v(1,t)) 2 {0, 1}; the mechanism is history independent, if both xt and pt only depend on the type of current stage, vt, but not v(1,t 1).
+
+Bank Account
+
+Step 3. Deposit
+
+Step 2. Payment
+
+Step 1. Spending
+
+Figure 1: Cash ﬂow in BAM. Seller s revenue comes from both Spending (Step 1) and Payment (Step 2). The balance in the bank account belongs to the buyer, but the seller can spend it according to the spending policy st.
+
+Mechanism 1 ((Static) Myerson Auction). Separate Myerson auction M S is the auction that sells each item separately using single-stage Myerson auction.
+
+Let φt 2 argmaxu t(u) be the Myerson price of stage t, where t(u) =
+
+u. Hence REV(M S) = PT
+
+=1 (φ ). Separate Myerson auction is deterministic and history independent. More generally, we called a mechanism separate posted-price auction, if the seller sells each item separately using single-stage posted-price.
+
+2.2 Mechanisms with Bank Accounts Intuitively, a bank account mechanism (BAM) is a separate auction augmented with a bank account to ensure IR on average. Instead of explicitly depending on the full history, a BAM depends on a real number, bank account balance (or simply balance).
+
+Deﬁnition 2 (BAM). A bank account mechanism B = hz(1,T ), q(1,T ), d(1,T ), s(1,T ), bal(1,T )i, where for each t,
+
+Allocation rule zt : R+ R+ ! [0, 1], maps balance
+
+and value to allocation.
+
+Payment rule qt : R+ R+ ! R+, maps balance and
+
+value to payment.
+
+Deposit policy dt : R+ R+ ! R+, maps balance and
+
+value to how much money the buyer needs to add into the bank account.
+
+Spend policy st : R+ ! R, maps balance to how much
+
+money to spend from the bank account.
+
+Initial balance of stage t, balt, is a function of history
+
+v(1,t 1), satisfying the follows, where bal1 = 0.
+
+8vt, balt+1 = balt st(balt) + dt(balt, vt). (4)
+
+At stage t, a BAM works as follows, (see Figure 1)
+
+1. The seller spends the buyer s balance by st(balt). (So
+
+st(balt) becomes part of seller s revenue.)
+
+2. Upon receiving buyer s report vt, the seller allocates
+
+the item to the buyer with probability zt(balt, vt) and charges qt(balt, vt).
+
+3. The buyer deposits an amount of dt(balt, vt) to the bank
+
+By Deﬁnition 2, bank account mechanism is a subset of direct mechanisms. A BAM is deterministic, if in each stage t, 8vt, balt, zt(balt, vt) 2 {0, 1}.
+
+We impose a limit L on the maximum value that the balance can reach, i.e.,
+
+Lt = maxv(1,t) balt, L = maxt2[T ] Lt.
+
+Intuitively, the larger the limit, the more trust needed from the buyer.
+
+Consider the following example that illustrates the bank account mechanisms.
+
+Example 1. Consider a two-stage example, where v1 and v2 are two i.i.d. random variables which take value 1 or 2 with probability 1/2. A bank account mechanism B is deﬁned as follows.
+
+z1(bal1, v1) = 1; z2(0, 1) = 0, z2(0, 2) = z2(0.5, v2) = 1; q1(bal1, v1) = 1; q2(0, 1) = 0, q2(0, 2) = 2, q2(0.5, v2) = 1; d1(bal1, 1) = 0, d1(bal1, 2) = 0.5; d2(bal2, v2) = 0; s1(bal1) = 0; s2(bal2) = bal2.
+
+B operates as follows,
+
+1. The ﬁrst item is sold at posted-price 1.
+
+2. If v1 = 2, the buyer offers a pre-payment of amount
+
+0.5 to the seller before learning v2 (d1(bal1, 1) = 0.5, s2(bal2) = bal2).
+
+3. The seller sets a posted-price r for the second item. If
+
+bal2 = 0, r = 2; if bal2 = 0.5, r = 1.
+
+4. The buyer learns v2, and buys the second item if and
+
+only if v2 r.
+
+The revenue comes from both the payment when the buyer buys the items (step 1 and 4) and the pre-payment (step 2), and is 2.25 in expectation.
+
+2.3 Partial Characterization
+
+The following lemma characterizes sufﬁcient conditions for a BAM to satisfy IC and IR.
+
+Lemma 1. Let ˆut(balt, v0
+
+t; vt) denote the stage utility for bank account mechanism B, i.e.,
+
+ˆut(balt, v0
+
+t; vt) = zt(balt, v0
+
+t) vt qt(balt, v0
+
+B is IC and IR, if the following are satisﬁed, 8t, balt, vt, v0
+
+ˆut(balt, vt; vt) ˆut(balt, v0
+
+t; vt), (6)
+
+st(balt) = Evt
+
+ˆut(balt, vt; vt) ˆut(0, vt; vt)
+
+ˆut(balt, vt; vt) 0. (8)
+
+In particular, (6)(7) =) IC; (7)(8) =) IR.
+
+In the rest of the paper, BAM refers to bank account mechanism satisfying (6)(7)(8) and qt 0.
+
+Proof. Throughout the proof, we use short notations as follows,
+
+balt = balt(v(1,t 1)), bal0
+
+t+1 = balt+1(v(1,t 1), v0
+
+st = st(balt), s0
+
+t = st(bal0
+
+ut = ut(v(1,t); vt), u0
+
+t = ut(v(1,t 1), v0
+
+We construct a direct mechanism M as follows, which has the same allocations and payments with B for any v(1,T ).
+
+xt(v(1,t)) = zt(balt, vt), pt(v(1,t)) = qt(balt, vt) + st+1
+
+Firstly, we prove that M is IC. According to (5),
+
+ˆut(balt, v0
+
+t; vt) = ut(v(1,t 1), v0
+
+t; vt) + s0
+
+combining with (6), 8t, v(1,t 1), vt, v0
+
+ut(v(1,t 1), v0
+
+t; vt) + s0
+
+t+1 ut(v(1,t); vt) + st+1. (10)
+
+t be bt(vt). Take expectation to (10) over vt, and subtract st from both sides,
+
+t+1 st] Evt[ut + st+1 st]. (11)
+
+t+1 = ut+1(v(1,t 1), v0
+
+t+1; vt+1), and s00
+
+t+2 = st+2(balt+2(v(1,t 1), v0
+
+t+1)), then
+
+t+1 st + Evt+1[u00
+
+= Evt,vt+1[u0
+
+t+2] st (12)
+
+Sum over the LHS of (11), and recursively apply (12),
+
+=t+1 LHS(11)
+
+b(t+1,T ) t (v(1,t 1), v0
+
+t+1 + E[s T +1(bal
+
+b(t+1,T ) t (v(1,t 1), v0
+
+where s T +1 0. Similarly, sum over both sides of (11),
+
+b(t+1,T ) t (v(1,t 1), v0
+
+t+1 Ut(v(1,t)) st+1. (14)
+
+Adding (14) to (10) implies (2), so M is IC. Secondly, we prove that M is IR. By (9) and (7),
+
+Evt[ut + st+1 st] = E
+
+vt[ˆut(balt, vt; vt)] st
+
+vt[ˆut(0, vt; vt)]
+
+Thus 8v(1,t), Ut(v(1,t)) st+1 is a constant, i.e.,
+
+Ut(v(1,t)) st+1 = PT
+
+ˆu (0, v ; v )
+
+Add (15) to (9),
+
+ut + Ut(v(1,t)) = ˆut(balt, vt; vt)
+
+ˆu (0, v ; v )
+
+By (8), the RHS is non-negative, so M is IR by (3).
+
+In summary, for any BAM, B, the equivalent direct mechanism M is IC or IR if the corresponding sufﬁcient conditions are satisﬁed.
+
+2.4 Bank Account Mechanism is WLOG In this paper, we focus on bank account mechanisms instead of general direct mechanisms. This is formally justiﬁed by the following theorem. Theorem 1. For any direct mechanism M, there is a constructive BAM, B, such that,
+
+REV(B) REV(M), UTL(B) = UTL(M).
+
+In particular, if M is deterministic, B is also deterministic.
+
+We omit the proof here and refer readers to the full version of our paper.
+
+3 Double-Reserve Auction By Theorem 1, the revenue optimal bank account mechanism is optimal among any mechanism. An extreme example is that a BAM could extract almost all valuation by allocating the t-th item and charging the buyer E[vt+1] in the t-th stage for each t = 1, . . . , T 1.
+
+However, there are a list of drawbacks of such mechanisms, such as, randomized allocation rule, large bank account, and pre-payment (positive payment even not get allocated).
+
+In this paper, we introduce a subset of practical bank account mechanisms coined double-reserve auction, which in practice can be easily implemented as a special posted-price auction: for each stage t, there are a low reserve price and a high reserve price; if the (t 1)-th item is sold to the buyer, sell the t-th item at the low reserve price, otherwise at the high price. Mechanism 2 (Double-Reserve Auction). A double-reserve auction B is deﬁned upon a separate posted-price auction M and pre-speciﬁed bank account limits, {Lt}L
+
+t=1. Let r(1,T ) be a series of auxiliary functions with rt(0) being the reserve price of M on stage t. Denote Valt(a, b) =
+
+a (1 Ft(v))dv. Then B is formally deﬁned as, where I is indicator function.
+
+zt(balt, vt) = I[vt rt(st(balt))] (16) qt(balt, vt) = zt(balt, vt) rt(st(balt)) (17) st(balt) = balt (18)
+
+dt(balt, vt) = zt(balt, vt) Lt+1 (19)
+
+Lt = min{Lt, Valt(0, rt(0))}
+
+The function rt( ) above is deﬁned to meet the requirements of Lemma 1, particularly, rt( ) equals to the value such that Valt(rt( ), rt(0)) = .1
+
+3.1 Revenue Properties of Bank Account Mechanism with Limits We now study the revenue properties of double-reserve auction and general bank account mechanism with limits. Concretely, for double-reserve auction, we prove a revenue lower bound (Theorem 2); for general bank account mechanisms, we prove a revenue upper bound (Theorem 3). Theorem 2. For any separate posted-price mechanism M, the double-reserve auction B deﬁned upon M with any given bank account limits, {Lt}L
+
+t=1, satisﬁes
+
+1rt( ) is unique, non-negative, and strictly decreasing.
+
+B is a BAM (satisfying Lemma 1); UTL(B) = UTL(M); REV(B) REV(M); REV(B) is increasing in L(1,T ).
+
+Proof. 1. B is a BAM (satisfying Lemma 1).
+
+By (16), B is deterministic. Meanwhile, by (18), balance is always completely spent at the beginning of each stage. Thus by (19), balt only has two possible values, 0 or Lt (bal1 = 0 by deﬁnition).
+
+Since Lt Valt(0, rt(0)), rt(balt) is well-deﬁned. Moreover, according to the proof of Lemma 1, B can be implemented by a direct mechanism with stage payment as follows,
+
+pt(v(1,t)) = qt(balt, vt) + st+1(balt+1)
+
+= zt(balt, vt)
+
+In particular, when the item is sold, the payment can be two different values, depending on whether balt is 0.
+
+Condition (6) and (8) are satisﬁed by (16) and (17), while (7) is ensured as follows.
+
+E vt[ˆut(balt, vt; vt)] =
+
+rt(balt)(v rt(balt))d Ft(v)
+
+rt(balt)(1 Ft(v))dv = Valt(rt(balt), +1)
+
+=) Evt[ˆut(balt, vt; vt) ˆut(0, vt; vt)]
+
+= Valt(rt(balt), +1) Valt(rt(0), +1) = st(balt)
+
+The second = is from integration by parts.
+
+2. UTL(B) = UTL(M).
+
+ˆu (0, v ; v )
+
+d F (v) = UTL(M)
+
+3. REV(B) REV(M). Denote the expected revenue improvement for stage t by t,
+
+t = Ev(1,t)
+
+qt(balt, vt) + st(balt)
+
+t(rt(Lt)) + Valt(rt(Lt), rt(0)) t(rt(0))
+
+rt(Lt)vd Ft(v) 0
+
+where t = Pr[balt = Lt], and the last = is from integration by parts. Hence the overall revenue improvement is non-negative, i.e., REV(B) REV(M) = PT
+
+=1 0. 4. REV(B) is increasing in L(1,T ). Moreover, each t is weakly increasing in bank account limit Lt0 for t0 t.2 Hence the expected revenue increases as the bank account limit increases.
+
+As we proposed, double-reserve auction is easy to implement, and can improve the revenue without hurting the buyer utility under any given bank account limit. A natural question
+
+2 t is increasing in Lt0. rt(Lt) is decreasing (hence the integration is increasing) in Lt0 when t = t0. Therefore t is increasing.
+
+is: what is the limitation of such mechanisms comparing with the optimal mechanism under the same bank account limit? The following theorem provides an upper bound on the revenue for any mechanism under given limit.
+
+Theorem 3. For any bank account mechanism B with limits {Lt}T
+
+L + REV(M S) =
+
+where M S denotes the separate Myerson auction. In other words, the revenue improvement comparing with separate Myerson auction is bounded by the sum of bank account limit on each stage.
+
+Proof. Assume by contradiction that there exists a BAM, B, such that,
+
+REV(B) > PT
+
+Then we construct a mechanism M that operates independently on each stage but generates strictly higher revenue than Myerson auction in at least one stage.
+
+To ensure that the constructed mechanism is history independent and IC-IR within each single stage. We create a fake bank account to mimic the behavior of the real bank account in B. One can think of the balance bal
+
+t of the fake bank account as simply a number, satisfying that the distribution of bal
+
+t is the same as the distribution of the real balance (as a random-valued function of previous types).
+
+Consider the following construction of M based on B.
+
+xt(vt) = zt(bal
+
+t, vt), pt(vt) = qt(bal
+
+where in each stage t, bal
+
+t is a random variable drawn by the following process for from 1 to t 1.
+
+t is independent of the buyer s real types, and has the same distribution with balt. Note that vt is independent of the history, hence independent of balt as well. Then
+
+Ev(1,t 1)[qt(balt, vt)] = Ebal
+
+t [pt(vt)],
+
+s (bal ) bal L ,
+
+=) REV(M) = PT
+
+,v [p (v )]
+
+= REV(B) Ev(1,T )
+
+=1 s (bal )
+
+=1 (φ ) =) 9 , s.t. Ebal
+
+,v [p (v )] > (φ ), (21)
+
+namely, at least in one stage , M generates strictly higher revenue than the optimal revenue, (φ ).
+
+In particular, by construction M is history independent, and by (6)(8) and qt 0, M is also IC and IR within each single stage. Thus (21) contradicts the optimality of Myerson auction for single-shot case.
+
+0.0 0.2 0.4 0.6 0.8 1.0 LLPLt L
+
+RHv Hnu H & Eff Lc LHncy
+
+HDR vs. 2PT Rn Exp Rn Hnt LDO DLstr LEut LRn
+
+RHv-2PT Eff-2PT RHv-HDR Eff-HDR
+
+0.0 0.2 0.4 0.6 0.8 1.0 1.2 1.4 1.6 LLPLt L
+
+RHv Hnu H & Eff Lc LHncy
+
+HDR vs. 2PT Rn LRgn Rr PDO DLstr LEut LRn
+
+RHv-2PT Eff-2PT RHv-HDR Eff-HDR
+
+0.0 0.1 0.2 0.3 0.4 0.5 LLPLt L
+
+5Hv Hnu H & Eff Lc LHncy
+
+HD5 vs. 23T Rn Un Lf RUP DLst ULEut LRn
+
+5Hv-23T Eff-23T 5Hv-HD5 Eff-HD5
+
+Figure 2: HDR vs. OPT on revenue and efﬁciency for different distributions.
+
+3.2 Compute Optimal Double-Reserve Auction via Dynamic Programming As we proved by Theorem 2, the double-reserve auction deﬁned upon a separate posted-price auction has a quantiﬁed revenue improvement guarantee. In particular, it is better than the separate Myerson auction when deﬁned on separate Myerson auction.
+
+However, this construction is not guaranteed to be optimal among the double-reserve auctions. In this section, we compute optimal double-reserve auctions. Theorem 4. The optimal double-reserve auction subject to given bank account limit can be computed through a dynamic programming algorithm.
+
+Moreover, for any > 0, there is an FPTAS3 to achieve an -approximation of the optimal double-reserve auction.
+
+Proof sketch. Dynamic programming (DP) algorithm.
+
+For any double-reserve auction B, a stage does not depends on latter stages and it can only inﬂuence the latter ones through the balance. The balance balt is a random variable distributed according to a two-valued distribution, i.e., Pr[balt = Lt] = t and Pr[balt = 0] = 1 t.
+
+t+1 = 1 t Ft(rt(Lt)) (1 t)Ft(rt(0)) (22)
+
+Moreover, t+1 is uniquely deﬁned by t and rt(0), and so is the expected stage revenue. Hence B is entirely determined by r(1,T )(0), and the optimal double-reserve auction can be computed via DP, where the state update formula is,
+
+ht( t) = maxrt(0)
+
+t + t(rt(0)) + ht+1( t+1)
+
+ht( t) is the maximum expected revenue from stage t to stage T with speciﬁed t. Note that t and t+1 are functions of t and rt(0). FPTAS for the DP: a natural FPTAS to implement the DP algorithm is to discretize ht over its domain, [0, 1]. One critical observation is that ht is increasing (proof omitted) and bounded (Theorem 3), so can be -approximated by at most O(t L/ ) many sample points over [0, 1].
+
+4 Empirical Evaluations In this section, we empirically evaluate the expected revenue and efﬁciency of the optimal double-reserve auction (OPT) and the so-called heuristic double-reserve auction (HDR) over the inﬁnite stream of i.i.d. items as functions of the bank
+
+3Fully Polynomial Time Approximation Scheme.
+
+account limit L. The reason that we propose and evaluate HDR is that it is easy to implement, non-sensitive to prior distribution F, and yields near optimal revenue, compared to the OPT. As a result, HDR can be used as a replacement of OPT in practice.
+
+To simplify notation, we remove all subscript t because of the i.i.d. assumption. Besides, by revenue and efﬁciency in this section, we refer to per stage revenue and efﬁciency. Mechanism 3 (HDR). HDR is the better one of two doublereserve auctions, B0 and B00.
+
+(1) B0: r0(0) = φ; (2) B00: r00(L) = 0. Intuitively, with given limit L, (1) B0 is the double-reserve auction deﬁned upon separate Myerson auction; (2) B00 is the double-reserve auction with the lower reserve r00(L) being 0.
+
+We provide a lower bound analysis for the revenue of HDR as a function of the limit L. Theorem 5. The expected revenue per stage is lower bounded by L. If F is regular, then is further lower bounded as follows, where G = 1 F, and = 1 e LF(φ)/ (φ).
+
+G(φ) G(φ) + 1L +
+
+G(φ)2 (G(φ) + 1)F(φ) + 1
+
+Empirical Evaluations We evaluate both mechanisms on exponential distribution (λ = 1), lognormal distribution (ln N(0, 1)), and [0, 1] uniform distribution (Figure 2). For each case, we illustrate the revenue and efﬁciency of OPT and HDR as functions of the limit L. Note that when the limit is greater than the mean of the valuation distribution, both OPT and HDR converge to fully surplus extraction, therefore the revenue and efﬁciency will equal to the mean.
+
+In all three cases, the revenue of HDR and OPT are very close, especially when L is less than 50% of the mean. In particular, the revenue improvement (compared with Myerson revenue) can be ﬁtted as a linear function of L with coefﬁcient roughly 0.4 to 0.5 when L is small. As L tends to the mean of each distribution, both HDR and OPT converge to fully surplus extraction. As for efﬁciency, HDR is better than OPT for most cases, except for the lognormal distribution when L 0.6.
+
+In summary, for all the distribution considered above, for reasonably small limit (less than 50% of the mean), the revenue improvements of both mechanism (OPT and HDR) are very close, and grows almost linearly as the limit increases. In contrast, the efﬁciency of HDR almost dominate that of OPT.
+
+References [Athey and Segal, 2013] Susan Athey and Ilya Segal. An ef-
+
+ﬁcient dynamic mechanism. Econometrica, 81(6):2463 2485, 2013. [Babaioff et al., 2014] Moshe Babaioff, Nicole Immorlica,
+
+Brendan Lucier, and S Matthew Weinberg. A simple and approximately optimal mechanism for an additive buyer. In Foundations of Computer Science (FOCS), 2014 IEEE 55th Annual Symposium on, pages 21 30. IEEE, 2014. [Bergemann and Said, 2011] Dirk Bergemann and Maher
+
+Said. Dynamic auctions. Wiley Encyclopedia of Operations Research and Management Science, 2011. [Bergemann and V alim aki, 2010] Dirk Bergemann and Ju-
+
+uso V alim aki. The dynamic pivot mechanism. Econometrica, 78(2):771 789, 2010. [Cai et al., 2012a] Yang Cai, Constantinos Daskalakis, and
+
+S Matthew Weinberg. An algorithmic characterization of multi-dimensional mechanisms. In Proceedings of the forty-fourth annual ACM symposium on Theory of computing, pages 459 478. ACM, 2012. [Cai et al., 2012b] Yang Cai, Constantinos Daskalakis, and
+
+S Matthew Weinberg. Optimal multi-dimensional mechanism design: Reducing revenue to welfare maximization. In Foundations of Computer Science (FOCS), 2012 IEEE 53rd Annual Symposium on, pages 130 139. IEEE, 2012. [Cai et al., 2016] Yang Cai, Nikhil R Devanur, and S Matthew Weinberg. A duality based uniﬁed approach to bayesian mechanism design. In Proceedings of the 48th Annual ACM Symposium on Theory of Computing (STOC), 2016. [Cavallo et al., 2009] Ruggiero Cavallo, David C Parkes,
+
+and Satinder Singh. Efﬁcient mechanisms with dynamic populations and dynamic types. 2009. [Cavallo, 2008] Ruggiero Cavallo. Efﬁciency and redistribu-
+
+tion in dynamic mechanism design. In Proceedings of the 9th ACM conference on Electronic commerce, pages 220 229. ACM, 2008. [Daskalakis et al., 2013] Constantinos Daskalakis, Alan Deckelbaum, and Christos Tzamos. Mechanism design via optimal transport. In Proceedings of the fourteenth ACM conference on Electronic commerce, pages 269 286. ACM, 2013. [Daskalakis et al., 2015] Constantinos Daskalakis, Alan Deckelbaum, and Christos Tzamos. Strong duality for a multiple-good monopolist. In Proceedings of the Sixteenth ACM Conference on Economics and Computation, pages 449 450. ACM, 2015. [Gershkov and Moldovanu, 2009] Alex Gershkov and Benny Moldovanu. Dynamic revenue maximization with heterogeneous objects: A mechanism design approach. American Economic Journal: Microeconomics, 1(2):168 198, 2009. [Gershkov and Moldovanu, 2010] Alex Gershkov and Benny Moldovanu. Efﬁcient sequential assignment with
+
+incomplete information. Games and Economic Behavior, 68(1):144 154, 2010. [Green and Laffont, 1977] Jerry Green and Jean-Jacques
+
+Laffont. Characterization of satisfactory mechanisms for the revelation of preferences for public goods. Econometrica: Journal of the Econometric Society, pages 427 438, 1977. [Hart and Nisan, 2012] Sergiu Hart and Noam Nisan. Ap-
+
+proximate revenue maximization with multiple items. ar Xiv preprint ar Xiv:1204.1846, 2012. [Kakade et al., 2013] Sham M Kakade, Ilan Lobel, and
+
+Hamid Nazerzadeh. Optimal dynamic mechanism design and the virtual-pivot mechanism. Operations Research, 61(4):837 854, 2013. [Li and Yao, 2013] Xinye Li and Andrew Chi-Chih Yao. On
+
+revenue maximization for selling multiple independently distributed items. Proceedings of the National Academy of Sciences, 110(28):11232 11237, 2013. [Manelli and Vincent, 2006] Alejandro M Manelli and Daniel R Vincent. Bundling as an optimal selling mechanism for a multiple-good monopolist. Journal of Economic Theory, 127(1):1 35, 2006. [Manelli and Vincent, 2007] Alejandro M Manelli and Daniel R Vincent. Multidimensional mechanism design: Revenue maximization and the multiple-good monopoly. Journal of Economic Theory, 137(1):153 185, 2007. [Pai and Vohra, 2008] Mallesh Pai and Rakesh V Vohra. Op-
+
+timal dynamic auctions. Technical report, Discussion paper//Center for Mathematical Studies in Economics and Management Science, 2008. [Papadimitriou et al., 2014] Christos Papadimitriou, George
+
+Pierrakos, Christos-Alexandros Psomas, and Aviad Rubinstein. On the complexity of dynamic mechanism design, 2014. [Pavan et al., 2008] Alessandro Pavan, Ilya Segal, and Ju-
+
+uso Toikka. Dynamic mechanism design: Revenue equivalence, proﬁt maximization and information disclosure. 2008. [Pavan et al., 2014] Alessandro Pavan, Ilya Segal, and Juuso
+
+Toikka. Dynamic mechanism design: A myersonian approach. 2014. [Tang and Sandholm, 2012] Pingzhong Tang and Tuomas
+
+Sandholm. Mixed-bundling auctions with reserve prices. In Proceedings of the 11th International Conference on Autonomous Agents and Multiagent Systems-Volume 2, pages 729 736. International Foundation for Autonomous Agents and Multiagent Systems, 2012. [Wang and Tang, 2014] Zihe Wang and Pingzhong Tang.
+
+Optimal mechanisms with simple menus. In Proceedings of the ﬁfteenth ACM conference on Economics and computation, pages 227 240. ACM, 2014. [Zuo et al., 2016] Song Zuo, Pingzhong Tang, Renato Paes Leme, and Vahab Mirrokni. Optimal dynamic mechanisms with ex-post ir via bank accounts. Technical report, 2016.
+

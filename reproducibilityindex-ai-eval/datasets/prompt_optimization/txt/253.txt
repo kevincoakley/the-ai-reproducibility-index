@@ -1,0 +1,320 @@
+# 253.pdf
+
+Complexity Results and Algorithms for Extension Enforcement in Abstract Argumentation
+
+Johannes P. Wallner and Andreas Niskanen and Matti Järvisalo Helsinki Institute for Information Technology HIIT, Department of Computer Science, University of Helsinki, Finland
+
+Understanding the dynamics of argumentation frameworks (AFs) is important in the study of argumentation in AI. In this work, we focus on the so-called extension enforcement problem in abstract argumentation. We provide a nearly complete computational complexity map of ﬁxed-argument extension enforcement under various major AF semantics, with results ranging from polynomial-time algorithms to completeness for the second-level of the polynomial hierarchy. Complementing the complexity results, we propose algorithms for NP-hard extension enforcement based on constrained optimization. Going beyond NP, we propose novel counterexample-guided abstraction reﬁnement procedures for the second-level complete problems and present empirical results on a prototype system constituting the ﬁrst approach to extension enforcement in its generality.
+
+Introduction
+
+Argumentation is a core topic in Artiﬁcial Intelligence (AI) (Bench-Capon and Dunne 2007), with applications in e.g. decision support (Amgoud and Prade 2009), legal reasoning (Bench-Capon, Prakken, and Sartor 2009), and multiagent systems (Mc Burney, Parsons, and Rahwan 2012). Argumentation frameworks (AFs) (Dung 1995) provide the fundamental formal model for many approaches to argumentation in AI. Syntactically, AFs are directed graphs, where arguments are abstract entities represented by vertices. Conﬂicts among arguments are formalized as attacks, and represented with directed edges between arguments. Semantics of AFs several of which have been proposed specify criteria for arguments acceptance resulting in sets of jointly acceptable arguments called extensions. Argumentation is inherently a dynamic process. Recently, several works have focused on fundamental aspects of argumentation dynamics (Baumann 2012a; Baumann and Brewka 2015; Bisquert et al. 2013; Coste-Marquis et al. 2014a; 2014b; Delobelle, Konieczny, and Vesic 2015; Diller et al. 2015). In this work, we focus on extension enforcement (Baumann 2012b; Bisquert et al. 2013; Coste-Marquis
+
+Work funded by Academy of Finland, grants 251170 COIN, 276412, and 284591. Copyright c 2016, Association for the Advancement of Artiﬁcial Intelligence (www.aaai.org). All rights reserved.
+
+et al. 2015), a speciﬁc form of AF dynamics with connections to belief revision, concerned with ﬁnding changes to a given AF in order to support a desired point of view, represented as a set of arguments, under pre-speciﬁed semantics. While the complexity landscape of non-dynamic problems on AFs, including the credulous and skeptical reasoning tasks for a given ﬁxed AF, is already wellestablished (Dunne and Wooldridge 2009), the complexity of extension enforcement under different semantics and problem variants has not been thoroughly studied until now. Furthermore, while several efﬁcient systems for the NP-hard variants of non-dynamic problems are available (Cerutti et al. 2014; Cerutti, Giacomin, and Vallati 2014; Dvoˇrák et al. 2014; Egly, Gaggl, and Woltran 2010; Nofal, Atkinson, and Dunne 2014), to our best knowledge the single existing system for extension enforcement was only recently proposed (Coste-Marquis et al. 2015), and currently supports extension enforcement only w.r.t. speciﬁc AF semantics (the stable semantics). This paper aims at bridging these gaps. Our main contributions are the following.
+
+We provide a nearly complete computational complexity map of ﬁxed-argument extension enforcement, where the task is to enforce a given extension by modifying the attack relation of a given AF. Our results cover nine standard AF semantics and both the so-called strict and nonstrict variants of extension enforcement. For examples, we provide polynomial-time algorithms for strict enforcement under the admissible and stable semantics (the latter of which was in fact proposed to be solved using the NPmachinery of integer programming (IP) by Coste-Marquis et al. (2015)); show that most non-strict enforcement problems are NP-complete, along with strict enforcement under the complete and grounded semantics; and establish second-level completeness for strict enforcement under preferred and semi-stable semantics as well as for nonstrict semi-stable and stage semantics.
+
+We propose algorithms for the NP-hard variants of the enforcement problems based on applying constraint optimization solvers. We detail maximum satisﬁability (Max SAT) encodings for the NP-complete problem variants, and, perhaps most interestingly, propose novel counterexample-guided abstraction reﬁnement (CEGAR) (Clarke et al. 2003; Clarke, Gupta, and Strich-
+
+Proceedings of the Thirtieth AAAI Conference on Artificial Intelligence (AAAI-16)
+
+man 2004) procedures for the second-level ΣP 2 -complete variants using optimization solvers as functional NP oracles. We provide an overview of an empirical evaluation of a prototype system implementation that supports the considered extension enforcement variants.
+
+While our main focus is ﬁxed-argument extension enforcement, we also shortly discuss the normal, strong, and weak variants (Baumann 2012b) of enforcement.
+
+Preliminaries We recall concepts related to argumentation frameworks (Dung 1995), their semantics (Baroni, Caminada, and Giacomin 2011), and enforcement operators (Baumann 2012b; Coste-Marquis et al. 2015).
+
+Deﬁnition 1. An argumentation framework (AF) is a pair F = (A, R) where A is a ﬁnite set of arguments and R A A is the attack relation. The pair (a, b) R means that a attacks b. An argument a A is defended (in F) by a set S A if, for each b A such that (b, a) R, there exists a c S such that (c, b) R.
+
+Example 1. Let F = (A, R) be an AF with A = {a, b, c, d} and R = {(b, a), (b, c), (c, a), (c, d), (d, b)}. The corresponding graph representation is shown in Figure 1.
+
+Semantics for argumentation frameworks are deﬁned through a function σ which assigns to each AF F = (A, R) a set σ(F) 2A of extensions. We consider for σ the functions naive, stb, adm, com, grd, prf , sem, and stg which stand for naive, stable, admissible, complete, grounded, preferred, semi-stable and stage extensions, respectively. These semantics are deﬁned as follows.
+
+Deﬁnition 2. Given an AF F = (A, R), the characteristic function FF : 2A 2A of F is deﬁned as FF (S) = {x A | x is defended by S}. Moreover, for a set S A, we deﬁne the range of S as S+ R = S {x | (y, x), y S}.
+
+Deﬁnition 3. Let F = (A, R) be an AF. A set S A is conﬂict-free (in F), if there are no a, b S, such that (a, b) R. We denote the collection of conﬂict-free sets of F by cf (F). For a conﬂict-free set S cf (F), it holds that
+
+S naive(F) if there is no T cf (F) with S T; S stb(F) if S+ R = A; S adm(F) if S FF (S); S com(F) if S = FF (S); S grd(F) if S is the least ﬁxed-point of FF ; S prf (F) if S adm(F) and there is no T adm(F) with S T; S sem(F) if S adm(F) and there is no T adm(F) with S+ R T + R ;
+
+Figure 1: Example argumentation framework
+
+(a) Strictly enforcing {a}
+
+(b) Non-strictly enforcing {a}
+
+Figure 2: Enforcement under complete semantics
+
+S stg(F) if there is no T cf (F) with S+ R T + R . For any AF F it holds that cf (F) adm(F) com(F) prf (F) sem(F) stb(F). We use the term σ-extension to refer to an extension under a semantics σ {naive, stb, adm, com, grd, prf , sem, stg}. Extension enforcement is the problem of modifying the syntactic attack structure R of a given AF F = (A, R) in a way that a given set T of arguments becomes (part of) an extension under a desired semantics σ in the modiﬁed AF. Several types of enforcement have been proposed (Baumann 2012b; Coste-Marquis et al. 2015), differing in the type of modiﬁcations allowed to the framework. We focus mainly on so-called ﬁxed-argument extension enforcement (Coste Marquis et al. 2015), where the set of arguments remains the same, but the attack structure may be modiﬁed arbitrarily. Later on we also discuss adaptation to enforcement under strong and weak expansions (Baumann 2012b). Strict enforcement requires that the given set T of arguments has to be a σ-extension, while in non-strict enforcement T is required to be part of a σ-extension. We denote the set of attack structures that strictly enforce T under σ for F by enf σ s (F, T) = {R | F = (A, R ), T σ(F )}, and by enf σ ns(F, T) = {R | F = (A, R ), T σ(F ) : T T} for non-strict enforcement. The number of changes of an enforcement is |RΔR | = |R \ R | + |R \ R|, i.e., the symmetric difference of the attack structures R and R . The following deﬁnition captures the optimization problem for extension enforcement, where arg min is the standard notation for the set of domain elements that minimize a function.
+
+Extension enforcement (x {s, ns}) Input: AF F = (A, R), T A, and semantics σ. Task: Find an AF F = (A, R ) with
+
+R arg min R enf σ x(F,T ) |RΔR |.
+
+Example 2. In AF F from Example 1 we have com(F) = { }. A way to strictly enforce {a} as a complete extension is to remove attacks (b, a) and (c, a) (Figure 2a). Adding (d, c) makes {a, d} a complete extension, and thus {a} becomes non-strictly enforced (Figure 2b). In the decision problems for extension enforcement, we are given an AF F = (A, R), a set T A, and an integer k 0, and are asked to decide if there is an F = (A, R ) with |RΔR | k that enforces T non-strictly (resp. strictly). For the complexity results, in addition to the standard complexity classes P, NP, and co NP, recall that the class ΣP 2 consists of problems which can be decided by a non-deterministic polynomial-time algorithm with access to an NP oracle.
+
+Complexity Analysis An overview of the complexity results of this paper is given in Table 1. We begin our analysis by considering non-strict enforcement. A basic observation is that, to enforce a set T under semantics σ, all attacks inside T need to be removed, since all considered semantics are based on conﬂictfree sets. For non-strict enforcement under conﬂict-free and naive semantics, this modiﬁcation turns out to be optimal.
+
+Proposition 1. Non-strict enforcement for conﬂict-free and naive semantics is in P.
+
+Proof. (sketch) Let F = (A, R) be an AF and T A the set to be enforced. Deﬁne F = (A, R ) with R = R\(T T). Now T cf (F ) and thus there is a T naive(F ) with T T . For any R A A with |RΔR | < |RΔR | it holds that T and all supersets of T are not conﬂict-free in F = (A, R ). Thus F is an optimal solution.
+
+For the remaining semantics, non-strict enforcement is presumably harder. This follows from the fact that it is computationally hard to check whether there is a superset of T that is a σ-extension of the input AF F.
+
+Proposition 2. Non-strict enforcement
+
+for admissible, complete, preferred, and stable semantics is NP-complete; and for semi-stable and stage semantics is ΣP 2 -complete.
+
+Proof. Hardness in all cases follows from a reduction from the credulous acceptance problem for the same semantics σ, where we have to decide whether an a is contained in one σextension of a given AF F. We reduce this problem to nonstrict enforcement by deﬁning T = {a}. Then T can be nonstrictly enforced under σ with 0 changes iff a is credulously accepted. Complexity of credulous reasoning is analyzed in (Caminada, Carnielli, and Dunne 2012; Coste-Marquis, Devred, and Marquis 2005; Dimopoulos and Torres 1996; Dung 1995; Dvoˇrák and Woltran 2010). Membership for all problems follows from a guess and check (verifying if a given set is admissible or stable can be checked in P; for semi-stable and stage this problem is in co NP).
+
+Coste-Marquis et al. (2015) established that the union of non-strict and strict extension enforcement under stable semantics is NP-hard. As a more ﬁne-grained analysis, by Proposition 2 non-strict enforcement is in itself NPcomplete; furthermore, in the following we will show that strict enforcement under stable semantics is in fact in P. From the previous propositions it might appear that the main source of intractability does not originate from the modiﬁcations of the attack structure, but from (credulous) acceptance problems associated with the semantics under consideration. However, even for the computationally simple grounded semantics, non-strict enforcement turns out to be NP-complete. This suggests that for admissibility-based semantics the non-determinism introduced by changes in the attack structure is enough for NP-hardness.
+
+Theorem 3. Non-strict enforcement for grounded semantics is NP-complete.
+
+Table 1: Complexity results for extension enforcement
+
+σ strict non-strict Conﬂict-free in P in P Naive in P in P Admissible in P NP-c Stable in P NP-c Complete NP-c NP-c Grounded NP-c NP-c Preferred ΣP 2 -c NP-c Semi-stable ΣP 2 -c ΣP 2 -c Stage co NP hard and in ΣP 2 ΣP 2 -c
+
+We move on to strict enforcement. Here we establish polynomial-time results for stable and admissible semantics.
+
+Proposition 4. Strict enforcement for conﬂict-free, naive, admissible, and stable semantics is in P.
+
+Proof. (sketch) Let F = (A, R) be an AF, T A, and σ {cf , naive, adm, stb}. For each σ, we deﬁne a polynomialtime computable F σ = (A, R σ) that is an optimal solution to the strict enforcement problem under σ. We assume that T = ; otherwise the problem is trivial. Let t0 T be an arbitrary but ﬁxed argument. For all considered semantics we have to remove conﬂicts inside T.
+
+σ = cf : let R cf = R \ (T T);
+
+σ = naive: add a self-attack to arguments a A \ T where T {a} would be conﬂict-free otherwise, i.e. R naive = (R \ (T T)) {(a, a) | a A \ T, (b, a) R with b T {a}}; σ = stb: add attacks (t0, a) with a A \ T where a is not attacked by T, i.e. R stb = (R \ (T T)) {(t0, a) | a A \ T, (t, a) R with t T}; σ = adm: for each attack from a A \ T to t T that is not counterattacked by T add (t0, a), i.e. R adm = (R \ (T T)) {(t0, a) | a A \ T, (a, t) R s.t. t T and (t , a) R s.t. t T}.
+
+In contrast to admissible semantics, strict enforcement for complete and grounded semantics is NP-complete. Intuitively, admissibility together with the fact that we must not defend arguments outside any desired set can be used for reducing satisﬁability of Boolean formulas to strict enforcement under complete or grounded semantics.
+
+Theorem 5. Strict enforcement for complete and grounded semantics is NP-complete.
+
+For preferred and semi-stable semantics, we see a jump in complexity: the corresponding problems are in fact ΣP 2 - complete. Intuitively, in addition to the source of intractability that strict enforcement under complete semantics brings, one has to take into account that modiﬁcations to the attack structure might give rise to supersets of T that are admissible. Hardness can be proven by a reduction from satisﬁability of quantiﬁed Boolean formulas.
+
+Theorem 6. Strict enforcement for preferred and semistable semantics is ΣP 2 -complete.
+
+t a1 b1 . . . an bn
+
+Figure 3: Strict enforcement under preferred semantics
+
+As an illustrative example of when complete and preferred semantics differ w.r.t. strict enforcement, see Figure 3. Here strictly enforcing {t} under complete semantics requires no modiﬁcations. In contrast, under preferred semantics each other argument requires one distinct modiﬁcation. Finally, for stage semantics we give straightforward bounds. Hardness follows from co NP-hardness of verifying if a set is a stage extension (Dvoˇrák and Woltran 2010).
+
+Corollary 7. Strict enforcement for stage semantics is in ΣP 2 and co NP hard.
+
+We conjecture that strict enforcement for stage semantics is indeed ΣP 2 -complete; this is the only missing piece in the complexity map (recall Table 1) established in this paper.
+
+Extension Enforcement via Max SAT
+
+In this section we present declarative encodings that can be used for solving extension enforcement optimally under the considered semantics. We employ maximum satisﬁability (Max SAT) as a well-suited declarative language. For nonstrict enforcement under stable semantics, our encoding is essentially the same as the integer programming formulation presented by Coste-Marquis et al. (2015). Here we present Max SAT encodings for the various semantics, as well as develop counterexample-guided abstraction reﬁnement algorithms for solving the ΣP 2 -complete problem variables by applying the NP-encodings. We recall the Max SAT problem. For a variable x, there are two literals, x and x. A clause is a disjunction ( ) of literals. A truth assignment is a function from variables to {0, 1}. A clause c is satisﬁed by a truth assignment τ (τ(c) = 1) if τ(x) = 1 for a literal x in c, or τ(x) = 0 for a literal x in c; otherwise τ does not satisfy c (τ(c) = 0). An instance ϕ = (ϕh, ϕs) of the Partial Max SAT problem consists of a set ϕh of hard clauses and a set ϕs of soft clauses. Any truth assignment τ that satisﬁes every clause in ϕh is a solution to ϕ. The cost of a solution τ to ϕ is COST(ϕ, τ) =
+
+c ϕs(1 τ(c)), i.e., the number of soft clauses not satisﬁed by τ. A solution τ is optimal for ϕ if COST(ϕ, τ) COST(ϕ, τ ) holds for any solution τ to ϕ. Given ϕ, the Partial Max SAT problem asks to ﬁnd an optimal solution to ϕ. From here on, we refer to partial Max SAT simply as Max SAT. We now present Max SAT encodings for NP extension enforcement problems. Let F = (A, R) be an AF and T A the set to be enforced under semantics σ. We use variables xa and ra,b for a, b A with the interpretation xa = 1 iff a is in an extension , and ra,b = 1 iff the attack (a, b) occurs in the modiﬁed AF . For all semantics, the soft clauses are given by
+
+a,b A r a,b, where
+
+r a,b ra,b if (a, b) R ra,b if (a, b) R,
+
+i.e., a violated soft clause, contributing unit cost to the cost of a solution, implies that the corresponding attack has been modiﬁed (removed or added). We now deﬁne clauses enforcing that the given set T must be part of a σ-extension for the modiﬁed AF encoded via the attack variables ra,b. For non-strict enforcement (short-hand ns), we deﬁne ϕns(F, T) =
+
+a T xa which encodes that the given set must be part a σ-extension. For strict enforcement (short-hand s), there is no need to encode arguments statuses as variables (their values are ﬁxed), i.e., variables xa are not required. For encoding the semantics, we adapt Boolean formulas from (Besnard and Doutre 2004), originally for non-dynamic problems, to extension enforcement. We start with non-strict enforcement. For conﬂict-free sets, if an attack between two arguments is present, then only one of them can be in a conﬂict-free set.
+
+ϕcf ns(F, T) = ϕns(F, T)
+
+ra,b ( xa xb)
+
+For admissible semantics (recall that non-strict enforcement for admissible, complete, and preferred semantics coincides), if a is in an admissible set and there is an attack on a, then a defender together with a defending attack must be assigned to 1.
+
+ϕadm ns (F, T) = ϕcf ns(F, T)
+
+c A (xc rc,b)
+
+Stable semantics can be encoded in the following way. If an argument is not in the stable extension, an attacker in the set together with an attack in the new AF has to be found.
+
+ϕstb ns (F, T) = ϕcf ns(F, T)
+
+b A (xb rb,a)
+
+We move on to strict enforcement for conﬂict-free sets.
+
+ϕcf s (F, T) =
+
+a,b T ra,b,
+
+i.e., strict enforcement simply consists of removing all attacks inside T. For admissible semantics, we need a defending counter-attack for each attack on set T.
+
+ϕadm s (F, T) = ϕcf s (F, T)
+
+In the encoding for strict enforcement under complete semantics, we need to ensure that for each argument outside T there is an attack on it that is not defended against by T.
+
+ϕcom s (F, T) = ϕadm s (F, T)
+
+In summary, for semantics σ, an optimal solution to the Max SAT problem ϕ = (ϕσ x(F, T), ϕsoft) corresponds to an optimum solution to the strict enforcement problem (if x = s) or the non-strict enforcement problem (if x = ns).
+
+Extension Enforcement Beyond NP
+
+The second-level complexity of strict enforcement under preferred and semi-stable semantics, as well as non-strict enforcement under preferred, semi-stable, and stage semantics, hinders direct use of NP optimization solvers for these problems. However, the NP semantics, such as complete, overapproximate the preferred and semi-stable semantics, and conﬂict-free sets overapproximate stage semantics. This implies that the NP encodings can be used as base abstractions within a counterexample-guided abstraction reﬁnement (CEGAR) approach to solving the second-level extension enforcement problems. As a general outline, in CEGAR an (over)abstraction of the set of solutions of interest is iteratively reﬁned until an actual solution to the original problem instance is encountered. At each iteration, the abstraction is solved, typically using an NP oracle (such as a SAT solver). A thus obtained candidate solution is checked with another oracle call. If the oracle reports that the candidate is not an actual solution, a counterexample is obtained, and the abstraction is reﬁned further based on the counterexample. This is repeated until no counterexamples are found, at which point the candidate solution is an actual solution. Let F = (A, R) be an AF and T A the set to be enforced under semantics σ {prf , sem, stg}. Let x {ns, s} be the type of enforcement. Our procedures are presented in a unifying way as Algorithm 1. First, we select the base semantics χ for enforcement that acts as our ﬁrst abstraction: conﬂict-free sets for stage and admissible, complete semantics otherwise. In the loop an optimal solution for non-strict or strict enforcement under semantics χ is computed by e.g. a Max SAT or an IP solver, and represented by the truth assignment τ. We extract the AF F = (A, R ), with R = {(a, b) | a, b A, τ(ra,b) = 1} from τ. We then check whether F is also a solution to enforcement under semantics σ. For strict enforcement, we have to check whether T σ(F ) holds. For non-strict enforcement we check whether T σ(F ) with T = {a A | τ(xa) = 1}. We encode the base semantics as in (Besnard and Doutre 2004). Conﬂict-free sets are encoded by ψcf (F ) =
+
+(a,b) R ( xa xb), admissible semantics by ψadm(F ) = ψcf (F )
+
+(b,a) R (xa ( (c,b) R xc)), and complete semantics by ψcom(F ) =
+
+Algorithm 1 Enforcement for σ {prf , sem, stg} with x = s or σ {sem, stg} with x = ns.
+
+1: if σ {prf , sem} then χ com else χ cf 2: ψ ϕχ x (F, T) 3: if x = ns then ψ ψ δ(A) 4: while true do 5: (c, τ) MAXSAT(ψ, ϕsoft) 6: result SAT(Γσ(τ)) 7: if result = unsatisﬁable then 8: return (c, τ) 9: else 10: ψ ψ REFINE(τ, x)
+
+(c,b) R xc)) xa). We deﬁne the following shorthand for searching for a superset of a set S A in case of preferred semantics, or otherwise for a superset w.r.t. the range given by F .
+
+a S xa a A\S xa if σ = prf
+
+a S+ R x+ a
+
+a A\S+ R x+ a β(F ) else.
+
+The formula β(F ) =
+
+a A(x+ a (xa
+
+(b,a) R xb)) encodes the range w.r.t. F . Now, the following formula veriﬁes that F is a solution to the (non-)strict enforcement under σ with S = T if x = s and S = T if x = ns. Γσ(τ) = ψχ(F ) ασ(F , S) In words, we search for a superset of T (T ) that is a χ-extension. If this formula is satisﬁable, then there is a counterexample witnessing that T (T ) is not a σ-extension in F . For the reﬁnement step, we deﬁne the shorthand γ(τ) =
+
+(a,b) R ra,b,
+
+{a,b} A,(a,b)/ R ra,b. We reﬁne the current abstraction ψ by REFINE(τ, s) = γ(τ) in the strict case which rules out R , and in the non-strict case we additionally rule out all χ-extensions the range of which is a subset of the range of T by REFINE(τ, ns) = γ(τ)
+
+a A\T + R x+ a . In this case, we deﬁne range variables dependent on the attack variables via the shorthand δ(A) =
+
+a A(x+ a (xa
+
+b A(rb,a xb))) (Line 3). Algorithm 1 solves strict enforcement for {prf , sem, stg} and non-strict enforcement for {sem, stg} optimally, as at each iteration the current abstraction is solved optimally.
+
+Experiments We present empirical results on a prototype system implementation (available at http://cs.helsinki.ﬁ/group/coreo/pakota/) for extension enforcement, which supports the considered NP-hard strict and non-strict extension enforcement variants, and allows for using both Max SAT solvers as well as IP solvers via standard translation of Max SAT into IP (Ansótegui and Gabàs 2013). We generated enforcement instances as follows. Let |A| = 25, 50, . . . denote the number of arguments in the AF to be generated, and |T| the size of subset T A of arguments to be enforced. For a ﬁxed edge probability p, we sampled directed graphs by independently picking an edge to the AF with probability p (but disallowing self-attacks). For each |A| and p {0.05, 0.1, 0.2, 0.3}, we sampled ﬁve directed graphs. For each AF, we picked uniformly at random ﬁve sets of arguments T A to be enforced for each |T|/|A| {0.05, 0.1, 0.2, 0.3}. For each number of arguments |A|, this gave 400 enforcement problem instances. We used the Open WBO (Martins, Manquinho, and Lynce 2014) Max SAT solver among the solvers in the 2015 Max SAT Evaluation on Partial Max SAT and the CPLEX IP solver. The experiments were run on 2.83-GHz Intel Xeon E5440 quad-core machines with 32-GB memory and Debian GNU/Linux 8 using a per-instance timeout of 900 seconds. We present results for a choice of four major AF semantics: the NP-complete enforcement problems of strict complete and non-strict admissible and stable, as well as the ΣP 2 - complete strict preferred. As the only system available for
+
+number of arguments
+
+median CPU time (seconds)
+
+50 100 150 200 250 300 350
+
+0.001 0.01 0.1 1 10 100 1000
+
+com + CPLEX adm + CPLEX stb + CPLEX stb + IJCAI'15 adm + Open WBO com + Open WBO stb + Open WBO
+
+G GG G G G GGGG G
+
+G G G GG G GGG G
+
+GGG G G G G GG G
+
+G GG GG G G
+
+GGG G G GG G
+
+G G GG G GG
+
+GG G G G G G G
+
+GG GG G GG G G
+
+G G G GG G GG G G
+
+GG GG G G G
+
+G GG G G G GG
+
+G GG G G G GGGGGGG G G G
+
+G GG G G G GGG G GG GGGG G G G GG GG G G G
+
+G GGG GG GG G G G G GG
+
+GG G G G G GGGG GG G G G G G
+
+G GGG GG GG G G G G G G
+
+G GG G G G G GG G
+
+G GG G G GG GG G
+
+G G G G G G GG GG G G G G
+
+G GG GG G GG GGG G G GG G G
+
+G G GG G G GG G
+
+G G G G G GG
+
+GGGGGGGGG GG GG G
+
+CPLEX (seconds)
+
+Open WBO (seconds)
+
+0.001 0.01 0.1 1 10 100 1000
+
+0.001 0.01 0.1 1 10 100 1000
+
+|A|=350 |A|=300 |A|=250 |A|=200 |A|=150 |A|=100 |A|=50
+
+G G G GG G G
+
+G G G GG G GGG G
+
+GG GG G GGG GG
+
+GG G GG G G G
+
+GG G G GG GG G GG
+
+GGG G G G G
+
+G G G G G G G G
+
+GG GG GG G GG
+
+CPLEX (seconds)
+
+Open WBO (seconds)
+
+0.001 0.01 0.1 1 10 100 1000
+
+0.001 0.01 0.1 1 10 100 1000
+
+|A|=350 |A|=300 |A|=250 |A|=200 |A|=150 |A|=100 |A|=50
+
+Figure 4: Median runtimes (left); Open WBO v CPLEX strict complete (middle), non-strict stable (right).
+
+comparison, we consider the recently proposed IP-based approach to non-strict stable by Coste-Marquis et al. (2015) using CPLEX. The performance of CPLEX on our encoding and the approach of Coste-Marquis et al. for non-strict stable (Fig. 4 left) essentially coincide also empirically, corroborating the fact that the encodings are essentially the same. Interestingly, the relative performance of Open WBO and CPLEX varies noticeably depending on the combination of (non)strictness and the semantics; CPLEX dominates on non-strict stable, while Open WBO is better on strict complete; compare Fig. 4 middle and right. While Open WBO tends to produce more timeouts, the median runtimes (Fig. 4 left) of Open WBO are noticeably lower than those of CPLEX. For the challenging ΣP 2 -complete problem for strict preferred, our prototype implementation of the proposed CEGAR approach, using Open WBO and complete as the base abstraction, already performs well, solving instances with 200 arguments and beyond (Fig. 5).
+
+Other Extension Enforcement Variants Finally, we shortly discuss other variants of extension enforcement, namely, under normal, strong, and weak expan-
+
+number of arguments
+
+CPU time (seconds)
+
+25 50 75 100 125 150 175 200
+
+0.001 0.01 0.1 1 10 100 1000
+
+Figure 5: CEGAR on strict preferred
+
+sions. Baumann and Brewka (2010) consider enforcement under so-called expansions of an AF F = (A, R), which result in AF F = (A A , R R ) with new arguments A and new attacks R s.t. A A = R R = and one of A or R is non-empty. An expansion is normal if for each (a, b) R we have a A or b A ; strong if a / A; and weak if b / A. The tasks for enforcement under these variants are the same as for strict and non-strict, with the additional requirement that the enforcing AF is to be a normal, strong, or weak expansion. Considering these variants, the proof of Proposition 2 implies the following for a ﬁxed A .
+
+Corollary 8. Non-strict enforcement under normal, strong, or weak expansions
+
+for admissible, complete, preferred, and stable semantics is NP-complete; and for semi-stable and stage semantics is ΣP 2 -complete.
+
+As pointed out by Coste-Marquis et al. (2015), enforcement under expansions can be encoded via additional hard constraints for a ﬁxed set A of additional arguments; the same holds for the Max SAT encodings. Furthermore, our CEGAR algorithm (Algorithm 1) with adapted hard constraints can also be applied for semi-stable and stage semantics under normal, strong, or weak expansions. Also, our approach allows for further enforcement variants, e.g., any combination of (i) imposing other constraints on the way the attack structure may be changed, e.g., utilizing hard unit clauses to state that certain attacks must not be removed, (ii) attaching weights to attacks and searching for weightminimum changes, or (iii) removal of arguments (by removing the argument and all attacks the argument is involved in). However, we note that it is not clear under which condition the cost of optimal solutions is preserved when restricting these problems by considering a ﬁxed set A (e.g. a singleton set). In fact, the following example shows that the costs of optimal solutions and the sets of optimal solutions do
+
+c1 c2 t1 t2 a1 a2 b1 b2
+
+Figure 6: Enforcement under weak expansions
+
+not in general coincide. Consider strictly enforcing {t1, t2} under semi-stable semantics. Weak expansion in the AF in Figure 6 requires two new arguments (for each argument t1 and t2 we need a new argument to extend their range); restricting A to singleton sets would not yield any solutions.
+
+Conclusions
+
+We presented both new complexity results and novel algorithms, based on a declarative optimization approach, for several variants of ﬁxed-argument extension enforcement. As the main contributions, on the theoretical side we presented a nearly complete computational complexity map of the considered problem variants. Complementing the theoretical analysis, we proposed algorithms for the variants, ranging from polytime results to procedures going beyond NP for the second-level complete problem variants. Further improving the efﬁciency of the approach both via understanding what makes enforcement instances hard and via employing optimization solvers incrementally with the CEGAR approach, as well as extensions to other types of argumentation dynamics, are important aspects of future work.
+
+Amgoud, L., and Prade, H. 2009. Using arguments for making and explaining decisions. Artif. Intell. 173(3-4):413 436. Ansótegui, C., and Gabàs, J. 2013. Solving (weighted) partial Max SAT with ILP. In Proc. CPAIOR, volume 7874 of LNCS, 403 409. Springer. Baroni, P.; Caminada, M.; and Giacomin, M. 2011. An introduction to argumentation semantics. Knowl. Eng. Rev. 26(4):365 410. Baumann, R., and Brewka, G. 2010. Expanding argumentation frameworks: Enforcing and monotonicity results. In Proc. COMMA, volume 216 of FAIA, 75 86. IOS Press. Baumann, R., and Brewka, G. 2015. AGM meets abstract argumentation: Expansion and revision for Dung frameworks. In Proc. IJCAI, 2734 2740. AAAI Press. Baumann, R. 2012a. Normal and strong expansion equivalence for argumentation frameworks. Artif. Intell. 193:18 44. Baumann, R. 2012b. What does it take to enforce an argument? minimal change in abstract argumentation. In Proc. ECAI, volume 242 of FAIA, 127 132. IOS Press. Bench-Capon, T. J. M., and Dunne, P. E. 2007. Argumentation in artiﬁcial intelligence. Artif. Intell. 171(10-15):619 641. Bench-Capon, T. J. M.; Prakken, H.; and Sartor, G. 2009. Argumentation in legal reasoning. In Argumentation in Artiﬁcial Intelligence. Springer. 363 382. Besnard, P., and Doutre, S. 2004. Checking the acceptability of a set of arguments. In Proc. NMR, 59 64. Bisquert, P.; Cayrol, C.; de Saint-Cyr, F. D.; and Lagasquie Schiex, M. 2013. Enforcement in argumentation is a kind of update. In Proc. SUM, volume 8078 of LNCS, 30 43. Springer. Caminada, M. W. A.; Carnielli, W. A.; and Dunne, P. E. 2012. Semi-stable semantics. J. Logic Comput. 22(5):1207 1254. Cerutti, F.; Dunne, P. E.; Giacomin, M.; and Vallati, M. 2014. Computing preferred extensions in abstract argumentation: A
+
+SAT-based approach. In TAFA 2013 Revised Selected Papers, volume 8306 of LNCS, 176 193. Springer. Cerutti, F.; Giacomin, M.; and Vallati, M. 2014. Arg Sem SAT: Solving argumentation problems using SAT. In Proc. COMMA, volume 266 of FAIA, 455 456. IOS Press. Clarke, E. M.; Grumberg, O.; Jha, S.; Lu, Y.; and Veith, H. 2003. Counterexample-guided abstraction reﬁnement for symbolic model checking. J. ACM 50(5):752 794. Clarke, E. M.; Gupta, A.; and Strichman, O. 2004. SAT-based counterexample-guided abstraction reﬁnement. IEEE TCAD 23(7):1113 1123. Coste-Marquis, S.; Konieczny, S.; Mailly, J.; and Marquis, P. 2014a. On the revision of argumentation systems: Minimal change of arguments statuses. In Proc. KR. AAAI Press. Coste-Marquis, S.; Konieczny, S.; Mailly, J.; and Marquis, P. 2014b. A translation-based approach for revision of argumentation frameworks. In Proc. JELIA, volume 8761 of LNCS, 397 411. Springer. Coste-Marquis, S.; Konieczny, S.; Mailly, J.; and Marquis, P. 2015. Extension enforcement in abstract argumentation as an optimization problem. In Proc. IJCAI, 2876 2882. AAAI Press. Coste-Marquis, S.; Devred, C.; and Marquis, P. 2005. Symmetric argumentation frameworks. In Proc. ECSQARU, volume 3571 of LNCS, 317 328. Springer. Delobelle, J.; Konieczny, S.; and Vesic, S. 2015. On the aggregation of argumentation frameworks. In Proc. IJCAI, 2911 2917. AAAI Press. Diller, M.; Haret, A.; Linsbichler, T.; Rümmele, S.; and Woltran, S. 2015. An extension-based approach to belief revision in abstract argumentation. In Proc. IJCAI, 2926 2932. AAAI Press. Dimopoulos, Y., and Torres, A. 1996. Graph theoretical structures in logic programs and default theories. Theor. Comput. Sci. 170(1-2):209 244. Dung, P. M. 1995. On the acceptability of arguments and its fundamental role in nonmonotonic reasoning, logic programming and n-person games. Artif. Intell. 77(2):321 358. Dunne, P. E., and Wooldridge, M. 2009. Complexity of abstract argumentation. In Simari, G., and Rahwan, I., eds., Argumentation in Artiﬁcial Intelligence. Springer. 85 104. Dvoˇrák, W., and Woltran, S. 2010. Complexity of semi-stable and stage semantics in argumentation frameworks. Inform. Process. Lett. 110(11):425 430. Dvoˇrák, W.; Järvisalo, M.; Wallner, J. P.; and Woltran, S. 2014. Complexity-sensitive decision procedures for abstract argumentation. Artif. Intell. 206:53 78. Egly, U.; Gaggl, S. A.; and Woltran, S. 2010. Answer-set programming encodings for argumentation frameworks. Argument and Computation 1(2):147 177. Martins, R.; Manquinho, V. M.; and Lynce, I. 2014. Open WBO: A modular Max SAT solver,. In Proc. SAT, volume 8561 of LNCS, 438 445. Springer. Mc Burney, P.; Parsons, S.; and Rahwan, I., eds. 2012. Arg MAS 2011 Revised Selected Papers, volume 7543 of LNCS. Springer. Nofal, S.; Atkinson, K.; and Dunne, P. E. 2014. Algorithms for decision problems in argument systems under preferred semantics. Artif. Intell. 207:23 51.
+

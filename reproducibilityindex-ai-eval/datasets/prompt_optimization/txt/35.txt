@@ -1,0 +1,242 @@
+# 35.pdf
+
+Chinese Song Iambics Generation with Neural Attention-Based Model
+
+Qixin Wang1,4 , Tianyi Luo1,3 , Dong Wang1,2 , Chao Xing1
+
+1CSLT, RIIT, Tsinghua University, China 2Tsinghua National Lab for Information Science and Technology, Beijing, China
+
+3Huilan Limited, Beijing, China 4CIST, Beijing University of Posts and Telecommunications, China
+
+{wqx, lty, xingchao}@cslt.riit.tsinghua.edu.cn
+
+wangdong99@mails.tsinghua.edu.cn
+
+Learning and generating Chinese poems is a charming yet challenging task. Traditional approaches involve various language modeling and machine translation techniques, however, they perform not as well when generating poems with complex pattern constraints, for example Song iambics, a famous type of poems that involve variable-length sentences and strict rhythmic patterns. This paper applies the attention-based sequence-tosequence model to generate Chinese Song iambics. Speciﬁcally, we encode the cue sentences by a bi-directional Long-Short Term Memory (LSTM) model and then predict the entire iambic with the information provided by the encoder, in the form of an attention-based LSTM that can regularize the generation process by the ﬁne structure of the input cues. Several techniques are investigated to improve the model, including global context integration, hybrid style training, character vector initialization and adaptation. Both the automatic and subjective evaluation results show that our model indeed can learn the complex structural and rhythmic patterns of Song iambics, and the generation is rather successful.
+
+1 Introduction
+
+The classical Chinese poetry is an important and special cultural heritage with over 2,000 years of history. There are many genres of Chinese classical poetry, including Tang poetry, Song iambics, Ming poetry and Qing poetry. Different types of classical Chinese poetry possess their own speciﬁc structural, rhythmical and tonal patterns. The structural pattern regulates how many lines and how many characters
+
+1The two authors contributed equally. 2Corresponding author: Dong Wang; RM 1-303, FIT BLDG, Tsinghua University, Beijing (100084), P.R. China.
+
+for each line; the rhythmical pattern requires that the last characters of certain lines hold similar vowels; the tonal pattern requires characters in particular positions hold particular tones, i.e., Ping (level tone), or Ze (downward tone). A good poem should follow all these three pattern regulations (in a descendant order of priority), and has to hold consistent semantic meaning and emotional characteristics. For this reason, it is very difﬁcult to generate Chinese classical poems even for people.
+
+Roughly speaking, Chinese classical poetry can be classiﬁed into regulated verses and iambics. Regulated verses were mostly popular in Tang dynasty (therefore often called Tang poetry ), and iambics gained the most popularity in Song dynasty (so often called Song iambics , or
+
+in Chinese). Compared to regulated verses that hold very strict structures (ﬁxed number of lines and ﬁxed number of characters per line) and rhythmical patterns, Song iambics are more ﬂexible: their structures and rhythmical patterns are not necessarily identical, instead each lyric may follow one of some pre-deﬁned tunes . Actually, Song iambics were originally lyrics of songs performed by young female artists, which fostered different tunes to match different melodies. An example of Song iambics whose tune is
+
+(Beauty Yu) is shown in Table 1, where the rhythmical patterns are labelled as bold characters, and the tonal patterns are provided after each line, where P represents level tone and Z represents downward tone.
+
+In this paper, we are concerned with automatic generation for Song iambics, not only because of its practical value in entertainment and education, but also because it demonstrates an important aspect of artiﬁcial intelligence: the creativity of machines in art generation. Although some researches have been conducted for Chinese classical poetry generation, most of the existing approaches focus on Tang poetry, particularly quatrains. For more ﬂexible genres such as Song iambics, little progress has been achieved. There are many difﬁculties in Song iambics generation compared to generating Tang poetry. Firstly, Song iambics are often much longer than Tang poetry, which makes it not easy to control the theme
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+Table 1: An example of Song iambics with a popular tune Beauty Yu . The rhyming characters are in boldface, and the tonal pattern is shown at the end of each line, where P indicates level tone and Z indicates downward tone, and * indicates that the tone of this character can be either level or downward.
+
+(e.g., topics, emotional status) and the semantic ﬂow (i.e., relations between consecutive lines); secondly, Song iambics follow more complicated and diverse regulations in structures, rhythms and tones, which is not trivial to learn; thirdly, for most tunes, there is only a very limited number of Song iambics that have been passed down to this day, leading to difﬁculty for model training.
+
+We propose a novel attention-based Long-Short Term Memory (LSTM) model for Song iambics generation. Speciﬁcally, we follow the sequence-to-sequence learning architecture, and use the LSTM model as the encoder and decoder. It is well-known that the LSTM model is capable of learning long-distance information and so can largely alleviate the quick-forgetting problem associated with the traditional RNN model [Hochreiter and Schmidhuber, 1997]. Additionally, the attention-based approach proposed recently by [Bahdanau et al., 2014] was adopted to provide ﬁnegrained supervision for the generation process. The attentionbased approach generates each character by referring to all the characters of the input cue sentence, and automatically locates the most relevant character that the generation should be based on. This is a powerful supervision mechanism that enables accurate character-level supervision and thus can model the strict structural regulations and the subtle emotional states of Song iambics. Since the generation always looks back on the input sentence, the entire generation is strongly enforced to follow the same theme. This is particular important for Song iambics generation that often suffers from severe concept drift when generating more than a few sentences.
+
+2 Related Work
+
+Poetry automatic generation is a challenging research topic over the past decades. The ﬁrst approach is based on rules and templates. For example, [Tosa et al., 2009; Wu et al., 2009] employed a phrase search approach for Japanese poetry generation, and [Netzer et al., 2009] proposed an approach based on word association norms. [Oliveira, 2009; 2012] used semantic and grammar templates for Spanish poetry generation.
+
+The second approach is based on various genetic algorithms [Manurung, 2004; Manurung et al., 2012; Zhou et al., 2010]. For example, [Zhou et al., 2010] proposed to use a stochastic search approach to obtain the best matched sentences.
+
+The third approach to poetry generation is by various statistical machine translation (SMT) methods. This approach was used by [Jiang and Zhou, 2008] to generate Chinese couplets, a type of simple regulated verses with only two lines. [He et al., 2012] extended this approach to generate Chinese quatrains (four-line Tang poems), where each line of the poem is generated by translation from the previous line.
+
+Another approach to poem generation is based on summarization. For example, [Yan et al., 2013] proposed a method that retrieves high-ranking candidates of sentences out of a large poem corpus given users queries. These candidates are segmented into constituent terms which are then grouped into clusters. By re-organizing the terms from different clusters iteratively, sentences that conform the regulation patterns are selected as the generation results.
+
+More recently, deep learning methods gain much interest in poetry generation. For example, [Zhang and Lapata, 2014] proposed an RNN-based approach to generate Tang poems. By this approach, the ﬁrst line is generated by a character-based RNN language model [Mikolov et al., 2010] given some input keywords, and then the subsequent lines are generated sequentially by accumulating the status of the sentences that have been generated so far.
+
+Our approach follows the RNN-based approach and thus closely related to the work [Zhang and Lapata, 2014]. However, several important differences make our proposal novel. Firstly, we use the LSTM rather than the conventional RNN to obtain long-distance memory; secondly, we use the attentionbased framework to enforce theme consistency; thirdly, our model is a simple sequence-to-sequence structure, which is much simpler than the model proposed by [Zhang and Lapata, 2014] and can be easily extended to generate poems with various genres. Particularly, we employ this model to generate Song iambics that involve much more complex structures than Tang poems and have never been successfully generated by machines.
+
+In this section, we ﬁrst present the attention-based Song iambics generation framework, and then describe the implementation of the encoder and decoder models that have been tailored for our task.
+
+3.1 Attention-based Song Iambics Generation
+
+The attention-based sequence-to-sequence learning provided by [Bahdanau et al., 2014] is a general framework where the input sequence is converted to a sequence of hidden states that represent the semantic status at each position of the input, and these hidden states are then used to regulate the generation of the target sequence. The model that generates the hidden states is called encoder , and the model that generates the target sequence is called decoder . The important mechanism of the attention-based model is that at each generation step, the most relevant input is discovered by comparing the current status of the decoder with the hidden states of encoder, so that the generation is regulated by the ﬁne structure of the input sequence.
+
+Figure 1: The attention-based sequence-to-sequence learning framework for Song iambics generation.
+
+The entire framework of the attention-based model applied to Song iambics generation is illustrated in Figure 1. As for each iambic, the encoder (a bi-directional LSTM that will be discussed shortly) converts the input sentence (the ﬁrst line of the iambic), a character sequence denoted by (x1, x2, ...) where xi denotes the embedding representation of the i-th character, into a sequence of hidden states (h1, h2, ...). The decoder then uses these hidden states to generate the remaining sentences in the iambic character by character, denoted by (y1, y2, ...). At each step t of the generation, the prediction for the character yt is based on the current status st of the decoder as well as the hidden states (h1, h2, ...) of the encoder. Importantly, each hidden state hi contributes to the generation controlled by a relevance factor t,i that measures the similarity between st and hi. By this mechanism, the decoder will pay more attention to the part of the input cue sentence that is mostly relevant to the current generation.
+
+3.2 LSTM-based Attention Model Structure
+
+A potential problem of the conventional RNN is that it tends to forget the historical input quickly, and so are not suitable to learn long-distance patterns that are often observed in
+
+Song iambics. To improve the capacity in memorizing longdistance patterns, we employ a bi-directional LSTM model as the encoder, which consists of two LSTMs that encode the input sequence in both forward and backward directions. It is well-known that LSTM is capable of learning long history, and using the bi-directional structure further improves this capability.
+
+For the decoder, we use another LSTM. It maintains an internal status vector st, and for each generation step t, a context input ct is accepted and the most probable output yt is generated based on st. This can be formulated as follows:
+
+yt = argmaxyp(y|yt 1, st, ct).
+
+After each prediction, st is updated by
+
+st = f(st 1, yt 1, ct) where f( ) is the update function that is determined by the model structure.
+
+The context vector ct represents the external input during the generation, and is often used to provide some global information. For example in [Zhang and Lapata, 2014], ct is derived from all the sentences that have been generated so far. In the attention-based approach, ct is derived from all the hidden states of the input sequence, e.g., the ﬁrst sentence provided by users, formulated as:
+
+where hj is the hidden state after the j-th input character is encoded, and i,j is the attention on hj, derived by:
+
+ij = exp(eij) PTx
+
+k=1 exp(eik)
+
+a(si 1, hj) = v T
+
+a tanh(Wa + Uahj),
+
+where va, W and U are three matrices that need to be optimized during model training.
+
+3.3 Model Training The goal of the model training is to let the predicted character sequence match the original Song iambics. We choose the cross entropy between the distributions over Chinese characters given by the decoder and the ground truth (essentially in a one-hot form) as the objective function. To speed up the training, the minibatch stochastic gradient descent algorithm is adopted. The gradient is computed sentence by sentence, and the Ada Delta algorithm is used to adjust the learning rate [Zeiler, 2012].
+
+4 Implementation The basic attention model, even with LSTMs, does not naturally work well for Song iambics generation. A particular problem is that there are more than 1000 tunes for Song
+
+iambics, and most of the tunes can ﬁnd very limited number of works. On the other hand, the attention model is fairly complex and involves a large amount of free parameters. This makes the model training fairly difﬁcult. We present several techniques to improve the model in this section.
+
+4.1 Global Context Supervision The global representation of the input sequence deserves special treatment, because only at the end of the sentence, the true intention of the sentence becomes clear. We concatenate the hidden states of the forward and backward LSTMs at their own last time steps as the sequence representation, and use it as the initial input of the generation. This strategy has been used in [Cho et al., 2014; Sutskever et al., 2014] for building the intermediate representation for machine translation, and the method proposed by [Zhang and Lapata, 2014] belongs to this category as well.
+
+4.2 Character Vector Initialization and Adaptation Due to the limited training data, we propose an initialization approach with character vectors. We ﬁrst derive character vectors using the word2vec tool1 based on a large external corpus, and then use these character vectors to initialize the word embedding matrix in the attention model. Since part of the model parameters (embedding matrix) have been pretrained, the problem of data sparsity associated with the attention model can be alleviated.
+
+We study two model training strategies with the character initialization. The ﬁrst strategy (ﬁx V) ﬁxes the word vectors during the attention model training, while the second strategy (adapt V) adapts the word vectors together with other parameters. The second approach optimizes the attention model more aggressively, but may run the risk of over-ﬁtting.
+
+4.3 Hybrid-tune Training For Song iambics, each tune holds its own regulation. This means that the dynamic property of each tune is unique and therefore should be modeled by different models, i.e., LSTMs in our attention model. However, the training data for most of the tunes is very limited, which means that training an individual model for each tune is almost impossible, except for a very few popular tunes.
+
+We propose a hybrid-tune training approach to solve this problem. Basically, all the tunes share the same attention model, and a tune indicator is augmented to the context vector c1 to notify the model which tune the training or the generation is processing. Speciﬁcally, it is added to the ﬁrst hidden state of the LSTM decoder via a linear transform. In our study, the tune indicators are derived as eigen vectors of a 200 200 dimensional random matrix, and they are ﬁxed during the model training and inference.
+
+5 Experimental Design
+
+This section presents the experimental study, particularly we compare the proposed model and two popular methods in
+
+1https://code.google.com/archive/p/word2vec/
+
+poetry generation: the SMT-based approach and the LMbased approach. Note that we didn t see much work in Song iambics generation, and so had to implement the comparative approaches by ourselves, with the effort as much as we can pay.
+
+5.1 Data and Experiment Setup
+
+Several datasets are used to conduct the experiments. Firstly a Song iambics corpus (Songci) was collected from the Internet. This corpus consists of 15, 689 Song iambics in total. As far as we know, this covers most of the Song iambics that come down through the years. Among these iambics, 15, 001 are used for training and 688 are used for test. The second dataset involves two corpora used to train the word embedding model, including the Gigaword corpus (contains roughly 1.12 billion Chinese characters) and the Songci corpus (1.22 million Chinese characters roughly).
+
+The SMT model is phrase-based and was built using the Moses tool [Koehn et al., 2007]. We found that using the Songci corpus only (using Moses) can not lead to reasonable performance. To improve the SMT approach, we use 11, 099 quatrains and 62, 566 other regulated verses, plus the Songci corpus to train the model.
+
+For the attention model, both the encoder and decoder involve a recurrent hidden layer that contains 500 hidden units, and a non-recurrent hidden layer that contains 600 units. A max-out non-linear layer is then employed to reduce the dimensionality to 300, followed by a linear transform to generate the output units that correspond to the possible Chinese characters. The model is trained with the Ada Delta algorithm [Zeiler, 2012], where the minibatch is set to be 60 sentences.
+
+In all the comparative methods, the rhythmical and tonal patterns are strictly enforced by selecting a rule-compliant character from the n-best candidates at each prediction step. If there are no candidates satisfying the rule, the top-1 candidate is selected.
+
+5.2 Human Evaluation
+
+The main evaluation is subjective and is conducted by experts. The evaluation was conducted in two phases. In the ﬁrst phase, we focused on conﬁguration selection, e.g., which corpus to use to train the word vectors and whether the word vectors should be adapted during the attention model training; in the second phase, we compared the attention model with the best conﬁguration and the alternative approaches. We select two most popular tunes of Song iambics in the experiment, Partridge Sky and Pusaman , for which there are 441 and 403 iambics respectively in the training data.
+
+The evaluation is based on three metrics: poeticness (if the generated iambics follow the regulation on tone and rhyme), ﬂuency (if the sentences are ﬂuent and convey reasonable messages), and meaningfulness (if the entire generation focuses on a single theme and exhibits some consistent semantic meaning). We select 34 Partridge Sky and 31 Pusaman in the evaluation.
+
+Algorithm Fluency Meaingfulness Total Partridge Sky Pusaman Partridge Sky Pusaman Song-ﬁx V:Song-adapt V 63:69 74:71 74:58 74:71 285:269 Song-ﬁx V:Giga-ﬁx V 83:64 75:67 75:72 66:76 299:279 Giga-ﬁx V:Song-adapt V 64:73 49:79 69:68 46:82 228:302 Song-ﬁx V+Global:Song-ﬁx V 88:59 73:69 77:70 67:75 305:273 Song-ﬁx V+Global+Hybrid11:Song-ﬁx V+GO 129:112 73:69 123:116 120:119 445:416
+
+Table 2: Comparison of the attention model with different conﬁgurations. Song and Giga denote the two databases used to train word vectors: Songci and Gigaword; ﬁx V and adapt V represent the ﬁxed word vector strategy and the adapted word vector strategy respectively. Global represent the global context supervision approach, and Hybrid11 denotes hybrid-tune training with Song iambics from 11 tunes.
+
+Model Poeticness Fluency Meaningfulness Average Partridge Sky Pusaman Partridge Sky Pusaman Partridge Sky Pusaman SMT 2.96 3.96 2.05 2.85 2.09 3.00 2.82 RNNLM 3.19 3.88 2.50 3.02 2.42 3.10 3.02 Attention-1 4.68 4.98 3.00 3.40 2.73 3.37 3.69 Attention-11 4.71 4.80 3.27 3.06 3.15 3.22 3.70 Attention-All 4.68 4.92 3.52 3.88 3.60 3.90 4.08 Human 4.31 4.77 4.67 4.23 4.40 4.30 4.45
+
+Table 3: Averaged ratings for Song iambics generation with different methods and settings. Partridge Sky and Pusaman are the two tunes in the evaluation.
+
+Model BLEU SMT 0.0598 RNNLM 0.0330 Attention-1 0.0645 Attention-11 0.0742 Attention-All 0.1482
+
+Table 4: BLEU-2 scores with different generation methods.
+
+5.3 BLEU Evaluation
+
+Bilingual Evaluation Understudy (BLEU) [Papineni et al., 2002] was originally proposed to evaluate machine translation systems. We follow [Zhang and Lapata, 2014] and use the BLEU-2 score as the second evaluation metric for Song iambics generation, considering that most words in traditional Chinese consist of one or two characters. The method proposed by [He et al., 2012] and employed by [Zhang and Lapata, 2014] was adopted to obtain reference iambics automatically. A slight difference is that the reference sets were constructed for each input cue sentence in the test, instead for all the sentences in the test iambics. This is because our attention model generates iambics as an entire character sequence, instead of sentence by sentence in [Zhang and Lapata, 2014].
+
+6 Experimental Results
+
+We report the evaluation in two phases, where the ﬁrst phase focuses on searching for optimal conﬁgurations for the attention model, and the second phase compares the attention model with other methods.
+
+6.1 Results in Phase 1
+
+In this evaluation, we intend to ﬁnd the best conﬁgurations for the proposed attention-based model. We invited 16 experts2 to conduct a series of pair-wised evaluations, where the participants were asked to choose a better one from a pair of iambics produced by the attention model with different conﬁgurations. The votes for each conﬁguration are aggregated to measure the goodness. Table 2 presents the results, where the numbers represent the number of votes in each pair-wised comparison.
+
+From these results, one can observe that word vectors trained with the Songci corpus outperforms the word vectors trained with the Gigaword corpus. This is understandable since Sognci consists all the 15k Song iambics and so matches the domain of our task. Additionally, it seems that adapting the word vectors during the model training does not help. This is perhaps due to the limited training data for each tune, which may result in over-ﬁtting. Another observation from the fourth row is that the global context supervision does improve the generation. Finally, the hybrid training model can deliver better performance than the model trained with data belonging to a single tune.
+
+From these results, we obtain the best conﬁguration for the attention model (global context with pre-trained word vectors). In the reset of the paper, the attention model with this conﬁguration is denoted by Attention-1, and the model trained by hybrid-tune training with 11 tunes is denoted by Attention-11.
+
+2These experts are professors and their postgraduate students in the ﬁeld of Chinese Song Iambics research. Most of them are from the Chinese Academy of Social Sciences (CASS).
+
+6.2 Results in Phase 2
+
+In the second phase, we invited 24 experts3 to conduct a series of scoring evaluation. These experts were asked to rate the attention model (three different settings) and two comparative methods, using a 1-5 scale in terms of the three metrics considered in the ﬁrst phase evaluation. The two comparative methods are the SMT-based model (SMT) used by [He et al., 2012] and the RNN Language Model (RNNLM) method proposed by [Mikolov et al., 2010]; the three attention-based models are Attention-1 (tune-speciﬁc models trained with data of their own tunes), Attention-11 (tune-independent model trained by hybrid-tune training with 3, 718 Song iambics belonging to 11 tunes), Attention-ALL (tune-independent model trained by hybrid-tune training with all the 15, 001 Song iambics). Finally the original Song iambics written by ancient poets are also involved in the rating.
+
+Table 3 presents the results. It can be seen that our model outperforms both the SMT-based and the RNNLM-based approaches that are often used in Chinese poem Generation task. Note that in this experiment, the RNNLM-based approach is also based on LSTM, and so holds the same advantage as the attention model in learning long-distance patterns. However the RNN model tends to swift from the initial theme, hence causing inconsistency during the generation.
+
+When comparing the different settings of the attention models, we see that Attention-11 outperforms the Attention1 in general, which is consistent with the pair-wised evaluation in the ﬁrst phase evaluation. This double conﬁrms that hybrid-tune training helps. This conclusion, however, does not always hold for particular tunes. For example, for Pusaman the hybrid-tune training in fact causes performance reduction. This can be explained by the tradeoff between data sparsity and data consistency: although hybridtune training employs more data and tends to improve model training, the extra data might be inconsistent to the task, thus leading to performance loss. Fortunately, with more and more data, the beneﬁt with the hybrid-tune training becomes predominant and the performance is signiﬁcantly improved ultimately, as demonstrated by the rating scores with the Attention-ALL model.
+
+Finally, we note that almost in all the evaluate tasks, the original human-written iambics beat those generated by machines. On one hand, this indicates that human are still superior in artistic activities, and on the other hand, it demonstrates from another angle that the participants of the evaluation are truly professional and can tell good and bad Song iambics. Interestingly, in the metric Poeticness , the Attention-All model outperforms human. This is not surprising as computers can simply search vast candidate characters to ensure a rule-obeyed generation, however human artists put meaning and affection as the top priority, so sometimes break the rules.
+
+To support the subjective evaluation, we show the BLEU results in Table 4. It can be seen that the BLEU results are
+
+3Again, these experts are all professional in Chinese Song Iambics. We invited more experts than in Phase 1 to compare different methods in a more accurate way.
+
+highly consistent to the results of the subjective evaluation. A minor exception is that the SMT-based approach outperforms the RNNLM-based approach. A possible reason is that the BLEU metric focus on keyword co-occurrence rather than reasonable word sequence, which is therefore more amiable to the phrase-based SMT model that we used than RNN.
+
+6.3 Generation Example Finally we show an example Song iambics generated by the Attention-ALL model. The theme of this iambics is about sadness for the past time when the poet stands by the river.
+
+Table 5: An example of Song iambics in tune Pusaman generated by the attention model (Attention-ALL).
+
+7 Conclusion This paper proposed an attention-based sequence-tosequence learning approach for Chinese Song iambics generation. Compared to several popular poetry generation methods, the new approach is simple in model structure, ﬂexible in learning variable-length sentences and powerful in learning complex regulations. The subjective evaluation results show that with a large-scale hybrid training, the attention model can generate Song iambics pretty well. Although we can not beat human artists yet, the present result (4.08 V.S. 4.45) is highly encouraging. With more data involved and continuous reﬁnement of the model, it seems not impossible for machines to generate human-level iambics.
+
+A future work will utilize other resources to improve Song iambics generation, e.g., Tang poetry. We will also apply this model to other forms of literary genres in Chinese, e.g., Han Fu, Yuan qu, and even novels.
+
+Acknowledgments This research was supported by the National Science Foundation of China (NSFC) under the project No.
+
+61371136, and the MESTDC Ph D Foundation Project No. 20130002120011. Many thanks to Bingjie Liu for the translation of the iambics in Table 1 and Table 5. Also thanks to the experts who participated the evaluation, including Yinan Zhang, Zhou Tan, Siwei Li, Caizhi Chen, Zhihong Chen, Boyang Ni, Yufeng Hou, Yongsheng Li, Min Chen, Yunwei Du, Yaojun Luo, Haiying Li and many others.
+
+[Bahdanau et al., 2014] Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio. Neural machine translation by jointly learning to align and translate. ar Xiv preprint ar Xiv:1409.0473, 2014.
+
+[Cho et al., 2014] Kyunghyun Cho, Bart Van Merri enboer,
+
+Caglar Gulcehre, Dzmitry Bahdanau, Fethi Bougares, Holger Schwenk, and Yoshua Bengio. Learning phrase representations using rnn encoder-decoder for statistical machine translation. ar Xiv preprint ar Xiv:1406.1078, 2014.
+
+[He et al., 2012] Jing He, Ming Zhou, and Long Jiang. Gen-
+
+erating chinese classical poems with statistical machine translation models. In Twenty-Sixth AAAI Conference on Artiﬁcial Intelligence, 2012.
+
+[Hochreiter and Schmidhuber, 1997] Sepp Hochreiter and
+
+J urgen Schmidhuber. Long short-term memory. Neural computation, 9(8):1735 1780, 1997.
+
+[Jiang and Zhou, 2008] Long Jiang and Ming Zhou. Generating chinese couplets using a statistical mt approach. In Proceedings of the 22nd International Conference on Computational Linguistics-Volume 1, pages 377 384. Association for Computational Linguistics, 2008.
+
+[Koehn et al., 2007] Philipp Koehn, Hieu Hoang, Alexandra
+
+Birch, Chris Callison-Burch, Marcello Federico, Nicola Bertoldi, Brooke Cowan, Wade Shen, Christine Moran, Richard Zens, et al. Moses: Open source toolkit for statistical machine translation. In Proceedings of the 45th annual meeting of the ACL on interactive poster and demonstration sessions, pages 177 180. Association for Computational Linguistics, 2007.
+
+[Manurung et al., 2012] Ruli Manurung, Graeme Ritchie,
+
+and Henry Thompson. Using genetic algorithms to create meaningful poetic text. Journal of Experimental & Theoretical Artiﬁcial Intelligence, 24(1):43 64, 2012.
+
+[Manurung, 2004] Hisar Manurung. An evolutionary algo-
+
+rithm approach to poetry generation. 2004.
+
+[Mikolov et al., 2010] Tomas Mikolov, Martin Karaﬁ at, Lukas Burget, Jan Cernock y, and Sanjeev Khudanpur. Recurrent neural network based language model. In INTERSPEECH 2010, 11th Annual Conference of the International Speech Communication Association, Makuhari, Chiba, Japan, September 26-30, 2010, pages 1045 1048, 2010.
+
+[Netzer et al., 2009] Yael Netzer, David Gabay, Yoav Gold-
+
+berg, and Michael Elhadad. Gaiku: Generating haiku with
+
+word associations norms. In Proceedings of the Workshop on Computational Approaches to Linguistic Creativity, pages 32 39. Association for Computational Linguistics, 2009. [Oliveira, 2009] H Oliveira. Automatic generation of poetry:
+
+an overview. Universidade de Coimbra, 2009. [Oliveira, 2012] Hugo Gonc alo Oliveira. Poetryme: a versa-
+
+tile platform for poetry generation. In Proceedings of the ECAI 2012 Workshop on Computational Creativity, Concept Invention, and General Intelligence, 2012. [Papineni et al., 2002] Kishore Papineni, Salim Roukos, Todd Ward, and Wei-Jing Zhu. Bleu: a method for automatic evaluation of machine translation. In Proceedings of the 40th annual meeting on association for computational linguistics, pages 311 318. Association for Computational Linguistics, 2002. [Sutskever et al., 2014] Ilya Sutskever, Oriol Vinyals, and
+
+Quoc VV Le. Sequence to sequence learning with neural networks. In Advances in neural information processing systems, pages 3104 3112, 2014. [Tosa et al., 2009] Naoko Tosa, Hideto Obara, and Michi-
+
+hiko Minoh. Hitch haiku: An interactive supporting system for composing haiku poem. In Entertainment Computing-ICEC 2008, pages 209 216. Springer, 2009. [Wu et al., 2009] Xiaofeng Wu, Naoko Tosa, and Ryohei
+
+Nakatsu. New hitch haiku: An interactive renku poem composition supporting tool applied for sightseeing navigation system. In Entertainment Computing ICEC 2009, pages 191 196. Springer, 2009. [Yan et al., 2013] Rui Yan, Han Jiang, Mirella Lapata, Shou-
+
+De Lin, Xueqiang Lv, and Xiaoming Li. I, poet: automatic chinese poetry composition through a generative summarization framework under constrained optimization. In Proceedings of the Twenty-Third international joint conference on Artiﬁcial Intelligence, pages 2197 2203. AAAI Press, 2013. [Zeiler, 2012] Matthew D Zeiler. Adadelta: an adaptive learning rate method. ar Xiv preprint ar Xiv:1212.5701, 2012. [Zhang and Lapata, 2014] Xingxing Zhang and Mirella Lap-
+
+ata. Chinese poetry generation with recurrent neural networks. In Proceedings of the 2014 Conference on Empirical Methods in Natural Language Processing (EMNLP), pages 670 680, 2014. [Zhou et al., 2010] Cheng-Le Zhou, Wei You, and Xiaojun
+
+Ding. Genetic algorithm and its implementation of automatic generation of chinese songci. Journal of Software, 21(3):427 437, 2010.
+

@@ -1,0 +1,260 @@
+# 232.pdf
+
+Asynchronous Distributed Semi-Stochastic Gradient Optimization
+
+Ruiliang Zhang, Shuai Zheng, James T. Kwok Department of Computer Science and Engineering Hong Kong University of Science and Technology Hong Kong {rzhangaf, szhengac, jamesk}@cse.ust.hk
+
+With the recent proliferation of large-scale learning problems, there have been a lot of interest on distributed machine learning algorithms, particularly those that are based on stochastic gradient descent (SGD) and its variants. However, existing algorithms either suffer from slow convergence due to the inherent variance of stochastic gradients, or have a fast linear convergence rate but at the expense of poorer solution quality. In this paper, we combine their merits by proposing a fast distributed asynchronous SGD-based algorithm with variance reduction. A constant learning rate can be used, and it is also guaranteed to converge linearly to the optimal solution. Experiments on the Google Cloud Computing Platform demonstrate that the proposed algorithm outperforms state-of-theart distributed asynchronous algorithms in terms of both wall clock time and solution quality.
+
+Introduction With the recent proliferation of big data, learning the parameters in a large machine learning model is a challenging problem. A popular approach is to use stochastic gradient descent (SGD) and its variants (Bottou 2010; Dean et al. 2012; Gimpel, Das, and Smith 2010). However, it can still be difﬁcult to store and process a big data set on one single machine. Thus, there is now growing interest in distributed machine learning algorithms. (Dean et al. 2012; Gimpel, Das, and Smith 2010; Niu et al. 2011; Shamir, Srebro, and Zhang 2014; Zhang and Kwok 2014). The data set is partitioned into subsets, assigned to multiple machines, and the optimization problem is solved in a distributed manner. In general, distributed architectures can be categorized as shared-memory (Niu et al. 2011) or distributed-memory (Dean et al. 2012; Gimpel, Das, and Smith 2010; Shamir, Srebro, and Zhang 2014; Zhang and Kwok 2014). In this paper, we will focus on the latter, which is more scalable. Usually, one of the machines is the server, while the rest are workers. The workers store the data subsets, perform local computations and send their updates to the server. The server then aggregates the local information, performs the actual update on the model parameter, and sends it back to the workers. Note that workers only need to communicate
+
+Copyright c 2016, Association for the Advancement of Artiﬁcial Intelligence (www.aaai.org). All rights reserved.
+
+with the server but not among them. Such a distributed computing model has been commonly used in many recent largescale machine learning implementations (Dean et al. 2012; Gimpel, Das, and Smith 2010; Shamir, Srebro, and Zhang 2014; Zhang and Kwok 2014). Often, machines in these systems have to run synchronously (Boyd et al. 2011; Shamir, Srebro, and Zhang 2014). In each iteration, information from all workers need to be ready before the server can aggregate the updates. This can be expensive due to communication overhead and random network delay. It also suffers from the straggler problem (Albrecht et al. 2006), in which the system can move forward only at the pace of the slowest worker. To alleviate these problems, asynchronicity is introduced (Agarwal and Duchi 2011; Dean et al. 2012; Ho et al. 2013; Li et al. 2014; Zhang and Kwok 2014). The server is allowed to use only staled (delayed) information from the workers, and thus only needs to wait for a much smaller number of workers in each iteration. Promising theoretical/empirical results have been reported. One prominent example of asynchronous SGD is the downpour SGD (Dean et al. 2012). Each worker independently reads the parameter from the server, computes the local gradient, and sends it back to the server. The server then immediately updates the parameter using the worker s gradient information. Using an adaptive learning rate (Duchi, Hazan, and Singer 2011), downpour SGD achieves state-of-the-art performance. However, in order for these algorithms to converge, the learning rate has to decrease not only with the number of iterations (as in standard single-machine SGD algorithms (Bottou 2010)), but also with the maximum delay τ (i.e., the duration between the time the gradient is computed by the worker and it is used by the server) (Ho et al. 2013). On the other hand, note that downpour SGD does not constrain τ, but no convergence guarantee is provided. In practice, a decreasing learning rate leads to slower convergence (Bottou 2010; Johnson and Zhang 2013). Recently, Feyzmahdavian, Aytekin, and Johansson (2014) proposed the delayed proximal gradient method in which the delayed gradient is used to update an analogously delayed model parameter (but not its current one). It is shown that even with a constant learning rate, the algorithm converges linearly to within ϵ of the optimal solution. However, to achieve a small ϵ, the learning rate needs to be small, which again means
+
+Proceedings of the Thirtieth AAAI Conference on Artificial Intelligence (AAAI-16)
+
+slow convergence. Recently, there has been the ﬂourish development of variance reduction techniques for SGD. Examples include stochastic average gradient (SAG) (Roux, Schmidt, and Bach 2012), stochastic variance reduced gradient (SVRG) (Johnson and Zhang 2013), minimization by incremental surrogate optimization (MISO) (Mairal 2013; 2015), SAGA (Defazio, Bach, and Lacoste-Julien 2014), stochastic dual coordinate descent (SDCA) (Shalev-Shwartz and Zhang 2013), and Proximal SVRG (Xiao and Zhang 2014). The idea is to use past gradients to progressively reduce the stochastic gradient s variance, so that a constant learning rate can again be used. When the optimization objective is strongly convex and Lipschitz-smooth, all these variancereduced SGD algorithms converge linearly to the optimal solution. However, their space requirements are different. In particular, SVRG is advantageous in that it only needs to store the averaged sample gradient, while SAGA and SAG have to store all the samples most recent gradients. Recently, Mania et al. (2015) and Reddi et al. (2015) extended SVRG to the parallel asynchronous setting. Their algorithms are designed for shared-memory multi-core systems, and assume that the data samples are sparse. However, in a distributed computing environment, the samples need to be mini-batched to reduce the communication overhead between workers and server. Even when the samples are sparse, the resultant mini-batch typically is not. In this paper, we propose a distributed asynchronous SGD-based algorithm with variance reduction, and the data samples can be sparse or dense. The algorithm is easy to implement, highly scalable, uses a constant learning rate, and converges linearly to the optimal solution. A prototype is implemented on the Google Cloud Computing Platform. Experiments on several big data sets from the Pascal Large Scale Learning Challenge and Lib SVM archive demonstrate that it outperforms the state-of-the-art. The rest of the paper is organized as follows. We ﬁrst introduce related work. Next, we present the proposed distributed asynchronous algorithm. This is then followed by experimental results including comparisons with the stateof-the-art distributed asynchronous algorithms, and the last section gives concluding remarks.
+
+Related Work
+
+Consider the following optimization problem
+
+min w F(w) 1
+
+i=1 fi(w). (1)
+
+In many machine learning applications, w Rd is the model parameter, N is the number of training samples, and each fi : Rd R is the loss (possibly regularized) due to sample i. The following assumptions are commonly made.
+
+Assumption 1 Each fi is Li-smooth (Nesterov 2004), i.e., fi(x) fi(y) + fi(y), x y + Li
+
+2 x y 2 x, y.
+
+Assumption 2 F is μ-strongly convex (Nesterov 2004), i.e., F(x) F(y) + F(y), x y + μ
+
+2 x y 2 x, y.
+
+Delayed Proximal Gradient (DPG)
+
+At iteration t of the DPG (Feyzmahdavian, Aytekin, and Johansson 2014), a worker uses wt τt, the copy of w delayed by τt iterations, to compute the stochastic gradient gt τt = fi(wt τt) on a random sample i. The delayed gradient is used to update the correspondingly delayed parameter copy wt τt to ˆwt τt = wt τt ηgt τt, where η is a constant learning rate. This ˆwt τt is then sent to the server, which obtains the new iterate wt+1 as a convex combination of the current wt and ˆwt τt:
+
+wt+1 = (1 θ)wt + θ ˆwt τt, θ (0, 1]. (2)
+
+It can be shown that the {wt} sequence converges linearly to the optimal solution w , but only within a tolerance of ϵ, i.e.,
+
+E F(wt) F(w ) ρt(F(w0) F(w )) + ϵ,
+
+for some ρ < 1 and ϵ > 0. The tolerance ϵ can be reduced by reducing η, though at the expense of increasing ρ and thus slowing down convergence. Moreover, though the learning rate of DPG is typically larger than that of SGD, the gradient of DPG (i.e., ˆwt τt) is delayed and slows convergence.
+
+Stochastic Variance Reduced Gradient
+
+The SGD, though simple and scalable, has a slower convergence rate than batch gradient descent (Mairal 2013). As noted in (Johnson and Zhang 2013), the underlying reason is that the stepsize of SGD has to be decreasing so as to control the gradient s variance. Recently, by observing that the training set is always ﬁnite in practice, a number of techniques have been developed to reduce this variance and thus allows the use of a constant stepsize (Defazio, Bach, and Lacoste-Julien 2014; Johnson and Zhang 2013; Mairal 2013; Roux, Schmidt, and Bach 2012; Xiao and Zhang 2014). In this paper, we focus on one of most popular techniques in this family, namely the stochastic variance reduction gradient (SVRG) (Johnson and Zhang 2013) (Algorithm 1). It is advantageous in that no extra space is needed for the intermediate gradients or dual variables. The algorithm proceeds in stages. At the beginning of each stage, the gradient F( w) = 1 N N i=1 fi( w) is computed on the whole data set using a past parameter estimate w (which is updated across stages). For each subsequent iteration t in this stage, the approximate gradient
+
+ˆ fi(wt) = fi(wt) fi( w) + F( w)
+
+is used, where i is a sample randomly selected from {1, 2, . . . , N}. Even with a constant learning rate η, the (expected) variance of ˆ f(wt) goes to zero progressively, and the algorithm achieves linear convergence. In contrast to DPG, SVRG can converge to the optimal solution. However, though SVRG has been extended to the parallel asynchronous setting on shared-memory multi-core systems (Reddi et al. 2015; Mania et al. 2015), its use and convergence properties in a distributed asynchronous learning setting remain unexplored.
+
+Algorithm 1 Stochastic variance reduced gradient (SVRG) (Johnson and Zhang 2013).
+
+1: Initialize w0; 2: for s = 1, 2, ... do 3: w = ws 1; 4: F( w) = 1
+
+N N i=1 fi( w); 5: w0 = w; 6: for t = 0, 1, . . . , m 1 do 7: randomly pick i {1, . . . , N}; 8: wt+1 = wt η ˆ fi(wt); 9: end for 10: set ws = wt for a randomly chosen t {0, . . . , m 1}; 11: end for
+
+Proposed Algorithm In this section, we consider the distributed asynchronous setting, and propose a hybrid of an improved DPG algorithm and SVRG that inherits the advantages of both. Similar to the two algorithms, it also uses a constant learning rate (which is typically larger than the one used by SGD), but with guaranteed linear convergence to the optimal solution.
+
+Update using Delayed Gradient We replace the SVRG update (line 8 in Algorithm 1) by
+
+wt+1 = (1 θ)vt + θ wt τt, (3)
+
+where vt = wt η ˆ fi(wt τt) and wt τt = wt τt η ˆ fi(wt τt). (4) Obviously, when τt = 0, (3) reduces to standard SVRG. Note that both the parameter and gradient in wt τt are for the same iteration (t τt), while vt is noisy as the gradient is delayed (by τt). This delayed gradient cannot be too old. Thus, similar to (Ho et al. 2013), we impose the bounded delay condition that τt τ for some τ > 0. This τ parameter determines the maximum duration between the time the gradient is computed and till it is used. A larger τ allows more asynchronicity, but also adds noise to the gradient and thus may slow convergence. Update (3) is similar to (2) in DPG, but with two important differences. First, the gradient fi(wt τt) in DPG is replaced by its variance-reduced counterpart ˆ fi(wt τt). As will be seen, this allows convergence to the optimal solution using a constant learning rate. The second difference is that the delayed gradient ˆ fi(wt τt) is used not only on the past iterate wt τt, but also on the current iterate wt. This can potentially yield faster progress, as is most apparent when θ = 0. In this special case, DPG reduces to wt+1 = wt, and makes no progress; while (3) reduces to the asynchronous SVRG update in (Reddi et al. 2015).
+
+Mini-Batch In a distributed algorithm, communication overhead is incurred when a worker pulls parameters from the server or
+
+pushes update to it. In a distributed SGD-based algorithm, the communication cost is proportional to the number of gradient evaluations made by the workers. Similar to the other SGD-based distributed algorithms (Gimpel, Das, and Smith 2010; Dean et al. 2012; Ho et al. 2013), this cost can be reduced by the use of a mini-batch. Instead of pulling parameters from the server after every sample, the worker pulls only after processing each mini-batch of size B.
+
+Distributed Implementation
+
+There is a scheduler, a server and P workers. The server keeps a clock (denoted by an integer t), the most updated copy of parameter w, a past parameter estimate w and the corresponding full gradient F( w) evaluated on the whole training set D (with N samples). We divide D into P disjoint subsets D1, D2, . . . , DP , where Dp is owned by worker p. The number of samples in Dp is denoted np. Each worker p also keeps a local copy wp of w. In the following, a task refers to an event timestamped by the scheduler. It can be issued by the scheduler or a worker, and received by either the server or workers. Each worker can only process one task at a time. There are two types of tasks, update task and evaluation task, and will be discussed in more detail in the sequel. A worker may pull the parameter from the server by sending a request, which carries the type and timestamp of the task being run by the worker.
+
+Scheduler The scheduler (Algorithm 2) runs in stages. In each stage, it ﬁrst issues m update tasks to the workers, where m is usually a multiple of N/B as in SVRG. After spawning enough tasks, the server measures the progress by issuing an evaluation task to the server and all workers. As will be seen, the server ensures that evaluation is carried out only after all update tasks for the current stage have ﬁnished. If the stopping condition is met, the scheduler informs the server and all workers by issuing a STOP command; otherwise, it moves to the next stage and sends more update tasks.
+
+Algorithm 2 Scheduler.
+
+1: for s = 1, . . . , S do 2: for k = 1, . . . , m do 3: pick worker p with probability np
+
+N ; 4: issue an update task to the worker with timestamp t = (s 1)m + k; 5: end for 6: issue an evaluation task (with timestamp t = sm+1) to workers and server; 7: wait and collect progress information from workers; 8: if progress meets stopping condition then 9: issue a STOP command to the workers and server; 10: end if 11: end for
+
+Worker At stage s, when worker p receives an update task with timestamp t, it sends a parameter pull request to the server. This request will not be responded by the server until it ﬁnishes all tasks with timestamps before t τ.
+
+Let ˆwp,t be the parameter value pulled. Worker p selects a mini-batch Bt Dp (of size B) randomly from its local data set. Analogous to wt τt in (4), it computes
+
+wp,t = ˆwp,t ηΔwp,t, (5)
+
+where Δwp,t is the mini-batch gradient evaluated at ˆwp,t. An update task is then issued to push wp,t and Δwp,t to the server. When a worker receives an evaluation task, it again sends a parameter pull request to the server. As will be seen in the following section, the pulled ˆwp,t will always be the latest w kept by the server in the current stage. Hence, the ˆwp,t s pulled by all workers are the same. Worker p then updates wp as wp = ˆwp,t, computes and pushes the corresponding gradient
+
+Fp( wp) = 1
+
+i Dp fi( wp)
+
+to the server. To inform the scheduler of its progress, worker p also computes its contribution to the optimization objective
+
+i Dp fi( wp) and pushes it to the scheduler. The whole worker procedure is shown in Algorithm 3.
+
+Algorithm 3 Worker p receiving an update/evaluation task t at stage s.
+
+1: send a parameter pull request to the server; 2: wait for response from the server; 3: if task t is an update task then 4: pick a mini-batch subset Bt randomly from the local data set; 5: compute mini-batch gradient Δwp,t and wp,t using (5), and push them to the server as an update task; 6: else 7: set wp = ˆwp,t; {task t is an evaluation task} 8: push the local subset gradient Fp( wp) to the server as an update task; 9: push the local objective value to the scheduler; 10: end if
+
+Server There are two threads running on the server. One is a daemon thread that responds to parameter pull requests from workers (Algorithm 4); and the other is a computing thread for handling update tasks from workers and evaluation tasks from the scheduler (Algorithm 5). When the daemon thread receives a parameter pull request, it reads the type and timestamp t within. If the request is from a worker running an update task, it checks whether all update tasks before t τ have ﬁnished. If not, the request remains in the buffer; otherwise, it pushes its w value to the requesting worker. Thus, this controls the allowed asynchronicity. On the other hand, if the request is from a worker executing an evaluation task, the daemon thread does not push w to the workers until all update tasks before t have ﬁnished. This ensures that the w pulled by the worker is the most up-to-date for the current stage. When the computing thread receives an update task (with timestamp t) from worker p, the wp,t and Δwp,t contained
+
+Algorithm 4 Daemon thread of the server.
+
+1: repeat 2: if pull request buffer is not empty then 3: for each request with timestamp t in the buffer do 4: if request is triggered by an update task then 5: if all update tasks before t τ have ﬁnished then 6: push w to the requesting worker; 7: remove request from buffer; 8: end if 9: else 10: if all update tasks before t have ﬁnished then 11: push w to the requesting worker; 12: remove request from buffer; 13: end if 14: end if 15: end for 16: else 17: sleep for a while; 18: end if 19: until STOP command is received.
+
+Algorithm 5 Computing thread of the server.
+
+1: repeat 2: wait for tasks; 3: if an update task received then 4: update w using (6), and mark this task as ﬁnished; 5: else 6: wait for all update tasks to ﬁnish; 7: set w = w; 8: collect local full gradients from workers and update F( w); 9: broadcast F( w) to all workers; 10: end if 11: until STOP command is received.
+
+inside are read. Analogous to (3), the server updates w as
+
+w = (1 θ)(w ηΔwp,t) + θ wp,t, (6)
+
+and marks this task as ﬁnished. During the update, the computing thread locks w so that the daemon thread cannot access until the update is ﬁnished. When the server receives an evaluation task, it synchronizes all workers, and sets w = w. As all wp s are the same and equal to w, one can simply aggregate the local gradients to obtain F( w) = P p=1 qp Fp( wp), where qp = np
+
+N . The server then broadcasts F( w) to all workers.
+
+Discussion Two state-of-the-art distributed asynchronous SGD algorithms are the downpour SGD (Dean et al. 2012) and Petuum SGD (Ho et al. 2013; Dai et al. 2013). Downpour SGD does not impose the bounded delay condition (essentially, τ = ), while Petuum SGD does. Note that there is a subtle difference in the bounded delay condition of the proposed algorithm and that of Petuum SGD. In Petuum SGD, the amount of staleness is measured between workers, namely
+
+that the slowest and fastest workers must be less than s timesteps apart (where s is the staleness parameter). Consequently, the delay in the gradient is always a multiple of P and is upper-bounded by s P. On the other hand, in the proposed algorithm, the bounded delay condition is imposed on the update tasks. It can be easily seen that τ is also the maximum delay in the gradient. Thus, τ can be any number which is not necessarily a multiple of P.
+
+Convergence Analysis For simplicity of analysis, we assume that the mini-batch size is one. Let w S be the w stored in the server at the end of stage S (step 7 in Algorithm 5). The following Theorem shows linear convergence of the proposed algorithm. It is the ﬁrst such result for distributed asynchronous SGD-based algorithms with constant learning rate. Theorem 3 Suppose that problem (1) satisﬁes Assumption 1 and 2. Let L = max{Li}N i=1, and γ = 1 2η(μ ηL2
+
+θ ) m 1+τ + ηL2
+
+θμ ηL2 . With η (0, μθ
+
+2L2 ) and m sufﬁciently large such that γ < 1. Assume that the scheduler has been run for S stages, we obtain the following linear rate: E[F( w S) F(w )] γS[F( w0) F(w )].
+
+As L > μ, it is easy to see that 1 2η(μ ηL2
+
+θμ ηL2 are both smaller than 1. Thus, γ < 1 can be guaranteed for a sufﬁciently large m. Moreover, as F is strongly convex, the following Corollary shows that w S also converges to w . In contrast, DPG only converges to within a tolerance of ϵ. Corollary 4 E w S w 2 2γS[F( w0) F(w )]/μ. When τ < P, the server can serve at most τ workers simultaneously. For maximum parallelism, τ should increase with P. However, γ also increases with τ. Thus, a larger m and/or S may be needed to achieve the same solution quality. Similar to DPG, our learning rate does not depend on the delay τ and the number of workers P. This learning rate can be signiﬁcantly larger than the one in Pentuum SGD (Ho et al. 2013), which has to be decayed and is proportional to O(1/
+
+P). Thus, the proposed algorithm can be much faster, as will be conﬁrmed in the experiments. While our bound may be loose due to the use of worst-case analysis, linear convergence is always guaranteed for any θ (0, 1].
+
+Experiments In this section, we consider the K-class logistic regression problem:
+
+min {wk}K k=1
+
+k=1 I(yi = k) log
+
+exp(w T k xi) K j=1 exp(w T j xi)
+
+where {(xi, yi)}N i=1 are the training samples, wk is the parameter vector of class k, and I( ) is the indicator function which returns 1 when the argument holds, and 0 otherwise. Experiments are performed on the Mnist8m and DNA data sets (Table 1) from the Lib SVM archive1 and Pascal Large
+
+1https://www.csie.ntu.edu.tw/ cjlin/libsvmtools/datasets/
+
+Scale Learning Challenge2.
+
+#samples #features #classes Mnist8m 8,100,000 784 10 DNA 50,000,000 800 2
+
+Table 1: Summary of the data sets used.
+
+Using the Google Cloud Computing Platform3, we set up a cluster with 18 computing nodes. Each node is a google cloud n1-highmem-8 instance with eight cores and 52GB memory. Each scheduler/server takes one instance, while each worker takes a core. Thus, we have a maximum of 128 workers. The system is implemented in C++, with the Zero MQ package for communication.
+
+Comparison with the State-of-the-Art In this section, the following distributed asynchronous algorithms are compared:
+
+Downpour SGD ( downpour-sgd ) (Dean et al. 2012), with the adaptive learning rate in Adagrad (Duchi, Hazan, and Singer 2011);
+
+Petuum SGD (Dai et al. 2013) ( petuum-sgd ), the stateof-the-art implementation of asynchronous SGD. The learning rate is reduced by a ﬁxed factor 0.95 at the end of each epoch. The staleness s is set to 2, and so the delay in the gradient is bounded by 2P.
+
+DPG (Feyzmahdavian, Aytekin, and Johansson 2014) ( dpg );
+
+A variant of DPG ( vr-dpg ), in which the gradient in update (2) is replaced by its variance-reduced version;
+
+The proposed distributed variance-reduced stochastic gradient decent (distr-vr-sgd) algorithm.
+
+A special case of distr-vr-sgd, with θ = 0 (denoted distrsvrg ). This reduces to the asynchronous SVRG algorithm in (Reddi et al. 2015).
+
+We use 128 workers. To maximize parallelism, we ﬁx τ to 128. The Petuum SGD code is downloaded from http:// petuum.github.io/, while the other asynchronous algorithms are implemented in C++ by reusing most of our system s codes. Preliminary studies show that synchronous SVRG is much slower and so is not included for comparison. For distr-vr-sgd and distr-svrg, the number of stages is S = 50, and the number of iterations in each stage is m = N/B , where B is about 10% of each worker s local data set size. For fair comparison, the other algorithms are run for m S iterations. All other parameters are tuned by a validation set, which is 1% of the data set. Figure 1 shows convergence of the objective w.r.t. wall clock time. As can be seen, distr-vr-sgd outperforms all the other algorithms. Moreover, unlike dpg, it can converge to the optimal solution and attains a much smaller objective value. Note that distr-svrg is slow. Since τ = 128,
+
+2http://argescale.ml.tu-berlin.de/ 3http://cloud.google.com
+
+the delayed gradient can be noisy, and the learning rate used by distr-svrg (as determined by the validation set) is small (10 6 vs 10 3 in distr-vr-sgd). On the DNA data set, distr-svrg is even slower than petuum-sgd and downpour-sgd (which use adaptive/decaying learning rates). The vr-dpg, which uses variance-reduced gradient, is always faster than dpg. Moreover, distr-vr-sgd is faster than vr-sgd, showing that replacing wt in (2) by vt in (3) is useful.
+
+0 20 40 60 80 100 120 140 160 180 200 10 3
+
+(objective optimum)/optimum
+
+downpour sgd petuum sgd distr svrg dpg vr dpg distr vr sgd
+
+(a) Mnist8m.
+
+0 10 20 30 40 50 60 70 80 90 100 110
+
+(objective optimum)/optimum
+
+downpour sgd petuum sgd distr svrg dpg vr dpg distr vr sgd
+
+Figure 1: Objective vs time (in sec).
+
+Varying the Number of Workers
+
+In this experiment, we run distr-vr-sgd with varying number of workers (16, 32, 64 and 128) until a target objective value is met. Figure 2 shows convergence of the objective with time. On the Mnist8m data set, using 128 workers is about 3 times faster than using 16 workers. On the DNA data set, the speedup is about 6 times.
+
+0 50 100 150 200 250 300 350 400 10 3
+
+(objective optimum)/optimum
+
+16 workers 32 workers 64 workers 128 workers
+
+(a) Mnist8m.
+
+0 20 40 60 80 100 120 140
+
+(objective optimum)/optimum
+
+16 workers 32 workers 64 workers 128 workers
+
+Figure 2: Objective vs time (in sec), with different numbers of workers.
+
+16 workers 32 workers 64 workers 128 workers 0
+
+computation time communication time
+
+(a) Mnist8m.
+
+16 workers 32 workers 64 workers 128 workers 0
+
+computation time communication time
+
+Figure 3: Breakdown into computation time and communication time, with different numbers of workers.
+
+Note that the most expensive step in the algorithm is on gradient evaluations (the scheduler and server operations are simple). Recall that each stage has m iterations, and each iteration involvs O(B) gradient evaluations. At the end of each stage, an additional O(N) gradients are evaluated to obtain the full gradient and monitor the progress. Hence, each worker spends O((m B + N)/P) time on computation. The computation time thus decreases linearly with P, as can be seen from the breakdown of total wall clock time into computation time and communication time in Figure 3. Moreover, having more workers means more tasks/data can be sent among the server and workers simultaneously, reducing the communication time. On the other hand, as synchronization is required among all workers at the end of each stage, having more workers increases the communication overhead. Hence, as can be seen from Figure 3, the communication time ﬁrst decreases with the number of workers, but then increases as the communication cost in the synchronization step starts to dominate.
+
+Effect of τ
+
+In this experiment, we use 128 workers. Figure 4 shows the time for distr-vr-sgd to ﬁnish m S tasks (where S = 50 and m = N/B ) when τ is varied from 10 to 200. As can be seen, with increasing τ, higher asynchronicity is allowed, and the communication cost is reduced signiﬁcantly.
+
+10 20 50 80 100 128 150 200 0
+
+computation time communication time
+
+(a) Mnist8m.
+
+10 20 50 80 100 128 150 200 0
+
+computation time communication time
+
+Figure 4: Breakdown of the total time into computation time and communication time, with different τ s.
+
+Existing distributed asynchronous SGD algorithms often rely on a decaying learning rate, and thus suffer from a sublinear convergence rate. On the other hand, the recent delayed proximal gradient algorithm uses a constant learning rate and has linear convergence rate, but can only converge to within a neighborhood of the optimal solution. In this paper, we proposed a novel distributed asynchronous SGD algorithm by integrating the merits of the stochastic variance reduced gradient algorithm and delayed proximal gradient algorithm. Using a constant learning rate, it still guarantees convergence to the optimal solution at a fast linear rate. A prototype system is implemented and run on the Google cloud platform. Experimental results show that the proposed algorithm can reduce the communication cost signiﬁcantly with the use of asynchronicity. Moreover, it converges much
+
+faster and yields more accurate solutions than the state-ofthe-art distributed asynchronous SGD algorithms.
+
+Acknowledgments
+
+This research was supported in part by the Research Grants Council of the Hong Kong Special Administrative Region (Grant 614012).
+
+Agarwal, A., and Duchi, J. 2011. Distributed delayed stochastic optimization. In Advances in Neural Information Processing Systems 24. Albrecht, J.; Tuttle, C.; Snoeren, A.; and Vahdat, A. 2006. Loose synchronization for large-scale networked systems. In Proceedings of the USENIX Annual Technical Conference, 301 314. Bottou, L. 2010. Large-scale machine learning with stochastic gradient descent. In Proceedings of the International Conference on Computational Statistics. 177 186. Boyd, S.; Parikh, N.; Chu, E.; Peleato, B.; and Eckstein, J. 2011. Distributed optimization and statistical learning via the alternating direction method of multipliers. Foundations and Trends in Machine Learning 3(1):1 122. Dai, W.; Wei, J.; Zheng, X.; Kim, J. K.; Lee, S.; Yin, J.; Ho, Q.; and Xing, E. P. 2013. Petuum: A framework for iterative-convergent distributed ML. Technical Report ar Xiv:1312.7651. Dean, J.; Corrado, G.; Monga, R.; Chen, K.; Devin, M.; Mao, M.; Senior, A.; Tucker, P.; Yang, K.; Le, Q. V.; et al. 2012. Large scale distributed deep networks. In Advances in Neural Information Processing Systems, 1223 1231. Defazio, A.; Bach, F.; and Lacoste-Julien, S. 2014. SAGA: A fast incremental gradient method with support for nonstrongly convex composite objectives. In Advances in Neural Information Processing Systems, 1646 1654. Duchi, J.; Hazan, E.; and Singer, Y. 2011. Adaptive subgradient methods for online learning and stochastic optimization. Journal of Machine Learning Research 12:2121 2159. Feyzmahdavian, H. R.; Aytekin, A.; and Johansson, M. 2014. A delayed proximal gradient method with linear convergence rate. In Proceedings of the International Workshop on Machine Learning for Signal Processing, 1 6. Gimpel, K.; Das, D.; and Smith, N. A. 2010. Distributed asynchronous online learning for natural language processing. In Proceedings of the 14th Conference on Computational Natural Language Learning, 213 222. Ho, Q.; Cipar, J.; Cui, H.; Lee, S.; Kim, J.; Gibbons, P.; Gibson, G.; Ganger, G.; and Xing, E. 2013. More effective distributed ML via a stale synchronous parallel parameter server. In Advances in Neural Information Processing Systems 26, 1223 1231. Johnson, R., and Zhang, T. 2013. Accelerating stochastic gradient descent using predictive variance reduction. In Advances in Neural Information Processing Systems, 315 323.
+
+Li, M.; Andersen, D. G.; Smola, A. J.; and Yu, K. 2014. Communication efﬁcient distributed machine learning with the parameter server. In Advances in Neural Information Processing Systems, 19 27. Mairal, J. 2013. Optimization with ﬁrst-order surrogate functions. In Proceedings of the 30th International Conference on Machine Learning. Mairal, J. 2015. Incremental majorization-minimization optimization with application to large-scale machine learning. Technical Report ar Xiv:1402.4419. Mania, H.; Pan, X.; Papailiopoulos, D.; Recht, B.; Ramchandran, K.; and Jordan, M. I. 2015. Perturbed iterate analysis for asynchronous stochastic optimization. Technical Report ar Xiv:1507.06970. Nesterov, Y. 2004. Introductory Lectures on Convex Optimization, volume 87. Springer Science & Business Media. Niu, F.; Recht, B.; R e, C.; and Wright, S. 2011. Hogwild!: A lock-free approach to parallelizing stochastic gradient descent. In Advances in Neural Information Processing Systems 24. Reddi, S. J.; Hefny, A.; Sra, S.; P oczos, B.; and Smola, A. 2015. On variance reduction in stochastic gradient descent and its asynchronous variants. Technical Report ar Xiv:1506.06840. Roux, N. L.; Schmidt, M.; and Bach, F. R. 2012. A stochastic gradient method with an exponential convergence rate for ﬁnite training sets. In Advances in Neural Information Processing Systems, 2663 2671. Shalev-Shwartz, S., and Zhang, T. 2013. Stochastic dual coordinate ascent methods for regularized loss. Journal of Machine Learning Research 14(1):567 599. Shamir, O.; Srebro, N.; and Zhang, T. 2014. Communication-efﬁcient distributed optimization using an approximate Newton-type method. In Proceedings of the 31st International Conference on Machine Learning, 1000 1008. Xiao, L., and Zhang, T. 2014. A proximal stochastic gradient method with progressive variance reduction. SIAM Journal on Optimization 24(4):2057 2075. Zhang, R., and Kwok, J. 2014. Asynchronous distributed ADMM for consensus optimization. In Proceedings of the 31st International Conference on Machine Learning, 1701 1709.
+

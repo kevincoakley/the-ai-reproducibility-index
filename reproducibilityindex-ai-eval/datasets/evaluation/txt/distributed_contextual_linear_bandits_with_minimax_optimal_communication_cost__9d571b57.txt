@@ -1,0 +1,1402 @@
+# distributed_contextual_linear_bandits_with_minimax_optimal_communication_cost__9d571b57.pdf
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Sanae Amani 1 Tor Lattimore 2 Andr as Gy orgy 2 Lin F. Yang 1
+
+We study distributed contextual linear bandits with stochastic contexts, where N agents act cooperatively to solve a linear bandit-optimization problem with d-dimensional features over the course of T rounds. For this problem, we derive the first ever information-theoretic lower bound Ω(d N) on the communication cost of any algorithm that performs optimally in a regret minimization setup. We then propose a distributed batch elimination version of the Lin UCB algorithm, Dis BE-LUCB, where the agents share information among each other through a central server. We prove that the communication cost of Dis BE-LUCB matches our lower bound up to logarithmic factors. In particular, for scenarios with known context distribution, the communication cost of Dis BE-LUCB is only O(d N) and its regret is O(
+
+d NT), which is of the same order as that incurred by an optimal single-agent algorithm for NT rounds. We also provide similar bounds for practical settings where the context distribution can only be estimated. Therefore, our proposed algorithm is nearly minimax optimal in terms of both regret and communication cost. Finally, we propose Dec BE-LUCB, a fully decentralized version of Dis BE-LUCB, which operates without a central server, where agents share information with their immediate neighbors through a carefully designed consensus procedure.
+
+1. Introduction
+
+In the contextual bandit problem, a learning agent repeatedly makes decisions based on contextual information, with
+
+*Equal contribution 1Department of Electrical and Computer Engineering, University of California, Los Angeles. 2Deep Mind, London. Correspondence to: Sanae Amani <samani@ucla.edu>, Tor Lattimore <lattimore@google.com>, Andr as Gy orgy <agyorgy@deepmind.com>, Lin F. Yang <linyang@ee.ucla.edu>.
+
+Proceedings of the 40 th International Conference on Machine Learning, Honolulu, Hawaii, USA. PMLR 202, 2023. Copyright 2023 by the author(s).
+
+the goal of learning a policy that maximizes their total reward over time. This model captures simple reinforcement learning tasks in which the agent must learn to make highquality decisions in an uncertain environment, but does not need to engage in long-term planning. Contextual bandit algorithms are deployed in online personalization systems such as medical trials and product recommendation in ecommerce (Agarwal et al., 2016; Tewari and Murphy, 2017). For example, by modelling personalized recommendation of articles as a contextual bandit problem, a learning algorithm sequentially selects articles to be recommended to users based on contextual information about the users and articles, while continuously updating its article-selection strategy based on user-click feedback to maximize total user clicks (Li et al., 2010). Distributed cooperative learning is a paradigm where multiple agents collaboratively learn a shared prediction model. More recently, researchers have explored the potential of contextual bandit algorithms in distributed systems, such as in robotics, wireless networks, the power grid and medical trials (Li et al., 2013; Avner and Mannor, 2019; Berkenkamp et al., 2016; Sui et al., 2018). For example, in sensor/wireless networks (Avner and Mannor, 2019) and channel selection in radio networks (Liu and Zhao, 2010a;b;c), a collaborative behavior is required for decisionmakers/agents to select better actions as individuals. While a distributed nature is inherent in certain systems, distributed solutions might also be preferred in broader settings, as they can lead to speed-ups of the learning process. This calls for extensions of the traditional single-agent bandit setting to networked systems. In addition to speeding up the learning process, another desirable goal of each distributed learning algorithm is communication efficiency. In particular, keeping the communication as rare as possible in collaborative learning is of importance. The notion of communication efficiency in distributed learning paradigms is directly related to the issue of efficient environment queries made in single-agent settings. In many practical singleagent scenarios, where the agent sequentially makes active queries about the environment, it is desirable to limit these queries to a small number of rounds of interaction, which helps to increase the parallelism of the learning process and reduce the management cost. In recent years, to address
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+such scenarios, a surge of research activity in the area of batch online learning has shown that in many popular online learning tasks, a very small number of batches may achieve minimax optimal learning performance, and therefore it is possible to enjoy the benefits of both adaptiveity and parallelism (Ruan et al., 2021; Han et al., 2020; Gao et al., 2019). In light of the connection between communication cost in distributed settings and the number of environment queries in single-agent settings, a careful use of batch learning methods in multi-agent learning scenarios may positively affect the communication efficiency by limiting the number of necessary communication rounds. In this paper, we first prove an information-theoretic lower bound on the communication cost of distributed contextual linear bandits, and then leverage such batch learning methods to design an algorithm with a small communication cost that matches this lower bound while guaranteeing optimal regret. Notation. Throughout this paper, we use lower-case letters for scalars, lower-case bold letters for vectors, and uppercase bold letters for matrices. The Euclidean norm of x is denoted by x 2. We denote the transpose of any column vector x by x . For any vectors x and y, we use x, y to denote their inner product. Let A be a positive semidefinite d d matrix and ν Rd. The weighted 2-norm of ν with respect to A is defined by ν A =
+
+ν Aν. For a positive integer n, [n] denotes the set {1, 2, . . . , n}, while for positive integers m n, [m : n] denotes the set {m, m + 1, . . . , n}. For square matrices A and B, we use A B to denote B A is positive semi-definite. We denote the minimum and maximum eigenvalues of A by λmin(A) and λmax(A). We use ei to denote the i-th standard basis vector. I(X; Y ) denotes the mutual information between two random variables X and Y . Finally, we use standard O notation for big-O notation that ignores logarithmic factors.
+
+1.1. Problem formulation
+
+We consider a network of N agents acting cooperatively to efficiently solve a K-armed stochastic linear bandit problem. Let T be the total number of rounds. At each round t [T], each agent i is given a decision set X i t = {xi t,a : a [K]} Rd, drawn independently from a distribution Di t. We assume that Di t = D for all (i, t) [N] [T]. Here, xi t,a is a mapping from action a and the contextual information agent i receives at round t to the d-dimensional space. We call xi t,a the feature vector associated with action a and agent i at round t. Agent i selects action ai,t [K], and observes the reward yi t = θ, xi t,ai,t + ηi t, where θ Rd
+
+is an unknown vector and ηi t is an independent zero-mean additive noise. The agents are also allowed to communicate with each other. Both the action selection and the communicated information of each agent may only depend on previously played actions, observed rewards, decision sets, and communication received from other agents. Throughout
+
+the paper, we rely on the following assumption. Assumption 1. Without loss of generality, θ 2 1, xi t,a 2 1, yi t 1 for all (a, i, t) [K] [N] [T]. Also, the distribution D is known to the agents.
+
+The boundedness assumption is standard in the linear bandit literature (Chu et al., 2011; Dani et al., 2008; Huang et al., 2021). Moreover, our results can be readily extended to the settings where the assumption on the boundedness of yi t is relaxed by assuming the noise variables ηi t are conditionally σ-sub Gaussiam for a constant σ 0. As such, a high probability bound on ηi t and consequently yi t can be established, which is desired in our analysis for establishing confidence intervals in Appendix B.1. Our assumption on the knowledge of D is fairly wellmotivated. A standard argument is based on having loads of unsupervised data in real-world scenarios. For example, Google, Amazon, Netflix, etc, have collected massive amounts of data about users, products, and queries, sufficiently describing the joint distributions. Given this, even if the features change (for a given user or product, etc.), their distributions can be computed/sampled from as the features are computed via a deterministic feature map. In light of this, Hanna et al. (2022a) recently studied contextual linear bandits with known context distribution. We further relax this assumption in Remark 4.3 in Section 4.2. Goal. The performance of the network is measured via the cumulative regret of all agents in T rounds, defined as
+
+RT := E[PT t=1 PN i=1 θ, xi ,t θ, xi t ], (1)
+
+where the expectation is taken over the random variables X i t , (i, t) [N] [T] with joint distribution NN,T i,t=1 Di t, xi t and xi ,t arg maxx X i t θ, x are the feature vectors associated with the action chosen by agent i at round t and the best possible action, respectively. For simplicity, in our algorithms the communication cost is measured as the number of communicated real numbers over the course of T rounds. In Section 3, we also discuss variants of our methods where the communication cost is measured as the number of communicated bits. The goal is to design a distributed collaborative algorithm that minimizes the cumulative regret, while maintaining an efficient coordination protocol with a small communication cost. Specifically, we wish to achieve a regret close to O(
+
+d NT) that is incurred by an optimal single-agent algorithm for NT rounds (the total number of arm pulls) while the communication cost is O(d N) with only a mild (logarithmic) dependence on T. A motivating example. In news article recommendation, the candidate actions correspond to K news articles. At round t, an individual user visits an online news platform that has N servers employing the same recommender systems to recommend news articles from an article pool. The
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Setting Algorithm Regret Communication cost Communication cost lower bound
+
+Contexts are fixed over time horizon and agents
+
+DELB with server (Wang et al., 2019)
+
+O d NT log T
+
+O (d N + d log log d) log T
+
+Contexts adversarially vary over time horizon and agents
+
+Dis Lin UCB with server (Wang et al., 2019)
+
+Fed UCB with server (Dubey and Pentland, 2020)
+
+Contexts adversarially vary over agents
+
+Fed-PE with server (Huang et al., 2021)
+
+d NT log(KNT )
+
+O (d2 + d K)N log T
+
+Contexts stochastically vary over time horizon and agents (this work)
+
+Dis BE-LUCB with server
+
+d NT log d log2 (KNT )
+
+O d N log log(NT )
+
+Dec BE-LUCB without server
+
+d N(T + S) log d log2 (KNT )
+
+O Sδmaxd N log log(NT )
+
+Table 1. N: number of agents; K: number of arms; T: time horizon; d: dimension of the feature vectors; S = log(d N)
+
+1/|λ2|;|λ2|: the second
+
+largest eigenvalue of communication matrix in absolute value; δmax is the maximum degree of the graph representing agents network. The lower bound for the communication cost is interpreted as follows: For any algorithm with expected communication cost less than d N
+
+64 , there exists a contextual linear bandit instance with stochastic contexts, for which the algorithm s regret is Ω(N
+
+d T). See Theorem 3.1.
+
+contextual information of the user, the articles and the servers at round t is modeled by X i t = {xi t,a : a [K]}, characterizing user s reaction to each recommended article a (e.g., click/not click) by server i, and the probability of clicking on a is modeled by θ, xi t,a , which corresponds to the expected reward. On the distributed side, these N servers collaborate with each other by sharing information about the feedback they receive from the users after recommending articles in an attempt to speed up learning the users preferences. In this example, the individual users and articles can often be viewed as independent samples from the population which is characterized by distribution D.
+
+1.2. Contributions
+
+We establish a lower bound on the communication cost of distributed contextual linear bandits. We propose algorithms with optimal regret and communication cost matching our lower bound (up to logarithmic factors) and growing linearly with d and N while those of previous best-known algorithms scale super linearly either in d or N. Below, we elaborate more on our contributions: Minimax lower bound for the communication cost. As our main technical contribution, in Section 3, we prove the first information-theoretic lower bound on the communication cost (measured in bits) of any algorithm achieving an optimal regret rate for the distributed contextual linear bandit problem with stochastic contexts. In particular, we prove that for any distributed algorithm with expected communication cost less than d N
+
+64 , there exists a contextual linear bandit problem instance with stochastic contexts for which the algorithm s regret is Ω(N
+
+d T). Dis BE-LUCB. We propose a distributed batch elimination contextual linear bandit algorithm (Dis BE-LUCB): the time steps are grouped into M pre-defined batches and at each
+
+time step, each agent first constructs confidence intervals for each action s reward, and the actions whose confidence intervals completely fall below those of other actions are eliminated. Throughout each batch, each agent uses the same policy to select actions from the surviving action sets. At the end of each batch, the agents share information through a central server and update the policy they use in the next batch. We prove that while the communication cost of Dis BE-LUCB is only O(d N), it achieves a regret O(
+
+d NT), which is of the same order as that incurred by a near optimal single-agent algorithm for NT rounds . This shows that Dis BE-LUCB is nearly minimax optimal in terms of both regret and communication cost. We highlight that while Dis BE-LUCB is inspired by the single-agent batch elimination style algorithms (Ruan et al., 2021) in an attempt to save on communication as much as possible, a direct use of confidence intervals used in such algorithms would fail to guarantee optimal communication cost O(d N) and require more communication by a factor of O(d). We address this issue by introducing new confidence intervals in Lemma 4.4. Details are given in Section 4. Dec BE-LUCB. Finally, we propose a fully decentralized variant of Dis BE-LUCB without a central server, where the agents can only communicate with their immediate neighbors given by a communication graph. Our algorithm, called decentralized batch elimination linear UCB (Dec BELUCB), runs a carefully designed consensus procedure to spread information throughout the network. For this algorithm, we prove a regret bound that captures both the degree of selected actions optimality and the inevitable delay in information-sharing due to the network structure while the communication cost still grows linearly with d and N. See Section 4.4. We complement our theoretical results with numerical simu-
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+lations under various settings in Section 5.
+
+2. Related Work
+
+Distributed MAB. Multi-armed bandit (MAB) in multiagent distributed settings has received attention from several academic communities. In the context of the classical Karmed MAB, Mart ınez-Rubio et al. (2019); Landgren et al. (2016a;b; 2018) proposed decentralized algorithms for a network of N agents that can share information only with their immediate neighbors, while Sz or enyi et al. (2013) studied the MAB problem on peer-to-peer networks. Distributed contextual linear bandits. The most closely related works on distributed linear bandits are those of Wang et al. (2019); Dubey and Pentland (2020); Huang et al. (2021); Korda et al. (2016); Hanna et al. (2022b). In particular, Wang et al. (2019) investigate communication-efficient distributed linear bandits, where the agents can communicate with a server by sending and receiving packets. They propose two algorithms, namely, DELB and Dis Lin UCB, for fixed and time-varying action sets, respectively. The works of Dubey and Pentland (2020); Huang et al. (2021) consider the federated linear contextual bandit model and the former focuses on federated differential privacy. In the latter, the contexts denote the specifics of the agents and are different but fixed during the entire time horizon for each agent. In the former, however, the contexts contain the information about both the environment and the agents, in the sense that contexts associated with different agents are different and vary during the time horizon. To put these in the context of an example, consider a recommender system. Both Dubey and Pentland (2020) and Huang et al. (2021) consider a multi-agent model, where each agent is associated with a different user profile. Huang et al. (2021) fix a user profile for an agent, while Dubey and Pentland (2020) consider a time-varying user profile. Therefore, Huang et al. (2021) capture the variation of contexts over agents, whereas it is captured over both agents and time horizon in Dubey and Pentland (2020). A regret and communication cost comparison between Dis BE-LUCB, Dec BE-LUCB and other baseline algorithms is given in Table 1. Batch elimination in distributed bandits. An important line of work related to communication efficiency in distributed bandits studies practical single-agent scenarios using batch elimination methods, in which a very small number of batches achieve minimax optimal learning performance (Ruan et al., 2021; Han et al., 2020; Gao et al., 2019). Our proposed algorithms are inspired by the single-agent Batch Lin UCB-DG proposed in Ruan et al. (2021) in an attempt to save on communication as much as possible. That said, a direct use of confidence intervals in Ruan et al. (2021) would fail to guarantee optimal communication cost O(d N) and require more communication by a factor of O(d). We address this issue by introducing new confidence intervals,
+
+used in our algorithms, in Lemma 4.4. Minimax lower bound on communication cost. We are unaware of any lower bound on the communication cost scaling with both d and N for contextual linear bandits in the distributed/federated learning setting. To the best of our knowledge, our work is the first to establish such a minimax lower bound and to propose algorithms with optimal regret and communication cost matching this lower bound up to logarithmic factors. Recently, Li et al. (2022) proved a Ω(N) communication lower bound for asynchronous federated contextual linear bandits. However, their lower bound does not include the dependency on d, which is of importance in our work and emphasizes how our proposed algorithm optimally improves the communication cost of existing methods. In addition, Wang et al. (2019) previously proved a Ω(N) communication lower bound for distributed MAB.
+
+3. Lower Bound on Communication Cost
+
+In this section, we derive an information-theoretic lower bound on the communication cost of the distributed contextual linear bandits with stochastic contexts. In particular, we prove that for any distributed contextual linear bandit algorithm with stochastic contexts that achieves the optimal regret rate O(
+
+d NT), the expected amount of communication must be at least Ω(d N). This is formally stated in the following theorem.
+
+Theorem 3.1. Let T 4d log(8). For any algorithm with expected communication cost (measured in bits) less than d N
+
+64 , there exists a contextual linear bandit instance with stochastic contexts, for which the algorithm s regret is Ω(N
+
+3.1. Proof of Theorem 3.1
+
+We start with a lower bound for a single-agent Bayesian two-armed bandit problem where the agent is given side information that contains a small amount of information about the optimal action.
+
+Lemma 3.2. Let µ1 = ( , 0) and µ2 = ( , 0) and consider the single-agent Bayesian two-armed Gaussian bandit with mean µ uniformly sampled from {µ1, µ2} and a = arg maxa {1,2} µa, which is a random variable. Suppose additionally that the agent has access to a random element M with I(M; a ) 1/16. Then, for any policy π,
+
+where BRT (π) = Eµ Unif{µ1,µ2}[RT (π, µ)] and RT (π, µ) is the regret suffered by policy π in the Gaussian two-armed bandit with means µ.
+
+Remark 3.3. We assume in Lemma 3.2 that the agent has access to the message M from the beginning. The same
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+bound continues to hold in the strictly harder problem where the agent has sequential access to a sequence of messages M1, . . . , MT with I({Mt}T t=1; a ) 1/16.
+
+The proof is presented in Appendix A. This lemma emphasizes the role of extra information a single agent might receive throughout the learning process on its performance, and therefore, it is key in proving Theorem 3.1. Specifically, since Lemma 3.2 makes no assumption on how the agent receives the extra information about the learning environment, we can prove Theorem 3.1 by employing this lemma and a reduction from single-agent bandit to multi-agent bandit as explained in what follows. The construction. We consider a bandit instance where K = 2 and the decision sets are drawn uniformly from (e1, e2), (e3, e4), . . . , (ed 1, ed) . Let Θ = {θ Rd : (θ2j 1, θ2j) {( , 0), ( , 0)}, j [ d
+
+2]}. We call (θ2j 1, θ2j) by j-th block of reward vector. Bayesian regret. As in Lemma 3.2, we prove the minimaxstyle lower bound using the Bayesian regret. Let θ be sampled uniformly from Θ and π be a fixed multi-agent policy. The multi-agent Bayesian regret is
+
+BRT = E[PT t=1 PN i=1 θ, xi ,t θ, xi t ] ,
+
+where the expectation integrates over the randomness in both θ and the corresponding history induced by the interaction between π and the environment determined by θ. By Yao s minimax principle, there exists a θ Θ such that the expected regret is at least BRT , so it suffices to lower bound the Bayesian regret. For the remainder of the proof E[ ] and P( ) correspond to the expectation and probability measure on θ and the history. For technical reasons, we assume that these probability spaces are defined to include an infinite interaction between the agents and environment. Of course, this is only used in the analysis. Reduction from single-agent to multi-agent. Let Mij be the mutual information between messages agent i receives in T rounds and (θ2j 1, θ2j). By assumption,
+
+i=1 E[Total number of bits agent i receives]
+
+Let S be the set of d N
+
+4 pairs (i, j) [N] [ d
+
+2] with smallest Mij. From (2) and the definition of S, we observe that for every pair (i, j) S, we have
+
+Mij d N 64 d N
+
+Let Bijt be the indicator that the context is such that agent i interacts with j-th block in round t, which is
+
+Bijt = 1(xi t,1 = e2j 1) .
+
+Note that {Bijt} t=1 are independent and E[Bijt] = 2/d. Let Tij = {t : Bijt = 1} and T ij be the first T elements of Tij with T = T/d. Let
+
+t T ij θ, xi ,t θ, xi t
+
+be the regret of agent i during the rounds in T ij in bandit instance θ. Note that T ij may contain rounds larger than T. Nevertheless,
+
+BRT PN i=1 Pd/2 j=1 E[Rij1(T ij {1, . . . , T})]
+
+(i,j) S E[Rij1(T ij {1, . . . , T})]
+
+(i,j) S E[Rij] E[Rij1(T ij {1, . . . , T})] .
+
+Suppose that (i, j) S. Now, E[Rij] is exactly the Bayesian regret of some policy interacting with the Bayesian two-armed bandit defined in Lemma 3.2 for T rounds. Furthermore, the mutual information between the optimal action in this bandit and the messages passed to the agent is at most Mij 1/16. Hence, by Lemma 3.2 and Remark 3.3,
+
+On the other hand,
+
+E[Rij1(T ij {1, . . . , T})] 2 T P(T ij {1, . . . , T})
+
+= 2 T P PT t=1 Bijt < T .
+
+By Chernoff s bound, T 4d log(8) and E[Bijt] = 2/d,
+
+2P PT t=1 Bijt < T = 2P PT t=1 Bijt < T/d
+
+2 exp T/(4d) 1
+
+Therefore, with = 0.0695 q
+
+d T , we have
+
+d T 1250 = Ω N
+
+which concludes the proof of Theorem 3.1.
+
+4. An Optimal Algorithm
+
+Following the communication cost lower bound in previous section, we now present an algorithm called, Distributed Batch Elimination Linear Upper Confidence Bound (Dis BE-LUCB), whose communication cost matches the
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+lower bound up to logarithmic factors while achieving an optimal regret rate. Dis BE-LUCB employs a central server to which, the agents send local updates and it then aggregates and broadcasts the updated global values of interest. We also discuss Decentralized Batch Elimination Linear Upper Confidence Bound (Dec BE-LUCB), a modified version of Dis BE-LUCB in the absence of a central server, where each agent can only communicate with its immediate neighbors.
+
+4.1. Overview of Dis BE-LUCB
+
+Before describing how Dis BE-LUCB operates for every agent i [N], we note that all agents run Dis BE-LUCB concurrently. In Dis BE-LUCB, the time steps are grouped into M pre-defined batches by a grid T = {T0, T1, . . . , TM}, where 0 = T0 T1 . . . TM, T TM and Tm = Tm Tm 1 is the length of batch m. Our choice of grid implies that for any m 3, we have Tm = (a2m 1 1d 1 2 /N 1 2 ) 1 2m 2 . Parameter a is chosen such that TM = T and TM = P
+
+m [M] Tm TM = T, and therefore our choice of grid T is valid. At rounds t [Tm 1 + 1 : Tm] during batch m [M], agent i first constructs confidence intervals for each action s reward, and the actions whose confidence intervals completely fall below those of other actions are eliminated. We denote the set of feature vectors associated with the surviving actions by X i(m) t = m 1 k=0 E(X i t ; (Λi k, θi k, β)), where
+
+E(X i t ; (Λi k, θi k, β)) := {x X i t : θi k, x
+
++ β x (Λi k) 1 θi k, y β y (Λi k) 1 , y X i t }.
+
+Here, {Λi k}m 1 k=0 and {θi k}m 1 k=0 are agent i s statistics used in computation of X (i)m t for t [Tm 1 + 1 : Tm]. They are initialized to λI and 0 and will be updated at the end of each batch (will be specified how shortly). Let πi 0 be an arbitrary initial policy used in the first batch. Throughout batch m [M], agent i uses the same policy πi m 1 to select actions from the surviving actions set. At the end of batch m [M], agent i [N] sends ui m = PTm 1+Tm/2 t=Tm 1+1 xi tyi t to
+
+the server who broadcasts PN i=1 ui m to all the agents. Then, agent i updates policy πi m (used in the next batch) and the following components that are key in the construction of the surviving actions set in the next batch as follows:
+
+Λi m = λI + NTm
+
+2 EX Dim Ex πi m 1(X)[xx ], (3)
+
+θi m = (Λi m) 1 PN j=1 uj m, (4)
+
+where λ > 0 is a regularization constant and when conditioned on the first (m 1) batches, Di m is the distribution based on which the sets of surviving feature vectors X i(m) t for all t [Tm 1 + 1 : Tm] are generated. Statistics Λi m and θi m are used in defining new confidence intervals in Lemma 4.4. We highlight that a direct
+
+Algorithm 1 Dis BE-LUCB for agent i
+
+1: Input: N, d, δ, T, M, λ
+
+2: Initialization: a =
+
+1 2(2M 1 1) , T1 = T2 = a p
+
+d/N, Tm = a p
+
+Tm 1 , θi 0 = 0, Λi 0 = λI, T0 = 0, Tm = Tm 1 + Tm, λ = 5 log(4d T/δ), β = 6 p
+
+log(2KNT/δ) +
+
+λ, arbitrary policy πi 0 3: for m = 1, . . . , M do 4: for t = Tm 1 + 1, . . . , min{Tm, T} do
+
+5: Construct X i(m) t = m 1 k=0 E X i t ; (Λi k, θi k, β) .
+
+6: Play arm ai,t associated with feature vector xi t
+
+πi m 1 X i(m) t and observe yi t.
+
+7: end for 8: Send ui m = PTm 1+Tm/2 t=Tm 1+1 xi tyi t to the server.
+
+9: Receive PN j=1 uj m from the server.
+
+10: Compute/construct Λi m and θi m as in (3) and (4), respectively, Si m as in (5), and πi m = Exp Pol 2λ NTm , Si m , where Exp Pol is presented in Appendix D. 11: end for
+
+use of existing standard confidence intervals in the literature such as the ones in Ruan et al. (2021) would fail to guarantee optimal communication cost O(d N) and require more communication by a factor of d 1. Using matrix concentration inequalities, we address this issue by replacing matrix λI + PTm 1+Tm/2 t=Tm 1+1 PN i=1 xi txi t , which would have been used if Algorithm 5 in Ruan et al. (2021) had been directly extended to a multi-agent one, with λI + (NTm/2)EX Dim Ex πi m 1(X)[xx ]. This allows agent i to communicate only d values (ui m) while achieving O(
+
+d NT) regret as will be shown in Theorem 4.1. As the final step of batch m, agent i implements Exp Pol with inputs 2λ NTm , Si m, where
+
+Si m = {X i(m+1) t }Tm t=Tm 1+Tm/2+1. (5)
+
+Exp Pol, which is presented in Algorithm 4 in Appendix D and is inspired by Algorithm 3 in Ruan et al. (2021), computes policy πi m that will be used to select actions from the sets of surviving actions in the next batch. This choice of policy coupled with the definition of Λi m in (3) guarantees that at all rounds t [T1 + 1 : T], the length of the longest confidence interval in the surviving sets, which is an upper bound on the instantaneous regret of agent i at round t, can be bounded by O( p
+
+d/NT). This allows us to achieve the optimal O(
+
+d NT) regret, while other exploration policies, such as the G-optimal design results in a O(d
+
+NT) regret.
+
+1d2 + d values per agent, i.e., ui m and PTm 1+Tm/2 t=Tm 1+1 xi txi t .
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+4.2. Theoretical Results for Dis BE-LUCB
+
+We present our theoretical results for Dis BE-LUCB, showing that it is nearly minimax optimal in terms of both regret and communication cost. The proof is given in Appendix B.
+
+Theorem 4.1. Fix M = 1 + log(log(NT/d)/2 + 1) in Algorithm 1. Suppose Assumption 1 holds. If T Ω(d22 log2(NT/δ) log2 d log2(dλ 1)), then with probability at least 1 2δ, it holds that RT
+
+d NT log d log2(KNT/δλ) log log NT/d , and
+
+Communication Cost O(d N log log(NT/d)), where the communication cost is measured by the number of real numbers communicated by the agents.
+
+We remark that simple tricks may significantly reduce the exponent constant in constraint T d O(1). For example, first running a simpler version of Dis BE-LUCB, in which the exploration policy is the G-optimal design πG(X i(m) t ), for p
+
+T/d N rounds and then switching to Dis BE-LUCB would reduce the exponent to 10.
+
+Remark 4.2. For the sake of Algorithm 1 s presentation, we find it instructive to consider the communication cost as the number of real numbers communicated in the network. However, it is more realistic if we translate it into the total number of communicated bits. It would also allow us to make a fair comparison with the lower bound in Theorem 3.1 as it is stated in terms of number of communicated bits. Therefore, if we slightly modify Algorithm 1 such that instead of communicating vectors ui m in Line 8, agent i first rounds each entry of ui m with precision ϵ0 and then sends the rounded vector to the server, then O(log(1/ϵ0)) number of bits is sufficient to communicate each entry of the rounded vectors ui m. Our analysis in Appendix B.3 shows that compared to bounds in Theorem 4.1, by selecting ϵ0 = O(1/(N
+
+d T)), the communication cost of this slightly modified version of Dis BE-LUCB, which is measured in bits, is O d N log log NT/d log(d NT) and its regret is same as Dis BE-LUCB s.
+
+Remark 4.3. As mentioned in Section 4.1, a direct use of confidence intervals in Ruan et al. (2021) would fail to guarantee optimal communication cost O(d N) and require more communication by a factor of d. Thus, we use new confidence intervals (see Lemma 4.4) so that Dis BE-LUCB would enjoy an optimal communication rate. The assumption on the knowledge of D is required in the computation of Λi m in (3) used in these new confidence intervals. However, in practice, distribution D is not fully known and can only be estimated; therefore, Λi m cannot be computed without any error. We relax this assumption and consider more realistic settings where each agent i can estimate matrix Λi m in batch m up to an ϵm error, i.e., (1 ϵm)Λi m Λi m (1 + ϵm)Λi m, where Λi m is an es-
+
+timation of Λi m and ϵm (0, 1)2. In Appendix B.4, we show that for sufficiently small values of ϵm 1/ NTm, a multiplicative factor (1 maxm [M] ϵm) 1 appears in the regret bound while the communication cost remains unchanged.
+
+4.3. Proof Sketch of Theorem 4.1
+
+We first introduce the following lemma that constructs confidence intervals for the expected rewards.
+
+Lemma 4.4 (Confidence intervals for Dis BE-LUCB). Suppose Assumption 1 holds. For δ (0, 1), let β = 6 p
+
+log(2KNT/δ)+
+
+λ. Then for all x X i t , i [N], t [T], m [M], with probability at least 1 δ, it holds that x, θi m θ β x (Λim) 1.
+
+We prove this lemma by first employing appropriate matrix concentration inequalities to lower bound Λi m by matrix 1 2 PTm 1+Tm/2 t=Tm 1+1 PN i=1 xi txi t . Carefully replacing Λi m with its lower bound and using Azuma s inequality, we establish confidence intervals stated in the lemma. This lemma is key in ensuring an optimal communication rate O(d N), as a direct use of confidence intervals in Ruan et al. (2021) fails to guarantee optimal communication cost and requires O(d2N) communication. See Appendix B.1 for proof. Thanks to our choice of T1 and T2, and the fact that expected value of the rewards are bounded in [ 1, 1], the regret of first two batches is bounded by O(
+
+d NT). For each batch m 3, the confidence intervals imply that for all t [Tm 1 + 1 : Tm], xi t, X i(m) t with high probability, and allow us to bound the instantaneous regret ri t = E[ θ, xi ,t θ, xi t ]
+
+by 4βEX Di m 1[maxx X q
+
+x (Λi m 1) 1x]. Note that
+
+learning of θi m and πi m are done through disjoint sets of samples, i.e., A = [Tm 1 + 1 : Tm 1 + Tm/2] and B = [Tm 1 + Tm/2 + 1 : Tm], respectively. This is because Di m depends on θi m, which is learned from A, and we have to make B disjoint from A so as to ensure that elements in Si m are independently sampled from Di m. Therefore, Theorem 5 in Ruan et al. (2021)
+
+guarantees that EX Di m 1[maxx X q
+
+x (Λi m 1) 1x] O( p
+
+d/(NTm 1)). Finally, these combined with our choice of grid T = {T0, T1, . . . , TM} and M = 1 + log(log(NT/d)/2+1) lead us to a regret bound O(
+
+d NT). Moreover, communications happen only at the end of each batch, whose number is M, and agents only share d-dimensional vectors ui m. Therefore, communication cost is d NM = O(d N log log(NT/d)).
+
+2This is a weaker condition compared to the component-wise condition (1 ϵm)Λi m Λi m (1 + ϵm)Λi m.
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Per-agent regret, Rt
+
+Iteration, t
+
+Communication cost
+
+Number of agents, N
+
+Communication cost
+
+Dimension, d
+
+Figure 1. The shaded regions show standard deviation around the mean. Standard deviation for communication cost of Dis BE-LUCB is zero, because communication cost = d NM and parameters determining M are known upfront (see Theorem 4.1).
+
+4.4. Fully Decentralized Batch Elimination LUCB
+
+In a scenario where there is no server and the agents are allowed to communicate only with their immediate neighbors, they can be represented by nodes of a graph. Applying a carefully designed consensus procedure that guarantees sufficient information mixing among the entire network, in Appendix C, we propose a fully decentralized version of Dis BE-LUCB, called Dec BE-LUCB. Communication cost of Dec BE-LUCB is greater than Dis BE-LUCB s by an extra multiplication factor S = log(d N)δmax/ p
+
+1/|λ2|, where δmax is the maximum degree of the network s graph and|λ2| is the second largest eigenvalue of the communication matrix in absolute value characterizing the graph s connectivity level. This is because at the last S rounds of each batch m, agents communicate each entry of their estimations of vector PN j=1 uj m with their neighbors, whose number is at most δmax, to ensure enough information mixing. Moreover, this results in Dec BE-LUCB having no control over the regret of the mixing rounds, and therefore an additional term log(d N)NM/ p
+
+1/|λ2|, which we call the delay effect, in the regret bound. Note that the more connected the graph is, the smaller |λ2| is. This aligns with the fact that the more connected the graph is, the less number of mixing rounds S is required. For example, fixing N = 20, for chain, ring, star, random Erd os Renyi graph with parameter p = 0.5, and complete graphs, the values of |λ2| are 0.9918, 0.9674, 0.97, 0.67 (average over 100 instances), and 0, respectively. As expected, for less connected graphs (Chain, Ring, Star), |λ2| is close to 1 and for the fully connected graph |λ2|= 0 and for a random graph |λ2| is not too small nor too large. The theoretical guarantees of Dec BE-LUCB are summarized in table 1 and a detailed discussion is given in Appendix C.
+
+5. Experiments
+
+In this section, we present numerical simulations to confirm our theoretical findings. We evaluate the performance of Dis BE-LUCB on synthetic data and compare it to that
+
+of Dis Lin UCB proposed by Wang et al. (2019) that study the most similar setting to ours. The results shown in Figure 1 depict averages over 20 realizations, for which we have chosen K = 20, δ = 0.01 and T = 100000. For each realization, the parameter θ is drawn from N(0, Id) and then normalized to unit norm and noise variables are zero-mean Gaussian random variables with variance 0.01. The decision set distribution D is chosen to be uniform over { X1, X2, . . . , X100}, where each Xi is a set of K vectors drawn from N(0, Id) and then normalized to unit norm. While implementing Dis BE-LUCB, in order to compute EX Dim Ex πi m 1(X)[xx ] for agent i at batch m, we followed these steps: 1) for each j [100], we built X i(m) j = m 1 k=0 E( Xj; (Λi k, θi k, β)); 2) we took average over all 100 matrices 1 100 P
+
+j [100] Ex πi m 1( X i(m) j )[xx ]
+
+as D is a uniform distribution over { X1, X2, . . . , X100}. In Figure 1a, fixing d = 4, we compare the per-agent regret Rt/N of Dis BE-LUCB and Dis Lin UCB for t [T] and for different values of N = 2 and N = 10, where Rt = Pt s=1 PN i=1 θ, xi ,s θ, xi s . Figure 1b compares the communication cost of Dis BE-LUCB and Dis Lin UCB over T rounds when both algorithms are implemented for fixed d = 4, and N varying from 2 to 20. Finally, Figure 1c compares the communication cost of Dis BE-LUCB and Dis Lin UCB over T rounds when both algorithms are implemented for fixed N = 10, and d varying from 2 to 20. From these three comparisons, we conclude that Dis BE-LUCB achieves a regret comparable with Dis Lin UCB, at a significantly smaller communication rate. The curves in Figures 1b and 1c verify the linear dependency of Dis BE-LUCB s communication cost on N and d while communication cost of Dis Lin UCB grows super-linearly with N and d (see Table 1 for theoretical comparisons). Moreover, Figure 1a emphasizes the value of collaboration in speeding up the learning process. As the number of agents increases, each agent learns the environment faster as an individual.
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+6. Conclusion
+
+We proved an information-theoretic lower bound on the communication cost of any algorithm achieving an optimal regret rate for the distributed contextual linear bandit problem with stochastic contexts. We then proposed Dis BELUCB with optimal regret O(
+
+d NT) and communication cost O(d N) which (nearly) matches our lower bound and improves upon the previous best-known algorithms whose communication cost scale super linearly either in d or N. Finally, we proposed Dec BE-LUCB, a fully decentralized variant of Dis BE-LUCB, without a central server where the agents can only communicate with their immediate neighbors given by a communication graph. We showed that the structure of the network affects the regret performance via a small additive term that depends on the spectral gap of the underlying graph, while the communication cost still grows linearly with d and N. As shown in Table 1, the best communication cost achieved for settings with adversarially varying contexts over time horizon and agents is O(d3N 1.5). There is no formal theory proving such bounds are optimal for the adversarial context case. While our work provides optimal theoretical guarantees for stochastically varying contexts, it is not clear how to generalize these optimal results to settings with adversarially varying contexts. Therefore, an important future direction is to design optimal algorithms and prove communication cost lower bounds for scenarios with adversarial contexts.
+
+Acknowledgements
+
+This work was supported in part by DARPA under agreement HR00112190130, NSF grant #2221871, and an Amazon Research Grant. Sanae Amani was partially supported by Amazon science hub fellowship.
+
+References Agarwal, A., Bird, S., Cozowicz, M., Hoang, L., Langford, J., Lee, S., Li, J., Melamed, D., Oshri, G., Ribas, O., et al. (2016). Making contextual decisions with low technical debt. ar Xiv preprint ar Xiv:1606.03966.
+
+Arioli, M. and Scott, J. (2014). Chebyshev acceleration of iterative refinement. Numerical Algorithms, 66(3):591 608.
+
+Avner, O. and Mannor, S. (2019). Multi-user communication networks: A coordinated multi-armed bandit approach. IEEE/ACM Transactions on Networking, 27(6):2192 2207.
+
+Berkenkamp, F., Krause, A., and Schoellig, A. P. (2016). Bayesian optimization with safety constraints: safe and automatic parameter tuning in robotics. ar Xiv preprint ar Xiv:1602.04450.
+
+Chu, W., Li, L., Reyzin, L., and Schapire, R. (2011). Contextual bandits with linear payoff functions. In Proceedings of the Fourteenth International Conference on Artificial Intelligence and Statistics, pages 208 214. JMLR Workshop and Conference Proceedings.
+
+Dani, V., Hayes, T. P., and Kakade, S. M. (2008). Stochastic linear optimization under bandit feedback.
+
+Dubey, A. and Pentland, A. (2020). Differentially-private federated linear bandits. Advances in Neural Information Processing Systems, 33.
+
+Duchi, J. C., Agarwal, A., and Wainwright, M. J. (2011). Dual averaging for distributed optimization: Convergence analysis and network scaling. IEEE Transactions on Automatic control, 57(3):592 606.
+
+Gao, Z., Han, Y., Ren, Z., and Zhou, Z. (2019). Batched multi-armed bandits problem. ar Xiv preprint ar Xiv:1904.01763.
+
+Han, Y., Zhou, Z., Zhou, Z., Blanchet, J., Glynn, P. W., and Ye, Y. (2020). Sequential batch learning in finite-action linear contextual bandits. ar Xiv preprint ar Xiv:2004.06321.
+
+Hanna, O. A., Yang, L. F., and Fragouli, C. (2022a). Contexts can be cheap: Solving stochastic contextual bandits with linear bandit algorithms. ar Xiv preprint ar Xiv:2211.05632.
+
+Hanna, O. A., Yang, L. F., and Fragouli, C. (2022b). Learning in distributed contextual linear bandits without sharing the context. ar Xiv preprint ar Xiv:2206.04180.
+
+Huang, R., Wu, W., Yang, J., and Shen, C. (2021). Federated linear contextual bandits. In Thirty-Fifth Conference on Neural Information Processing Systems.
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Korda, N., Szorenyi, B., and Li, S. (2016). Distributed clustering of linear bandits in peer to peer networks. In International conference on machine learning, pages 1301 1309. PMLR.
+
+Landgren, P., Srivastava, V., and Leonard, N. E. (2016a). Distributed cooperative decision-making in multiarmed bandits: Frequentist and bayesian algorithms. In 2016 IEEE 55th Conference on Decision and Control (CDC), pages 167 172. IEEE.
+
+Landgren, P., Srivastava, V., and Leonard, N. E. (2016b). On distributed cooperative decision-making in multiarmed bandits. In 2016 European Control Conference (ECC), pages 243 248. IEEE.
+
+Landgren, P., Srivastava, V., and Leonard, N. E. (2018). Social imitation in cooperative multiarmed bandits: Partition-based algorithms with strictly local information. In 2018 IEEE Conference on Decision and Control (CDC), pages 5239 5244. IEEE.
+
+Lattimore, T. and Szepesv ari, C. (2020). Bandit algorithms. Cambridge University Press.
+
+Li, C., Wang, H., Wang, M., and Wang, H. (2022). Communication efficient distributed learning for kernelized contextual bandits. ar Xiv preprint ar Xiv:2206.04835.
+
+Li, L., Chu, W., Langford, J., and Schapire, R. E. (2010). A contextual-bandit approach to personalized news article recommendation. In Proceedings of the 19th international conference on World wide web, pages 661 670.
+
+Li, S., Hao, F., Li, M., and Kim, H.-C. (2013). Medicine rating prediction and recommendation in mobile social networks. In International conference on grid and pervasive computing, pages 216 223. Springer.
+
+Liu, K. and Zhao, Q. (2010a). Decentralized multi-armed bandit with multiple distributed players. In 2010 Information Theory and Applications Workshop (ITA), pages 1 10. IEEE.
+
+Liu, K. and Zhao, Q. (2010b). Distributed learning in cognitive radio networks: Multi-armed bandit with distributed multiple players. In 2010 IEEE International Conference on Acoustics, Speech and Signal Processing, pages 3010 3013. IEEE.
+
+Liu, K. and Zhao, Q. (2010c). Distributed learning in multiarmed bandit with multiple players. IEEE Transactions on Signal Processing, 58(11):5667 5681.
+
+Lynch, N. A. (1996). Distributed algorithms. Elsevier.
+
+Mart ınez-Rubio, D., Kanade, V., and Rebeschini, P. (2019). Decentralized cooperative stochastic bandits. In Advances
+
+in Neural Information Processing Systems, pages 4531 4542.
+
+Ruan, Y., Yang, J., and Zhou, Y. (2021). Linear bandits with limited adaptivity and learning distributional optimal design. In Proceedings of the 53rd Annual ACM SIGACT Symposium on Theory of Computing, pages 74 87.
+
+Seaman, K., Bach, F., Bubeck, S., Lee, Y. T., and Massouli e, L. (2017). Optimal algorithms for smooth and strongly convex distributed optimization in networks. In Proceedings of the 34th International Conference on Machine Learning-Volume 70, pages 3027 3036. JMLR. org.
+
+Sui, Y., Zhuang, V., Burdick, J. W., and Yue, Y. (2018). Stagewise safe bayesian optimization with gaussian processes. ar Xiv preprint ar Xiv:1806.07555.
+
+Sz or enyi, B., Busa-Fekete, R., Heged us, I., Orm andi, R., Jelasity, M., and K egl, B. (2013). Gossip-based distributed stochastic bandit algorithms. In Journal of Machine Learning Research Workshop and Conference Proceedings, volume 2, pages 1056 1064. International Machine Learning Societ.
+
+Tewari, A. and Murphy, S. A. (2017). From ads to interventions: Contextual bandits in mobile health. In Mobile Health, pages 495 517. Springer.
+
+Tropp, J. A. (2015). An introduction to matrix concentration inequalities. ar Xiv preprint ar Xiv:1501.01571.
+
+Wang, Y., Hu, J., Chen, X., and Wang, L. (2019). Distributed bandit learning: How much communication is needed to achieve (near) optimal regret. ar Xiv preprint ar Xiv:1904.06309.
+
+Xiao, L. and Boyd, S. (2004). Fast linear iterations for distributed averaging. Systems & Control Letters, 53(1):65 78.
+
+Young, D. M. (2014). Iterative solution of large linear systems. Elsevier.
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+A. Proof of Lemma 3.2
+
+Let µ Unif(µ1, µ2), where µ1 = [ , 0] , µ2 = [ , 0] , z = {zt}T t=1 be the set of arm 1 s reward, H = {at, yt}T t=1 be the history over the course of T rounds, where at is the arm pulled and yt is the observed reward at round t, a = arg maxa {1,2} µa, and ˆa Unif({a1, a2, . . . , a T }). We have
+
+BRT (π) = E[RT (π, µ)] = E[
+
+t=1 1(ˆa = a ) ]
+
+= TP(ˆa = a ). ( )
+
+Now, we lower bound P(ˆa = a ) as follows
+
+P(ˆa = a ) = X
+
+a {1,2} P(a = a)P(ˆa = a|a = a)
+
+a {1,2} P(a = a) P(ˆa = a) + P(ˆa = a) P(ˆa = a|a = a)
+
+a {1,2} P(a = a)
+
+1 2DKL(Pˆa|a =a, Pˆa)
+
+(Pinsker s inequality)
+
+a {1,2} P(a = a)
+
+1 2DKL(Pˆa|a =a, Pˆa)
+
+a {1,2} P(a = a)DKL(Pˆa|a =a, Pˆa) (Jensen s inequality)
+
+1 2I(ˆa; a )
+
+1 2I(M, H; a ) (Data processing)
+
+1 2 I(M; a ) + I(H; a )
+
+16 + I(H; a ) . ( )
+
+In our next step towards lower bounding P(ˆa = a ), we upper bound I(H; a ), as follows
+
+I(H; a ) I(z; a ) (Data processing)
+
+1 2DKL(P(z|a = a), P(z))
+
+1 2DKL P(z|a = a), P(z|a = b)
+
+2DKL P(z|a = 1), P(z|a = 2) + 1
+
+2DKL P(z|a = 2), P(z|a = 1)
+
+h T(2 )2 + T(2 )2i
+
+= 4T 2. ( )
+
+Combining , , and , we have
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+which concludes the lemma.
+
+B. Proof of Theorem 4.1
+
+In this section, we give a complete outline of the proof of Theorem 4.1 which starts with the proof of Lemma 4.4.
+
+B.1. Proof of Lemma 4.4
+
+For each batch m [M], let bm = PTm 1+Tm/2 t=Tm 1+1 PN i=1 xi tyi t and Vm = PTm 1+Tm/2 t=Tm 1+1 PN i=1 xi txi t . We have
+
+Λi m = λI + NTm
+
+2 EX Dim Ex πi m 1(X)[xx ]
+
+2EX Dim Ex πi m 1(X)[xx ] + 6γI 1.5NTmγI. (6)
+
+By choosing γ = 3 log( 4d T
+
+δ ) NTm and λ = 5 log 4d T
+
+δ , combining (6) and Lemma E.3, for all m [M], with probability at least
+
+1 δ/2, we have
+
+λ 5 log 4d T
+
+Tm 1+Tm/2 X
+
+i=1 xi txi t
+
+Moreover, for a fixed x X i t and (i, t) [N] [T], let zj,i t,m = x Λi m 1 xj tyj t EX Dim Ex πi m 1(X)[xx ]θ . Thus, we have D x, θi m θ E =
+
+x, Λi m 1 bm θ
+
+x, Λi m 1 bm
+
+x, Λi m 1 Λi mθ
+
+x, Λi m 1 bm
+
+x, Λi m 1 Λi m λI θ + λ x, Λi m 1 θ
+
+x Λi m 1 bm NTm
+
+2 EX Dim Ex πi m 1(X)[xx ]θ +
+
+λ x (Λim) 1
+
+(Cauchy Schwarz inequality and Assumption 1)
+
+Tm 1+Tm/2 X
+
+j=1 zj,i t,m
+
+λ x (Λi m) 1 .
+
+E h zj,i t,m i = E
+
+x Λi m 1 xj t(xj t θ + ηj t ) EX Di m Ex πi m 1(X)[xx ]θ #
+
+(Noise ηj t is zero-mean and independent of xj t)
+
+By Azuma s inequality, for a fixed x X i t and (i, t) [N] [T], we have
+
+Tm 1+Tm/2 X
+
+j=1 zj,i t,m
+
+α x (Λi m) 1
+
+α2 x 2 (Λim) 1
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Tm 1+Tm/2 X
+
+x Λi m 1 xj tyj t EX Dim Ex πi m 1(X)[xx ]θ
+
+Tm 1+Tm/2 X
+
+x Λi m 1 xj tyj t
+
+x Λi m 1 EX Dim Ex πi m 1(X)[xx ]θ
+
+Tm 1+Tm/2 X
+
+x Λi m 1 xj t
+
+x Λi m 1 Λi m λI θ
+
+2 (Assumption 1)
+
+Tm 1+Tm/2 X
+
+j=1 x Λi m 1 xj txj t Λi m 1 x + 4 NTm
+
+x θ λx Λi m 1 θ
+
+2x Λi m 1 Vm Λi m 1 x +
+
+4 θ 2 Λim NTm + 4λ NTm
+
+x 2 (Λim) 1
+
+(Cauchy Schwarz inequality and Assumption 1)
+
+4x Λi m 1 Λi m Λi m 1 x +
+
+4 θ 2 Λim NTm + 4λ NTm
+
+x 2 (Λim) 1 (Conditioned on the event in Eqn. (7))
+
+x 2 (Λim) 1 , (9)
+
+where the last inequity follows from the fact that
+
+θ 2 Λim θ 2 2 λmax Λi m λ + NTm
+
+2 . (Assumption 1)
+
+Combining (8) and (9), and by a union bound, we have
+
+D x, θi m θ E
+
+x (Λim) 1 , x X i t , i [N], t [T], m [M]
+
+B.2. Completing the proof of Theorem 4.1
+
+Next, we state the following lemma, which we borrow from Theorem 5 in Ruan et al. (2021) and is used in the proof analysis of Theorem 4.1.
+
+Lemma B.1 (Ruan et al. (2021)). Let X1, X2, . . . , XL D be i.i.d drawn from a distribution D and input of Algorithm 4 and let π be the output policy of Algorithm 4. For any λ (0, 1), we have
+
+P Vλ D(π) O p
+
+d log d log(λ 1) 1 exp O(d3 log d log(dλ 1)) Ld 2c2 16 ,
+
+where we define the λ-deviation of policy π over D by
+
+Vλ D(π) := EX D
+
+x λI + EX DEy π(X)[yy ] 1 x
+
+Corollary B.2. As a direct corollary of Lemma B.1, if T Ω d22 log2( NT
+
+δ ) log2 d log2(d NTλ 1) , then for all m 2
+
+and i [N], with probability at least 1 δ, it holds that
+
+V ( 2λ NTm ) Dim (πi m 1) O( p
+
+d log d log(NTλ 1)). (12)
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Now, we focus on the regret of the i-th agent at m-th batch for any m 3. Let Di m be the distribution based on which the surviving sets X i(m) t for all t [Tm 1 + 1 : Tm] are generated when conditioned on the first m 1 batches. For any t [Tm 1 + 1 : Tm], conditioned on the event that the confidence intervals in Lemma 4.4 hold, we have
+
+ri t = E h θ, xi ,t θ, xi t i
+
+θi m 1, xi ,t θi m 1, xi t + β xi ,t (Λi m 1) 1 + β xi t (Λi m 1) 1
+
+(Lemma 4.4)
+
+" xi ,t (Λi m 1) 1 + xi t (Λi m 1) 1
+
+(xi ,t X i(m) t )
+
+max x X i(m) t x (Λi m 1) 1
+
+max x X x (Λi m 1) 1
+
+4βEX Di m 1
+
+max x X x (Λi m 1) 1
+
+NTm 1 EX Di m 1
+
+x 2λ NTm 1 I + EX Di m 1Ey πi m 2(X)[yy ] 1 x
+
+NTm 1 V ( 2λ NTm 1 )
+
+Di m 1 (πi m 2), (13)
+
+where the third inequality follows from our established confidence intervals in Lemma 4.4 guaranteeing that xi ,t X i(m) t for all (i, t, m) [N] [Tm 1 + 1 : Tm] [M] with probability at least 1 δ. Now, continuing form (13), we bound the cumulative regret of batches m 3, as follows:
+
+NTm 1 V ( 2λ NTm 1 )
+
+Di m 1 (πi m 2)
+
+d N log d log(NTλ 1)
+
+Tm 1 (Conditioned on the event in Eqn. (12))
+
+d N log d log(NTλ 1). (14)
+
+Next, we bound cumulative regret of the first two batches. Under Assumption 1, during the first two batches, the instantaneous regret of each agent i at any round t is at most 2. Therefore
+
+i=1 ri t 2NT2 = 4a
+
+Note that for any m 3, we can write Tm as
+
+1 2 m 1 = a 3 2 T
+
+1 4 m 2 = . . . = a
+
+Tm = a 1 2m 2 a
+
+a2m 1 1d 1 2
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Our choice of a in the algorithm ensures that for any M > 0, TM = T and PM m=1 Tm TM = T, and thus the choice of
+
+grid {T1, . . . , TM} is valid. If we let M = 1 + log log( NT
+
+d ) 2 + 1 , from (14) and (15), we conclude that, with probability
+
+at least 1 2δ, it holds that
+
+1 2(2M 1 1) + 8βM p
+
+d NT log d log(NTλ 1) NT
+
+1 2(2M 1 1)
+
+d NT log d log2 KNT
+
+B.3. Communication cost as number of bits transmitted
+
+In this section, we consider the number of bits transmitted in a slightly modified version of Dis BE-LUCB. To this end, we make the following minor modification to Dis BE-LUCB. Let ϵ0 be an additional input to the algorithm. In Line 9 of Dis BE-LUCB, agent i sends vector ui m which is an ϵ0-precise rounded version of ui m. In particular, if it rounds each entry of ui m with precision ϵ0, vector ui m will be obtained. Now, we observe how this extra rounding step affects confidence
+
+intervals in Lemma 4.4. In fact, we are interested in upper bounds on D x, θ i m θ E , where θ i m = Λi m 1 PN i=1 ui m.
+
+For δ (0, 1), let β = 6 r
+
+λ. Then for all x X i t , i [N], t [T], m [M], with probability at least
+
+1 δ, it holds that D x, θ i m θ E = D x, θ i m θi m + θi m θ E
+
+D x, θ i m θi m E + D x, θi m θ E
+
+θ i m θi m Λim + β x (Λim) 1 (Lemma 4.4 and Cauchy Schwarz inequality)
+
+λmax(Λim) θ i m θi m 2 + β x (Λim) 1
+
+d Tϵ0 + β x (Λim) 1 . (17)
+
+Therefore, letting ϵ0 = β N
+
+d T , we have D x, θ i m θ E 2β x (Λim) 1 , (18)
+
+which implies that replacing β in Dis BE-LUCB with 2β, will result in the same order of regret as that of Dis BE-LUCB for our modified algorithm. Moreover, since for transmission of each real number log(d NT) bits is used, the communication cost of our modified algorithm in terms of number of bits is same as that stated in Theorem 4.1 with an additional multiplicative factor log(d NT).
+
+B.4. Relaxing the Assumption on Knowledge of D
+
+In this section, we relax this assumption and consider more realistic settings where each agent i can estimate matrix Λi m in batch m up to an ϵm error, i.e.,
+
+(1 ϵm)Λi m Λi m (1 + ϵm)Λi m, (19)
+
+where Λi m is an estimation of Λi m. Given this estimation, we define
+
+θ i m = Λi m 1 N X
+
+j=1 uj m, (20)
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+as the new estimation of θ computed by agent i at batch m in this modified version of Dis BE-LUCB. We note that if the inequalities hold component-wise, i.e., (1 ϵm)Λi m Λi m (1 + ϵm)Λi m, this concludes that (19) holds. This is because for any positive semi-definite matrices A, B, and C such that A = B + C, we have:
+
+A B, A C. (21)
+
+This combined with the fact that all (1 ϵm)Λi m, Λi m, and (1+ϵm)Λi m are positive semi-definite symmetric matrices ensures that (19) holds if (1 ϵm)Λi m Λi m (1 + ϵm)Λi m, and therefore, (19) is a weaker assumption than the component-wise assumption (1 ϵm)Λi m Λi m (1 + ϵm)Λi m. Now, we define corresponding modified confidence intervals in the following lemma.
+
+Lemma B.3. Suppose θ 2 1, xi t,a 2 1, yi t 1 for all (a, i, t) [K] [N] [T] and ϵm q
+
+λ NTm for all
+
+m [M]. For δ (0, 1), let βm = 6
+
+δ ) 1 ϵm + 4
+
+λ. Then for all x X i t , i [N], t [T], m [M], with
+
+probability at least 1 δ, it holds that D x, θ i m θ E βm x ( Λim) 1.
+
+Proof. The proof closely follows the steps in the proof of Lemma 4.4. For each batch m [M], let bm = PTm 1+Tm/2 t=Tm 1+1 PN i=1 xi tyi t and Vm = PTm 1+Tm/2 t=Tm 1+1 PN i=1 xi txi t . For a fixed x X i t and (i, t) [N] [T], let
+
+zj,i t,m = x Λi m 1 xj tyj t EX Dim Ex πi m 1(X)[xx ]θ . Thus, we have
+
+D x, θ i m θ E =
+
+x, Λi m 1 bm θ
+
+x, Λi m 1 bm
+
+x, Λi m 1 Λi mθ
+
+x, Λi m 1 bm
+
+x, Λi m 1 Λi m λI θ + x, Λi m 1 Λi m Λi m λI θ
+
+x, Λi m 1 bm
+
+x, Λi m 1 Λi m λI θ +
+
+x, Λi m 1 Λi m Λi m λI θ
+
+x Λi m 1 bm NTm
+
+2 EX Dim Ex πi m 1(X)[xx ]θ + 4
+
+λ x ( Λim) 1
+
+(Cauchy Schwarz inequality)
+
+Tm 1+Tm/2 X
+
+j=1 zj,i t,m
+
+λ x ( Λim) 1 , (22)
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+where the second inequality follows from
+
+θ ( Λim) 1(Λim Λim λI) 2 =
+
+θ Λim 1 Λim Λim λI 2 θ
+
+Λim 1 Λim Λim λI 2
+
+Λim 1 Λim Λim 2 + λ2 Λim 1 ( θ 2 1)
+
+Λim 1 Λim Λim 2 + λ2 Λim 1
+
+Λim 1 Λim Λim 2 +
+
+λ (Cauchy Schwarz inequality)
+
+λ (Eqn. (19))
+
+λ (Eqn. (19))
+
+E h zj,i t,m i = E
+
+x Λi m 1 xj t(xj t θ + ηj t ) EX Dim Ex πi m 1(X)[xx ]θ #
+
+(Noise ηj t is zero-mean and independent of xj t)
+
+By Azuma s inequality, for a fixed x X i t and (i, t) [N] [T], we have
+
+Tm 1+Tm/2 X
+
+j=1 zj,i t,m
+
+α x ( Λim) 1
+
+α2 x 2 ( Λim) 1
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Tm 1+Tm/2 X
+
+x Λi m 1 xj tyj t EX Dim Ex πi m 1(X)[xx ]θ
+
+Tm 1+Tm/2 X
+
+x Λi m 1 xj tyj t
+
+x Λi m 1 EX Dim Ex πi m 1(X)[xx ]θ
+
+Tm 1+Tm/2 X
+
+x Λi m 1 xj t
+
+x Λi m 1 Λi m λI θ
+
+Tm 1+Tm/2 X
+
+j=1 x Λi m 1 xj txj t Λi m 1 x + 4 NTm
+
+x Λi m 1 Λi m θ λx Λi m 1 θ
+
+2x Λi m 1 Vm Λi m 1 x + 1 1 ϵm
+
+x 2 ( Λim) 1 (Cauchy Schwarz inequality)
+
+4x Λi m 1 Λi m Λi m 1 x + 1 1 ϵm
+
+x 2 ( Λim) 1 (Conditioned on the event in Eqn. (7))
+
+4 1 ϵm x Λi m 1 x + 1 1 ϵm
+
+x 2 ( Λim) 1 ((1 ϵm)Λi m Λi m)
+
+x 2 ( Λim) 1
+
+16 1 ϵm x 2 ( Λim) 1 , (24)
+
+where the third inequity follows from the fact that
+
+θ Λi m Λi m 1 Λi m
+
+Λi m Λi m 1 Λi m
+
+Λi m Λi m 1 Λi m
+
+1 1 ϵm λmax Λi m ((1 ϵm)Λi m Λi m)
+
+Combining (22), (23) and (24), and by a union bound, we have
+
+D x, θi m θ E
+
+v u u tlog 2KNT
+
+x ( Λim) 1 , x X i t , i [N], t [T], m [M]
+
+Now, we state the regret bound for Dis BE-LUCB with Λi m and θ i m.
+
+Theorem B.4. Fix M = 1 + log log NT/d /2 + 1 . Under the setting of Lemma B.3, if T
+
+Ω d22 log2(NT/δ) log2 d log2(dλ 1) and β = maxm [M] βm, then with probability at least 1 2δ, it holds that
+
+1 1 maxm [M] ϵm
+
+d NT log d log2 KNT
+
+δλ log log NT
+
+, where the communication cost is measured by the
+
+number of real numbers communicated by the agents.
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Proof. The proof follows similar steps to those in the proof of Theorem 4.1. We focus on the regret of the i-th agent at m-th batch for any m 3. Let Di m be the distribution based on which the surviving sets X i(m) t for all t [Tm 1 + 1 : Tm] are generated when conditioned on the first m 1 batches. For any t [Tm 1 + 1 : Tm], conditioned on the event that the confidence intervals in Lemma 4.4 hold, we have
+
+ri t = E h θ, xi ,t θ, xi t i
+
+θ i m 1, xi ,t θ i m 1, xi t + β xi ,t ( Λi m 1) 1 + β xi t ( Λi m 1) 1
+
+(Lemma B.3)
+
+" xi ,t ( Λi m 1) 1 + xi t ( Λi m 1) 1
+
+(xi ,t X i(m) t )
+
+max x X i(m) t x ( Λi m 1) 1
+
+max x X x ( Λi m 1) 1
+
+4βEX Di m 1
+
+max x X x ( Λi m 1) 1
+
+4β 1 ϵm EX Di m 1
+
+max x X x (Λi m 1) 1 ((1 ϵm)Λi m Λi m)
+
+NTm 1(1 ϵm) EX Di m 1
+
+x 2λ NTm 1 I + EX Di m 1Ey πi m 2(X)[yy ] 1 x
+
+NTm 1(1 ϵm) V ( 2λ NTm 1 )
+
+Di m 1 (πi m 2), (26)
+
+where the third inequality follows from our established confidence intervals in Lemma B.3 guaranteeing that xi ,t X i(m) t for all (i, t, m) [N] [Tm 1 + 1 : Tm] [M] with probability at least 1 δ. The rest of the proof follows the steps as those in the proof of Theorem 4.1 with an additional 1 1 ϵm multiplicative factor in the bound.
+
+Therefore, we conclude that, with probability at least 1 2δ, it holds that
+
+1 2(2M 1 1) + 8βM
+
+d NT log d log(NTλ 1)
+
+1 maxm [M] ϵm
+
+1 2(2M 1 1)
+
+1 1 maxm [M] ϵm
+
+d NT log d log2 KNT
+
+C. Decentralized Batch Elimination LUCB without Server
+
+In this environment, the agents are represented by the nodes of an undirected and connected graph G. Each agent i can send and receive messages only to and from its immediate neighbors j N(i). Definition C.1 (Communication Matrix). For an undirected connected graph G with N nodes, P RN N is a symmetric communication matrix if it satisfies the following three conditions: (i) Pi,j = 0 if there is no connection between nodes i and j; (ii) the sum of each row and column of P is 1; (iii) the eigenvalues are real and their magnitude is less than 1, i.e., 1 = |λ1|> |λ2| . . . |λN| 0.
+
+We assume that P is known to the agents. We remark that P can be constructed with little global information about the graph, such as its adjacency matrix and the graph s maximal degree; For example, one can compute it as P = IN 1 δmax+1D 1/2LD 1/2, where δmax is the maximum degree of the graph, L RN N is the graph Laplacian, and D RN N is a diagonal matrix whose entries are the degrees of the nodes (see Duchi et al. (2011) for details).
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Running consensus. In order to share information about agents past actions among the network, we rely on running consensus, e.g., (Lynch, 1996; Xiao and Boyd, 2004). The goal of running consensus is that after enough rounds of communication, each agent has an accurate estimate of the average (over all agents) of the initial values of each agent. Precisely, let ν0 RN be a vector, where each entry ν0,i, i [N] represents agent s i information at some initial round. Then, running consensus aims at providing an accurate estimate of the average 1 N P
+
+i [N] ν0,i for each agent. It turns out that the communication matrix P defined in Definition C.1 plays a key role in reaching consensus. The details are standard in the rich related literature (Xiao and Boyd, 2004; Lynch, 1996). Here, we only give a brief explanation of the high-level principles. Roughly speaking, a consensus algorithm updates ν0 by ν1 = Pν0, ν2 = Pν1 and so on. Note that this operation respects the network structure since the updated value ν1,j is a weighted average of only ν0,j itself and neighbor-only values ν0,i, i N(j). Thus, after S rounds, agent j has access to entry j of νS = PSν0. We adapt polynomial filtering introduced in Mart ınez-Rubio et al. (2019); Seaman et al. (2017) to speed up the mixing of information by following an approach whose convergence rate is faster than the standard multiplication method above. Specifically, after S communication rounds, instead of PS, agents compute and apply to the initial vector ν0 an appropriate re-scaled Chebyshev polynomial q S(P) of degree S of the communication matrix. Recall that Chebyshev polynomials are defined recursively. It turns out that the Chebyshev polynomial of degree ℓfor a communication matrix P is also given by a recursive formula as follows: qℓ+1(P) = 2wℓ |λ2|wℓ+1 Pqℓ(P) wℓ 1
+
+wℓ+1 qℓ 1(P), where w0 = 0, w1 = 1/|λ2|, wℓ+1 = 2wℓ/|λ2| wℓ 1, q0(P) = I and q1(P) = P. Specifically, in a Chebyshev-accelerated gossip protocol (Mart ınez-Rubio et al., 2019), the agents update their estimates of the average of the initial vector s ν0 entries as follows:
+
+νℓ+1 = (2wℓ)/(|λ2|wℓ+1)Pνℓ (wℓ 1/wℓ+1)νℓ 1. (28)
+
+Dec BE-LUCB, presented in Algorithm 2, implements the Chebyshev-accelerated gossip protocol outlined above for every entry of vectors ui m = PTm 1+Tm/2 t=Tm 1+1 xi tyi t at the end of m-th batch. The accelerated consensus algorithm, summarized in Algorithm 3, guarantees fast mixing of information thanks to the following key property stated in Lemma 3 of Mart ınez-Rubio et al. (2019): for ϵ (0, 1) and any vector ν0 in the N-dimensional simplex, it holds that
+
+Nq S(P)ν0 1 2 ϵ, if S = log(2N/ϵ) p
+
+2 log(1/|λ2|) . (29)
+
+In view of this, Dec BE-LUCB properly implements the accelerated consensus algorithm such that for every i [N] and m [M], the vector ui m is communicated within the network during the last S rounds of batch m. At round Tm + 1, agent i has access to PN j=1 ai,juj m, where ai,j = N[q S(P)]i,j. Thanks to (29), ai,j is ϵ close to 1, thus, these are good
+
+approximations of the true PN j=1 uj m. Furthermore, the choice of grid T = {T0, T1, . . . , TM} in Dec BE-LUCB is slightly different than what used in Dis BE-LUCB.
+
+C.1. Theoretical guarantees of Dec BE-LUCB
+
+As the first step in regret analysis of Dec BE-LUCB, we establish the following confidence intervals.
+
+Lemma C.2 (Confidence intervals for Dec BE-LUCB). Suppose Assumption 1 holds. Fix δ (0, 1) and let ϵ = β
+
+d and γ = 2β, where β is defined in Lemma 4.4. Then
+
+x, ˆθ i m θ γ x (Λi m) 1 , x X i t , i [N], t [T], m [M]
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Algorithm 2 Dec BE-LUCB for agent i
+
+1: Input: N, d, δ, T, M, λ, ϵ
+
+2: Initialization: S = log(2N/ϵ)
+
+2 log(1/|λ2|), a =
+
+T + S N(T +S)
+
+d 1 2(2M 1 1) , T1 = T2 = a q
+
+d N +S, Tm = a p
+
+S , θi 0 = 0, Λi 0 = λI, T0 = 0, Tm = Tm 1 + Tm, λ = 5 log 4d T
+
+δ , γ = 12 r
+
+λ, arbitrary policy
+
+πi 0 3: for m = 1, . . . , M do 4: for t = Tm 1 + 1, . . . , min{Tm, T} do
+
+5: Let X i(m) t = m 1 k=0 E X i t ; (Λi k, ˆθ i k, γ)
+
+6: Play arm ai,t associated with feature vector xi t πm 1 X i(m) t and observe yi t.
+
+7: end for Set Ki 0 = PTm 1+(Tm S)/2 t=Tm 1+1 xi tyi t 8: for t = Tm S + 1 do
+
+9: Let X i(m) t = m 1 k=0 E X i t ; (Λi k, ˆθ i k, γ)
+
+10: Play arm ai,t associated with feature vector xi t πm 1 X i(m) t and observe yi t.
+
+11: Send each entry of Ki 0, i.e., [Ki 0]n, n [d] to your neighbors N(j) and receive the corresponding values from them. For each n [d], update [Ki 1]n = Pi,i[Ki 0]n + P
+
+j N(i) Pi,j[Kj 0]n 12: end for 13: Set s = 1 14: for t = Tm S + 2, . . . , Tm do
+
+15: Construct set X i(m) t = m 1 k=0 E X i t ; (Λi k, ˆθ i k, γ) .
+
+16: Play arm ai,t associated with feature vector xi t πm 1 X i(m) t and observe yi t. [Ki s+1]n =
+
+Comm([Ki s]n, [Ki s 1]n, s + 1), n [d] 17: s = s + 1 18: end for 19: Compute/construct
+
+Λi m = λI + N(Tm S)
+
+2 EX Dim Ex πi m 1(X)[xx ],
+
+ˆθ i m = Λi m 1 um,i,
+
+Si m = n X i(m+1) t o Tm
+
+t=Tm 1+(Tm S)/2+1 ,
+
+πi m = Exp Pol 2λ N(Tm S), Si m
+
+20: end for
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Proof. Recall the definition of θi m in (4). For a fixed x X i t and (i, t) [N] [T], we have
+
+x, ˆθ i m θ D x, θi m θ E +
+
+x, ˆθ i m θi m
+
+D x, θi m θ E + x (Λim) 2
+
+(Cauchy Schwarz inequality)
+
+D x, θi m θ E + ϵ
+
+d x (Λim) 1 (Assumption 1 and choice of S in (29))
+
+= D x, θi m θ E + β x (Λim) 1 . (31)
+
+Combining Lemma 4.4 and (31), we have
+
+x, ˆθ i m θ 2β x (Λim) 1 , x X i t , i [N], t [T], m [M]
+
+Theorem C.3. Fix M = 1 + log
+
+log N(T +S)
+
+, with S defined in (29) for ϵ = 6 q
+
+log( 2d KNT
+
+δ ) d in Algorithm 1.
+
+Suppose Assumption 1 holds. If T Ω d22 log2( NT
+
+δ ) log2 d log2(dλ 1) , then with probability at least 1 2δ, it holds that
+
+N log(d N) p
+
+v u u u u u u t
+
+T + log(d N) p
+
+KN T + log(d N)
+
+Communication Cost O
+
+δmaxd N log(d N) p
+
+log(1/|λ2|)
+
+Proof. The proof follows similar steps as those of Theorem 4.1 s proof. We focus on the regret of m-th batch for any m 3.
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+For any i [N], t [Tm 1 + 1 : Tm], conditioned on the event that the confidence intervals in Lemma C.2 hold, we have
+
+ri t = E h θ, xi ,t θ, xi t i
+
+ˆθ i m 1, xi ,t ˆθ i m 1, xi t + β xi ,t (Λi m 1) 1 + β xi t (Λi m 1) 1
+
+(Lemma C.2)
+
+" xi ,t (Λi m 1) 1 + xi t (Λi m 1) 1
+
+(xi ,t X i(m) t )
+
+max x X i(m) t x (Λi m 1) 1
+
+max x X x (Λi m 1) 1
+
+4γEX Di m 1
+
+max x X x (Λi m 1) 1
+
+N(Tm 1 S) EX Di m 1
+
+x 2λ N(Tm 1 S)I + EX Di m 1Ey πi m 2(X)[yy ] 1 x
+
+N(Tm 1 S) V ( 2λ N(Tm 1 S) )
+
+Di m 1 (πi m 2), (35)
+
+where the third inequality follows from our established confidence intervals in Lemma C.2 guaranteeing that xi ,t X i(m) t for all (i, t, m) [N] [Tm 1 + 1 : Tm] [M] with probability at least 1 δ. Now, continuing form (13), we bound the cumulative regret of batches m 3, as follows:
+
+i=1 ri t 2MSN +
+
+2MSN + 8γMN(Tm S) p
+
+N(Tm 1 S) V ( 2λ N(Tm 1 S) )
+
+Di m 1 (πi m 2)
+
+2MSN + +8γM p
+
+d N log d log(NTλ 1)
+
+Tm 1 S (Conditioned on the event in Eqn. (12))
+
+= 2MSN + 8γMa p
+
+d N log d log(NTλ 1). (36)
+
+Next, we bound cumulative regret of the first two batches. Under Assumption 1, during the first two batches, the instantaneous regret of each agent i at any round t is at most 2. Therefore
+
+i=1 ri t 2NT2 = 4a
+
+Note that the choice of a in the algorithm ensures that for any M > 0, TM = T and PM m=1 Tm TM = T, and thus the
+
+choice of grid {T1, . . . , TM} is valid. If we let M = 1 + log
+
+log N(T +S)
+
+, from (36) and (37), we conclude that,
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+with probability at least 1 2δ, it holds that
+
+RT 2MSN + 4 p
+
+d N(T + S) NT
+
+1 2(2M 1 1) + 8γM p
+
+d NT log d log(NTλ 1) N(T + S)
+
+1 2(2M 1 1)
+
+N log(d N) p
+
+v u u u u u u t
+
+T + log(d N) p
+
+KN T + log(d N)
+
+C.2. Communication Step
+
+In this section, we summarize the accelerated Chebyshev communication step, discussed above, in Algorithm 3, which follows the same steps as those of the communication algorithm presented in Mart ınez-Rubio et al. (2019).
+
+Algorithm 3 Comm for Agent i
+
+1: Input: xnow, xprev, ℓ 2: Output: xi,next 3: Initialization: w0 = 0, w1 = 1/|λ2|, wr = 2wr 1/|λ2| wr 2, 2 r S, xi,now = xnow, xi,prev = xprev 4: Send xi,now and receive the corresponding xj,now to and from j N(i) // Recall that all agents run Comm in parallel.
+
+5: xi,next = 2wℓ 1
+
+|λ2|wℓPi,ixi,now + 2wℓ 1
+
+j N(i) Pi,jxj,now wℓ 2
+
+Chebyshev polynomials (Young, 2014) are defined as T0(x) = 1, T1(x) = x and Tk+1(x) = 2x Tk(x) Tk 1(x). Define:
+
+qℓ(P) = Tℓ(P/|λ2|)
+
+Tℓ(1/|λ2|) . (39)
+
+By the properties of Chebyshev polynomial (Arioli and Scott, 2014), it can be shown that:
+
+qℓ+1(P) = 2wℓ |λ2|wℓ+1 Pqℓ(P) wℓ 1
+
+wℓ+1 qℓ 1(P), (40)
+
+where w0 = 1, w1 = 1/|λ2|, wℓ+1 = 2wℓ/|λ2| wℓ 1, q0(P) = I and q1(P) = P. This implies that when agents share an specific quantity, whose initial values given by agents are denoted by vector ν0 RN, by using the recursive Chebyshev-accelerated updating rule, they have:
+
+νℓ+1 = 2wℓ |λ2|wℓ+1 Pνℓ wℓ 1
+
+wℓ+1 νℓ 1. (41)
+
+In light of the above mentioned recursive procedure, the accelerated communication step is summarized in Algorithm 3 below for agent i. We denote the inputs by: 1) xnow, which is the quantity of interest that agent i wants to update at the current round, 2) xprev, which is the estimated value for a quantity of interest that agent i updated at the previous round, and 3) ℓwhich is the current round of communication. Note that inputs are scalars, however matrices and vectors also can be passed as inputs with Comm running for each of their entries.
+
+D. Omitted Algorithms
+
+In this section, we present a definition and necessary algorithms, that are borrowed from Ruan et al. (2021) and are used as subroutines in Dis BE-LUCB and Dec BE-LUCB. Definition D.1 (Ruan et al. (2021)). Fix α = log K. For a given positive semi-definite matrix M, we define the softmax policy πS M(X) over a set X = {x1, x2, . . . , xk} with k K with
+
+πS M(xi) = (x i Mxi)α Pk i=1(x i Mxi)α . (42)
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Now, suppose we are given a set M = (pi, Mi) n i=1 such that pi 0 and Pn i=1 pi = 1. We define the mixed-softmax policy πMS M (X) over X as
+
+πMS M (xi) =
+
+( πG(X), with probability 1/2, πS Mi(X), with probability pi/2, (43)
+
+where πG(X) is called G-optimal design and is the minimizer of g(π) = maxx X x 2 V(π) 1, where V(π) = P
+
+x X π(x)xx ; see Section 21 in Lattimore and Szepesv ari (2020) for details.
+
+Algorithm 4 Exp Pol
+
+1: Input: λ, S = {X1, X2, . . . , XL} 2: Output: A mixed-softmax policy π Using Algorithm 5 find a core C S such that
+
+max Xi C,x Xi x A(C) 1x > d5 (44)
+
+L < 1 O(d 2 log λ 1) (45)
+
+where A(C) := λI + 1
+
+Xi C Ex πG(Xi)[xx ], and for any set X Rd, πG(X) is called G-optimal design and is the maximizer of g(π) = maxx X x 2 V(π) 1, where V(π) = P
+
+x X π(x)xx . 3: Return the mixed-softmax policy π by calling Mixed Soft Max(λ, C).
+
+Algorithm 5 Core Identification (Algorithm 4 in (Ruan et al., 2021))
+
+1: Input: λ, S = {X1, X2, . . . , XL} 2: Output: A core set C S 3: Initialization: C1 = S 4: for ξ = 1, 2, . . . do 5: if max Xi Cξ,x Xi x A(Cξ) 1x > d5 then 6: Return Cξ. 7: else 8:
+
+Cξ+1 = Xi Cξ : max x Xi x A(Cξ) 1x 1
+
+where A(C) := λI + 1
+
+Xi C Ex πG(Xi)[xx ], and for any set X Rd, πG(X) is called G-optimal design and is the maximizer of g(π) = maxx X x 2 V(π) 1, where V(π) = P
+
+x X π(x)xx . 9: end if 10: end for
+
+E. Auxiliary Lemmas
+
+Lemma E.1 (Tropp (2015), Theorem 5.1.1). Consider a finite sequence Xk of independent, random, Hermitian matrices with common dimension d. Assume that 0 λmin(Xk) and λmax(Xk) L for each index k. Introduce the random matrix
+
+k=1 Xk (46)
+
+Define the minimum eigenvalue µmin and maximum eigenvalue µmax of the expectation E[Y]:
+
+µmin = λmin(E[Y]), µmax = λmax(E[Y]). (47)
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Algorithm 6 Mixed Soft Max
+
+1: Input: λ, S = {X1, X2, . . . , XL} 2: Output: A mixed-softmax policy π 3: Initialization: Q = 2d2 log d, X(i 1)L+j = Xj, (i, j) [Q] L, U0 = λQLI + Q
+
+2 PL i=1 Ex πG(Xi)[xx ], n = 1, τn = , Wn = U0 4: for s = 1, . . . , QL do 5: τn = τn {s} 6: Us = Us 1 + Ex πS W 1 n (Xs)[xx ], where πS W 1 n (Xs) is computed as in Definition D.1.
+
+7: if det Us
+
+det Wn > 2 then 8: n = n + 1, τn = , Wn = Us 9: end if 10: end for 11: pi = I{|τi| L}|τi| Pn i=1 I{|τi| L}|τi| and Mi = QLW 1 i , i [n]
+
+12: Return the mixed-softmax policy with parameters M = (pi, Mi) n i=1 as in Definition D.1.
+
+P λmin(Y) (1 ε)µmin d exp( ε)
+
+L , for ε [0, 1) (48)
+
+P λmax(Y) (1 + ε)µmax d exp(ε) (1 + ε)1+ε
+
+L , for ε 0. (49)
+
+Lemma E.2. Suppose x1, x2, . . . , xn D are d-dimensional vectors that are i.i.d. drawn from a distribution D and xk 2 L for all k [n] almost surely. Let γ = λmin Ex D[xx ] > 0 be the smallest eigenvalue of the co-variance matrix. We have that
+
+k=1 xkx k 2Ex D[xx ]
+
+Proof. Let Σ = Ex D[xx ] and yk = Σ 1
+
+2 xk for all k [n]. Also, we have λmax(yky k ) = yk 2 2 1
+
+γ almost surely, and E[yky k ] = I. Therefore, plugging ε = 1 in (49), we have
+
+k=1 xkx k 2Ex D[xx ]
+
+k=1 yky k 2Σ 1
+
+2 Ex D[xx ]Σ 1
+
+k=1 yky k 2I
+
+nγ 1 d exp γn
+
+Lemma E.3. Suppose x1, x2, . . . , xn D are d-dimensional vectors that are i.i.d. drawn from a distribution D and xk 2 1 for all k [n] almost surely. For any cutoff level γ > 0, we have
+
+k=1 xkx k 2Ex D[xx ] + 6γI
+
+1 2d exp γn
+
+Distributed Contextual Linear Bandits with Minimax Optimal Communication Cost
+
+Proof. Suppose Ex D[xx ] = Pd i=1 λiνiν i , where {νi}d i=1 is a set of orthonormal basis. Let P+ = Pd i=1 νiν i 1(λi γ) and P = Pd i=1 νiν i 1(λi < γ), so that P+P = I. We observe that the eigenvalues of Ex D[P+xx P +] are greater than or equal to γ when restricted to the space spanned by the P+. Therefore, by Lemmas E.2 and E.1 (Eqn. (49)), we respectively have
+
+k=1 P+xkx k P + 2Ex D[P+xx P +]
+
+k=1 P xkx k P 2γI
+
+Now, we observe that
+
+k=1 xkx k = 1
+
+k=1 P+xkx k P + +
+
+k=1 P+xkx k P +
+
+k=1 P xkx k P + +
+
+k=1 P xkx k P
+
+k=1 P+xkx k P + +
+
+k=1 P+P+P xkx k P +
+
+k=1 P xkx k P P +P + +
+
+k=1 P xkx k P
+
+k=1 P+xkx k P + +
+
+k=1 P xkx k P +
+
+k=1 P xkx k P +
+
+k=1 P xkx k P
+
+k=1 P+xkx k P + + 3
+
+k=1 P xkx k P (55)
+
+Also, note that
+
+Ex D[P+xx P +] = Ex D h xx P+xx P P xx P + P xx P i Ex D h xx i . (56)
+
+Therefore, combining (54) and (55) and (56), we have
+
+k=1 xkx k 2Ex D[xx ] + 6γI
+
+1 2d exp γn
+

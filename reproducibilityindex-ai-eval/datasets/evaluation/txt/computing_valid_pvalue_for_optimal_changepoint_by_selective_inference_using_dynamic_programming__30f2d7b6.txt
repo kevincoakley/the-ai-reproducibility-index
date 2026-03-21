@@ -1,0 +1,400 @@
+# computing_valid_pvalue_for_optimal_changepoint_by_selective_inference_using_dynamic_programming__30f2d7b6.pdf
+
+Computing Valid p-value for Optimal Changepoint by Selective Inference using Dynamic Programming
+
+Vo Nguyen Le Duy Nagoya Institute of Technology and RIKEN duy.mllab.nit@gmail.com
+
+Hiroki Toda Nagoya Institute of Technology toda.h.mllab.nit@gmail.com
+
+Ryota Sugiyama Nagoya Institute of Technology sugiyama.r.mllab.nit@gmail.com
+
+Ichiro Takeuchi Nagoya Institute of Technology and RIKEN takeuchi.ichiro@nitech.ac.jp
+
+Although there is a vast body of literature related to methods for detecting changepoints (CPs), less attention has been paid to assessing the statistical reliability of the detected CPs. In this paper, we introduce a novel method to perform statistical inference on the signiﬁcance of the CPs, estimated by a Dynamic Programming (DP)-based optimal CP detection algorithm. Our main idea is to employ a Selective Inference (SI) approach a new statistical inference framework that has recently received a lot of attention to compute exact (non-asymptotic) valid p-values for the detected optimal CPs. Although it is well-known that SI has low statistical power because of over-conditioning, we address this drawback by introducing a novel method called parametric DP, which enables SI to be conducted with the minimum amount of conditioning, leading to high statistical power. We conduct experiments on both synthetic and real-world datasets, through which we offer evidence that our proposed method is more powerful than existing methods, has decent performance in terms of computational efﬁciency, and provides good results in many practical applications.
+
+1 Introduction
+
+Changepoint (CP) detection is a fundamental problem and has been studied in many areas. The goal of CP detection is to ﬁnd changes in the underlying mechanism of the observed sequential data. Analyzing the detected CPs beneﬁts to several applications [14, 35, 15, 22, 19]. There is a vast body of literature related to methods for detecting CPs [2, 47, 32, 42, 29, 11, 46] nice surveys can be found in [1, 44]. CP detection is usually formulated as the problem of minimizing the cost over segmentations, where Dynamic Programming (DP) is commonly used because it can solve the minimization problem efﬁciently, and exactly ﬁnd the optimal CPs under the given criteria.
+
+Unfortunately, less attention has been paid to the statistical reliability of the detected CPs. Without statistical reliability, the results may contain many false detections, i.e., the detected CPs may not be true CPs. These falsely detected CPs are harmful when they are used for high-stake decision making such as medical diagnosis or automatic driving. Therefore, it is highly necessary to develop a valid statistical inference for the detected CPs that can properly control the risk of false detection.
+
+Valid statistical inference on CPs is intrinsically difﬁcult because the observed data is used twice one for detection and another for inference, which is often referred to as double dipping [23]. In
+
+Equal contribution Corresponding author
+
+34th Conference on Neural Information Processing Systems (Neur IPS 2020), Vancouver, Canada.
+
+0.011 1 10 6 6 10 6
+
+0.341 0.0 0.999
+
+0.361 0.0 3 10 11
+
+p-value table A B C D E
+
+0.0 0.001 0.0
+
+0.013 0.032 1.0
+
+1 10 5 0.025 1 10 15
+
+Figure 1: An illustrative example of the problem and the methods considered in this paper. The blue line and the grey circles indicate the underlying mean and the observed sequence, respectively. The red dotted lines are the results of optimal segmentation (Opt Seg) and binary segmentation (Bin Seg). Here, the results of Opt Seg and Bin Seg were the same. With Bonferroni correction, to control false detection rate at 0.05, the signiﬁcance level is decided by 0.05
+
+6 0.008. The naive p-value is small even for falsely detected CP (E). Bin Seg p-values can identify falsely detected CPs, but it fails to detect some true CPs (C, D, F) due to the lack of power. The proposed p-values (Opt Seg-SI) can successfully identify both true positive and false positive detections.
+
+statistics, it has been recognized that naively computing p-values in double dipping is highly biased, and correcting this bias is challenging. Our idea is to introduce Selective Inference (SI) framework for resolving this challenge.
+
+Existing works and their drawbacks. In the case of testing for single CP, most of the existing inference methods rely on asymptotic distribution of the maximum discrepancy measure, such as CUSUM score [33], Fisher discriminant score [30, 16], and MMD [25], which is derived under some restrictive assumptions such as weak dependence among the data points. Asymptotic inference for multiple CPs was proposed by [14] under the name of SMUCE. These asymptotic approaches often fail to control type I error when the sequence is short or contains highly correlated data points. Besides, it has been observed that these approaches are often conservative, i.e., low statistical power [17].
+
+In the past few years, SI has been actively studied and applied to various problems [3, 13, 8, 41, 7, 4, 28, 27, 34, 43, 24, 48, 38, 40, 9, 10]. The basic idea of SI is to make inference conditional on the selection event, which allows us to derive the exact (non-asymptotic) sampling distribution of test statistic. However, characterizing the necessary and sufﬁcient selection event is computationally challenging. For example, in [24], the authors considered inference conditional not only on the selected features but also on their signs for computational tractability. However, such an overconditioning leads to loss of power [24, 26, 9].
+
+SI was ﬁrst discussed in the context of CP detection problem by Hyun et al. [17], in which the authors studied Fused Lasso. Later, Umezu et al. [45] and Hyun et al. [18] studied SI for CUSUM-based CP detection and binary segmentation, respectively. Unfortunately, these methods inherit the drawback of other SI studies, i.e., the loss of power by over-conditioning. In other words, the inference is made not only conditional on the detected CPs, but also on other unnecessary extra events.
+
+Contributions. We provide an exact (non-asymptotic) inference method for optimal CPs, which we call Opt Seg-SI, based on the concept of SI. To our knowledge, this is the ﬁrst method that can provide valid p-values to the CPs detected by DP. Unlike existing SI approaches for CPs [17, 18, 45], the inference in the Opt Seg-SI method is made under the minimum amount of conditioning, leading to high statistical power. To this end, we develop a new method called parametric DP, which enables us to efﬁciently characterize the selection event. We conduct experiments on both synthetic and real-world datasets, by which, we offer the evidence that the Opt Seg-SI 1) is more powerful than the existing methods [18, 14], 2) successfully controls false detection probability, 3) has good performance in terms of computational efﬁciency, and 4) provides good results in many practical applications.
+
+Figure 1 shows an illustrative example of the problem and the methods we consider in this paper. For reproducibility, our implementation is available at
+
+https://github.com/vonguyenleduy/parametric_selective_inference_changepoint
+
+2 Problem Statement
+
+We consider CP detection problem for mean-shift, which is the most studied model in the literature, and has been applied to many real-world applications, especially in bioinformatics [31, 6]. Mean-shift CP detection is the base of many other CP detection methods. If one knows what kind of changes to focus on (e.g., changes in variance), we can convert the problem into mean-shift CP detection. Otherwise, nonparametric CP detection methods such as kernel CP detection [25] can be used. It is well known that many nonparametric methods can be cast into a mean-shift CP detection. Therefore, mean-shift CP detection is worth investigating as a canonical form of the more complex problems.
+
+Let us consider a random sequence X = (X1, . . . , XN) N(µ, Σ), where N is the length, µ RN is unknown mean vector, and Σ RN N is covariance matrix which is known or estimable from external data 3. When there are multiple true CPs, the mean vector µ = (µ1, . . . , µN) is represented as a piecewise constant sequence having shifts at these CPs.
+
+Given an observed sequence xobs = (xobs 1 , . . . , xobs N ) RN, the goal of CP detection is to estimate the true CPs. The vector of detected CP locations is denoted as τ det = (τ det 1 , . . . , τ det K ), where K is the number of CPs, and τ det 1 < < τ det K are the CP locations (we set τ det 0 = 0 and τ det K+1 = N). We deﬁne xs:e x as a subsequence of x RN from positions s to e, where 1 s e N. The average of xs:e is written as xs:e = 1 e s+1 Pe i=s xi, and the cost function which measures the homogeneity" of xs:e is deﬁned as C(xs:e) = Pe i=s(xi xs:e)2.
+
+2.1 Optimal CP detection
+
+When the number of CPs K is ﬁxed, the maximum likelihood estimation of the CPs is formulated as
+
+τ det = arg min τ
+
+k=1 C(xobs τk 1+1:τk). (1)
+
+When the number of CPs K is unknown, the penalized maximum likelihood estimation is deﬁned as
+
+τ det = arg min τ
+
+k=1 C(xobs τk 1+1:τk) + βdim(τ), (2)
+
+where dim(τ) is the dimension of a CP vector τ, and β R+ is a hyper-parameter, which can be deﬁned based on several methods such as BIC [36]. The optimal solutions of (1) and (2) can be obtained by DP.
+
+Deﬁnition 1. We denote the event that the optimal CP vector τ det is detected by applying DP algorithm A to the observed sequence xobs as
+
+τ det = A(xobs). (3)
+
+2.2 Inference on the detected CPs
+
+For the inference on the kth detected CP τ det k , k [K], we consider the following statistical test
+
+H0,k : µτ det k 1+1 = = µτ det k = µτ det k +1 = = µτ det k+1 vs. (4) H1,k : µτ det k 1+1 = = µτ det k = µτ det k +1 = = µτ det k+1,
+
+where [K] = {1, ..., K} indicates the set of natural numbers up to K. A natural choice of the test statistic is the difference between the average of the two segments before and after the kth CP
+
+η k X = Xτ det k 1+1:τ det k Xτ det k +1:τ det k+1, (5)
+
+3The covariance matrix Σ is typically estimated by null sequences which are known to have no CP (see Takeuchi et al. [39] for an example in bioinformatics).
+
+where ηk = 1 τ det k τ det k 1 1N τ det k 1+1:τ det k 1 τ det k+1 τ det k 1N τ det k +1:τ det k+1, and 1N s:e RN is a vector whose
+
+elements from position s to e are set to 1, and 0 otherwise. Suppose, for now, that the hypotheses in (4) are ﬁxed, i.e., non-random. Then, the naive (two-sided) p-value is given as
+
+pnaive k = PH0,k |η k X| |η k xobs| = 2 min{F0,η k Σηk(η k xobs), 1 F0,η k Σηk(η k xobs)}, (6)
+
+where Fm,s2 is the c.d.f. of Normal distribution N(m, s2).
+
+However, since the hypotheses in (4) are actually not ﬁxed in advance, the naive p-value is not valid in the sense that, if we reject H0,k with a signiﬁcance level α (e.g., α = 0.05), the false detection rate (type-I error) cannot be controlled at level α. This is due to the fact that the hypotheses in (4) are selected by data, and selection bias exists. One way to avoid the selection bias is to consider the sampling distribution of a test statistic conditional on the selection event. Thus, we employ the following conditional p-value
+
+pselective k = PH0,k |η k X| |η k xobs| | A(X) = A(xobs), q(X) = q(xobs) , (7)
+
+where A(X) = A(xobs) indicates the event that the detected CP vector for a random sequence X is the same as the detected CP vector for the observed sequence xobs. The second condition q(X) = q(xobs) indicates that the component which is independent of the test statistic η k X for a random sequence X is the same as the one for xobs 4. The q(X) corresponds to the component z in the seminal paper (see [24], Sec 5, Eq 5.2 and Theorem 5.2), and it is given by
+
+q(X) = (IN cη k )X where c = Σηk(η k Σηk) 1.
+
+The p-value in (7) is called selective type I error or selective p-values in SI literature [12]. Figures 8 and 9 in Appendix A.4 show the distribution of naive p-values and selective p-values when the null hypothesis H0,k is true. The naive p-values are not uniformly distributed, while selective p-values are. The uniformly distributed property is necessary for valid p-values since it indicates
+
+PH0,k pselective k < α = α, α [0, 1].
+
+Our contribution is to provide an efﬁcient method for computing selective p-value in (7) by characterizing the selection event A(X) = A(xobs), which is computationally challenging because we have to ﬁnd the whole set of sequences in RN having the same optimal CP vectors on xobs.
+
+3 Proposed Method
+
+We propose a method for computing selective p-values in (7). We focus here on the case where the number of CPs K is ﬁxed. The case for unknown K will be discussed in 4. Figure 2 shows the schematic illustration of the Opt Seg-SI method.
+
+3.1 Conditional Data Space Characterization
+
+Let us deﬁne the set of x RN which satisﬁes the conditions in (7) by
+
+X = {x RN | A(x) = A(xobs), q(x) = q(xobs)}.
+
+Based on the second condition q(x) = q(xobs), the data in X is restricted to a line (see Sec 6 in [26], and [12]). Therefore, the set X can be re-written, using a scalar parameter z R, as
+
+X = {a + bz | z Z}, where Z = {z R | A(a + bz) = A(xobs)}
+
+with a = q(xobs) and b = Σηk(η k Σηk) 1. Now, let us denote a random variable Z R and its observation zobs R, which satisfy X = a+b Z and xobs = a+bzobs. Then, the selective p-value in (7) is re-written as
+
+pselective k = PH0,k |η k X| > |η k xobs| | X X = PH0,k |Z| > |zobs| | Z Z . (8)
+
+4In the unconditional case (6), the condition q(X) = q(xobs) does not change the sampling distribution since η k X and q(X) are (marginally) independent. On the other hand, under the condition with A(X) = A(xobs), η k X and q(X) are not conditionally independent. See Fithian et al. [12], Lee et al. [24] for the details.
+
+All possible changepoint (CP) vectors
+
+CP detection algorithm
+
+Data space Conditional data space
+
+Parametrized
+
+Proposed Method
+
+Figure 2: Schematic illustration of the proposed Opt Seg-SI method. By applying a CP detection algorithm on the observed sequence xobs, the optimal CP vector τ det is obtained. In the Opt Seg-SI method, the statistical inference is conducted conditional on the subspace X whose data has the same optimal CP vector as xobs. We introduce a parametric programming method for efﬁciently characterizing the conditional data space X.
+
+0 10 20 30 -30 -20 -10
+
+Figure 3: A set of QFs each of which corresponds to a CP vector τ Tk,n. The dotted grey QFs correspond to CP vectors that are not optimal for any z R. A set {t1, t2, t3, t4} contains CP vectors that are optimal for some z R.
+
+Since variable Z N(0, η k Σηk) under the null hypothesis, the law of Z | Z Z follows a truncated Normal distribution. Once the truncation region Z is identiﬁed, the selective p-value in (8) can be computed as
+
+pselective k = F Z 0,η k Σηk( |zobs|) + 1 F Z 0,η k Σηk(|zobs|),
+
+where F E m,s2 is the c.d.f. of the truncated Normal distribution with mean m, variance s2 and the truncation region E. Therefore, the main task is to identify Z.
+
+Important notations. In the rest of this paper, we use the following notations. Since we focus on a set of sequences parametrized by a scalar parameter z R, we denote these sequences by
+
+x(z) = a + bz (9)
+
+or just simply by z. For a sequence with length n [N], the set of all possible CP vectors with dimension k [K] is written as Tk,n. Given x(z), the loss of segmenting its ﬁrst n sub-sequence x(z)1:n with a k-dimensional CP vector τ Tk,n is written as Lk,n(z, τ) = Pk+1 κ=1 C x(z)τκ 1+1:τκ . For a subsequence x(z)1:n, the optimal loss and the optimal k-dimensional CP vector are respectively written as
+
+Lopt k,n(z) = min τ Tk,n Lk,n(z, τ), T opt k,n (z) = arg min τ Tk,n Lk,n(z, τ). (10)
+
+Note that the notation z R in the deﬁnition (10) indicates that it corresponds to the sequence x(z).
+
+Main idea for identifying truncation region Z. Since we denoted x(z) = a + bz as in (9), truncation region Z is re-written as follows
+
+Z = {z R | A(x(z)) = A(xobs)} = {z R | T opt K,N(z) = A(xobs)}. (11)
+
+The main idea is to efﬁciently compute the optimal path of CP vectors T opt K,N(z) TK,N for all values of z R, which is computationally challenging. After T opt K,N(z) is identiﬁed for all z R, truncation region Z can be easily characterized, and the selective p-value in (8) can be computed.
+
+3.2 Parametric CP detection
+
+We introduce an efﬁcient way to compute T opt K,N(z) for all z R. Although it seems intractable to solve this problem for inﬁnitely many values of z, we can complete the task with a ﬁnite number of operations. Algorithm 1 shows the overview of our parametric CP detection method. Here, the algorithm is described in terms of general n [N] and k [K] along with a set of CP vectors ˆTk,n. In the current subsection, we set n = N, k = K and ˆTk,n = Tk,n. The case with general n, k and ˆTk,n will be discussed in 3.3.
+
+Algorithm 1 para CP(n, k, ˆTk,n)
+
+Input: n, k, ˆTk,n 1: u 1, z1 , t1 T opt k,n (zu) = arg min τ ˆ Tk,n Lk,n(zu, τ)
+
+2: while zu < + do 3: Find the next breakpoint zu+1 > zu and the next optimal CP vector tu+1 such that Lk,n(zu+1, tu) = Lk,n(zu+1, tu+1). 4: u u + 1 5: end while 6: U u Output: {(zu, tu)}U u=1
+
+In our parametric CP detection method, we exploit the fact that, for each CP vector τ Tk,n, the loss function is written as a quadratic function (QF) of z whose coefﬁcients depend on τ Tk,n. Since the number of possible CP vectors in Tk,n is ﬁnite, the parametric CP detection problem can be characterized by a ﬁnite number of these QFs. Figure 3 illustrates the set of QFs each of which corresponds to a CP vector τ Tk,n. Since the minimum loss for each z R is the point-wise minimum of these QFs, the optimal loss function Lopt k,n(z) is the lower envelope of the set of QFs, which is represented as a piecewise QF of z R. Parametric CP detection is interpreted as the problem of identifying this piecewise QF.
+
+In Algorithm 1, multiple breakpoints z1 < z2 < . . . < z U are computed one by one. Each breakpoint zu, u [U], indicates a point at which the optimal CP vector is replaced from one to the other in the piecewise QF. By ﬁnding all these breakpoints {zu}U u=1 and the optimal CP vectors {tu}U u=1, the piecewise QF as in Figure 3 can be identiﬁed.
+
+The algorithm is initialized at the optimal CP vector for z = , which can be easily identiﬁed based on the coefﬁcients of the QFs. At step u, u [U], the task is to ﬁnd the next breakpoint zu+1 and the next optimal CP vector tu+1. This task can be done by ﬁnding the smallest zu+1 greater than zu among the intersections of the current QF Lk,n(z, tu) and each of the other QFs Lk,n(z, τ) for τ Tk,n \ {tu}. This step is repeated until we ﬁnd the optimal CP vector when z = + . The algorithm returns the sequences of breakpoints and optimal CP vectors {(zu, tu)}U u=1. The entire path of optimal CP vectors for z R is given by T opt k,n (z) = tu, u [U], if z [zu, zu+1].
+
+3.3 Parametric DP
+
+Unfortunately, parametric CP detection algorithm with the inputs N, K and TK,N in the previous subsection is computationally impractical because the number of all possible CP vectors |TK,N| is exponentially increasing with N and K. To resolve this computational issue, we utilize the concept of standard DP, and apply to parametric case, which we call parametric DP. The basic idea of parametric DP is to exclude the CP vectors τ Tk,n that cannot be optimal at any z R.
+
+Standard DP (speciﬁc value of z). In standard DP for a CP detection problem (for a speciﬁc z) with N and K, we use K N table whose (k, n)th element contains T opt k,n (z), the vector of optimal k CPs for the subsequence x(z)1:n. The optimal CP vector for each of the subproblem with n and k can be used for efﬁciently computing the optimal CP vector for the original problem with N and K.
+
+Let concat(v, s) be the operator for concatenating a vector v and a scalar s. Then, it is known that the following equation, which is often called Bellman equation, holds:
+
+T opt k,n (z) = arg min τ(m) {Lk,n (z, τ(m))}n 1 m=k , (12)
+
+where τ(m) = concat(T opt k 1,m(z), m), m {k, . . . , n 1}. The Bellman equation (12) enables us to efﬁciently compute the optimal CP vector for the problem with n and k by using the optimal CP vectors of its sub-problems.
+
+Parametric DP (for all values of z R). Our basic idea is to similarly construct a K N table whose (k, n)th element contains T opt k,n = n τ Tk,n | z R s.t. Lopt k,n(z) = Lk,n(z, τ) o , which is
+
+Algorithm 2 para DP(x(z), K)
+
+Input: x(z) and K 1: for k = 1 to K do 2: for n = 1 to N do 3: ˆTk,n Lemma 1 4: {(zu, tu)}U u=1 para CP(n, k, ˆTk,n) 5: T opt k,n {tu}U u=1 6: end for 7: end for Output: T opt K,N
+
+Algorithm 3 SI for Optimal CPs (Opt Seg-SI) Input: xobs and K 1: τ det A(xobs) 2: for τ det k τ det do 3: x(z) Eq.(9) 4: T opt K,N para DP(x(z), K) 5: Z T opt K,N (z) T opt K,N {z : T opt K,N(z) = A(xobs)}
+
+6: pselective k Eq.(8) 7: end for Output: {(τ det k , pselective k )}K k=1
+
+a set of CP vectors that are optimal for some z R. To identify T opt k,n , we construct a set ˆTk,n T opt k,n , which is a set of CP vectors having potential to be optimal. In the same way as (12), we can consider Bellman equation for constructing ˆTk,n as described in the following Lemma.
+
+Lemma 1. For n [N] and k [K], the set of CP vectors having potential to be optimal is constructed as ˆTk,n = n 1 m=k{concat(T opt k 1,m, m)}, where we extend the concat operator for the case where the ﬁrst argument is a set of vectors, which simply returns the set of concatenated vectors.
+
+In other words, the set ˆTk,n can be generated from the optimal CP vectors of its sub-problems T opt k 1,m for m {k, . . . , n 1}. The proof for this result is deferred to Appendix A.1. From Lemma 1, we can efﬁciently construct ˆTk,n which is subsequently used to identify T opt k,n . By repeating the recursive procedure and storing T opt k,n in the (k, n)th element of the table from smaller n and k to larger n and k,
+
+we can end up with ˆTK,N T opt K,N. By using parametric DP, the size of ˆTK,N can be smaller than the size of all possible CP vectors TK,N, which makes the computational cost of para CP(N, K, ˆTK,N) substantially decreased compared to para CP(N, K, TK,N).
+
+The parametric DP method is presented in Algorithm 2 and the entire Opt Seg-SI method for computing selective p-values of the optimal CPs is summarized in Algorithm 3. Although they are not explicitly described in the algorithm, we also used several computational tricks for further reducing the size of ˆTk,n. See Appendix A.3 for the details.
+
+4 Extension to Unknown K Case
+
+We present an approach for testing the signiﬁcance of CPs detected by (2). The basic idea is the same as the proposed method for ﬁxed K. With a slight abuse of notations, we use the following similar notations as the ﬁxed K case. For a sequence with length n [N], the set of all possible CP vectors is written as Tn. Given x(z) as in (9), the loss of segmenting its sub-sequence x(z)1:n with a CP vector τ Tn is written as Ln(z, τ) = Pdim(τ)+1 κ=1 C x(z)τκ 1+1:τκ + βdim(τ). The optimal loss and the optimal CP vector on x(z)1:n are respectively written as Lopt n (z) = minτ Tn Ln(z, τ), T opt n (z) = arg minτ Tn Ln(z, τ)5.
+
+Identiﬁcation of truncation region Z. To calculate pselective k for the kth detected CP, we characterize the truncation region Z = {z R | T opt N (z) = A(xobs)}, by computing T opt N (z) for all z R. We can slightly modify Algorithm 1 to the unknown K case to compute T opt N (z) for all z R. Let T opt n denote a set of CP vectors that are optimal at some z R for subsequence x(x)1:n as T opt n = τ Tn | z R s.t. Lopt n (z) = Ln(z, τ) .
+
+Since the set of all possible CP vectors TN is huge, we use parametric DP with two additional computational tricks (Lemmas 2 and 3 below) for ﬁnding a substantially reduced set of CP vectors
+
+5We recently noticed that ℓ1-penalty based SI for CP detection was extended to ℓ0-penalty [20], which results in a similar approach with the unknown K case in our algorithm.
+
+ˆTN TN which contains all the optimal CP vectors for any z R, i.e., ˆTN T opt N . The following two lemmas show how to construct ˆTn by removing the CP vectors that never belong to T opt n . Lemma 2. For m < n, if a vector τ T opt m , then concat(τ, m) T opt n . Lemma 3. For m < n, if τ T opt m and Lm(z, τ) β > Lopt m (z) for any z R, then τ T opt n .
+
+Proofs for these two lemmas are deferred to Appendix A.2. Based on Lemmas 2 and 3, ˆTn can be constructed by ˆTn = n 1 m=k{concat(T opt m , m) S}, where S is a set of τ T opt m that does not satisfy Lemma 3. Then, we can use ˆTn to ﬁnd T opt n . We store T opt n and continue this process recursively for larger n until we get T opt N . After identifying T opt N , we can fully characterize truncation region Z and ﬁnally calculate selective p-values.
+
+5 Numerical Experiments
+
+We only highlight the main results. More details can be found in Appendix A.5.
+
+Methods for comparison. We compared our Opt Seg-SI method with SMUCE [14], which is an asymptotic test for multiple detected CPs, and SI for Binary Segmentation [18] (Bin Seg-SI). It was reported that SI for Fused Lasso (proposed by the same authors), is worse than Bin Seg-SI. Therefore, we only compared to Bin Seg-SI. We additionally compared our method with SI method for optimal CPs with over-conditioning (Opt Seg-SI-oc) to demonstrate the advantage of minimum conditioning. The details of Opt Seg-SI-oc are shown in Appendix A.7 6.
+
+Simulation setup. Regarding false positive rate (FPR) experiments, we generated 1,000 null sequences x = (x1, ..., x N) in which xi [N] N(0, 1) for each N {10, 20, 30, 40}. In regard of testing the power, we generated sequences x = (x1, ..., x N) with sample size N = 60, in which
+
+xi [N] N(µi, 1), µi =
+
+1 if 1 i 20, 1 + µ if 21 i 40 1 + 2 µ otherwise ,
+
+for each µ {1, 2, 3, 4}. For each case, we ran 250 trials. Since the tests are performed only when a CP is selected, the power is deﬁned as follows [18]:
+
+Power (or Conditional Power) = # correctly detected & rejected
+
+# correctly detected .
+
+A detection is considered to be correct if it is within 2 of the true CP locations. Since it is often difﬁcult to accurately identify exact CPs in the presence of noise, many existing CP detection studies consider a detection to be correct if it is within L positions of the true CP locations [44]. We considered L = 2 to be consistent with our competitive method [18]. We used BIC [36] for the choice of β when K is unknown. We chose the signiﬁcance level α = 0.05. We used Bonferroni correction to account for the multiplicity in all the experiments.
+
+Experimental results. Figures 4 and 5 respectively show the comparison results of the false positive rate (FPR) and true positive rate (TPR) when K is ﬁxed and K is unknown. In both cases, since SMUCE guarantee is only asymptotic, it could not control the FPR when N is small. While Bin Seg SI and Opt Seg-SI-oc properly control the FPR, their powers are low because of over-conditioning. Opt Seg-SI always has high power while properly controlling the FPR. Figure 6 shows the power demonstration of the Opt Seg-SI method. While the existing methods missed many of true CPs, our method could identify almost all of them. Figure 7 shows the efﬁciency of Opt Seg-SI method.We generated data for each case (N, K) {(200, 9), ..., (1200, 59)}. We ran 10 trials for each case.
+
+Besides, we also conducted the following experiments to demonstrate the robustness of the Opt Seg-SI method in terms of the FPR control:
+
+Non-normal data: we consider the data following Laplace distribution, skew normal distribution (skewness coefﬁcient 10) and t20 distribution. In each experiment, we generated 12,000 null sequences for N {10, 20, 30, 40}. We test the FPR for both α = 0.05 and α = 0.1. We conﬁrmed that
+
+6We ﬁrst developed Opt Seg-SI-oc as our ﬁrst SI method for optimal CPs detected by DP (unpublished). Later, its drawback (the over-conditioning) was removed by the Opt Seg-SI method in this paper.
+
+10 20 30 40
+
+N SMUCE Opt Seg-SI-oc Bin Seg-SI Opt Seg-SI
+
+(a) False Positive Rate
+
+0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9
+
+Δu SMUCE Opt Seg-SI-oc Bin Seg-SI Opt Seg-SI
+
+Figure 4: False positive rate (FPR) and power comparison when K is ﬁxed.
+
+10 20 30 40
+
+N SMUCE Opt Seg-SI-oc Bin Seg-SI Opt Seg-SI
+
+(a) False Positive Rate
+
+0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9
+
+Δu SMUCE Opt Seg-SI-oc Bin Seg-SI Opt Seg-SI
+
+Figure 5: False positive rate (FPR) and power comparison when K is unknown.
+
+Opt Seg-SI-oc
+
+Bin Seg-SI SMUCE
+
+Figure 6: Power demonstration of the Opt Seg-SI method. The underlying mechanism (blue), data points (grey), and the results of each method (red) are shown in each panel. The result of Opt Seg-SI is mostly close to the ground truth compared to the other methods.
+
+Figure 7: Computing time of the Opt Seg-SI method. The computing time of our proposed method is almost linear.
+
+Table 1: Power comparison on real-world bioinformatics related datasets.
+
+SMUCE Opt Seg-SI-oc Bin Seg-SI Opt Seg-SI D1 0.53 0.24 0.33 0.75 D2 0.62 0.27 0.32 0.71
+
+our method still maintains good performance on FPR control. The results are shown in Appendix A.5. Besides, for dealing with the case of non-normal data, we can also apply a popular Box-Cox transformation [5] to the data before performing our method. Unknown σ2: we consider the case when the variance is also estimated from the data. We generated 12,000 null sequences for N {50, 60, 70, 80}. Our Opt Seg-SI method still can properly control the FPR. The results are shown in Appendix A.5.
+
+We also performed TPR comparison on real-world dataset in which we showed that our method always has higher power compared to other existing method. We used jointseg package [35] to generate realistic DNA copy number proﬁles of cancer samples with known" truth. Two datasets with 1,000 proﬁles of length N = 60 and true K = 2 for each were created as follows:
+
+D1: Resample from GSE11976 with tumor fraction = 1 D2: Resample from GSE29172 with tumor fraction = 1
+
+The results are shown in Table 1. Our proposed Opt Seg-SI has higher power than the other methods in all cases. We also applied Opt Seg-SI to the Array CGH data provided by Snijders et al. [37] and the Nile data which contains annual ﬂow volume of the Nile river. All of the results are consistent with Snijders et al. [37], Jung et al. [21]. More details of the results can be found in Appendix A.6.
+
+6 Conclusion
+
+In this paper, we have introduced a powerful SI approach for the CP detection problem. We have conducted experiments on both synthetic and real-world datasets to show the good performance of the proposed Opt Seg-SI method. In the future, we could extend our method to the case of multidimensional sequences [45]. For this case, computational efﬁciency is also a big challenge. Therefore, providing an efﬁcient approach would also represent a valuable contribution.
+
+Broader Impact
+
+Reliable machine learning (ML), which is the problem of assessing the reliability of data-driven knowledge obtained by ML algorithms, is one of the most important issues in the ML community. Changepoint (CP) detection is an important unsupervised learning task, and has been studied in many areas. Unfortunately, less attention has been paid to the statistical reliability of the detected CPs. Without statistical reliability, the results may contain many false detections. These falsely detected CPs are harmful when they are used for high-stake decision making.
+
+The main idea of this paper is to employ a selective inference a new promising approach for assessing the statistical reliability of data-driven hypotheses selected by complex data analysis algorithms to quantify the reliability of the detected CPs. By mainly focusing on the reliability, this paper can have potential impact on reducing the risky as well as improving the quality of several CP detection-based data analysis tasks such as bioinformatics [14, 35], ﬁnancial analysis [15], climatology [22], signal processing [19]. Especially for applications in healthcare domain, since the p-value that we introduced in the paper is valid and it is guaranteed that the probability of making false decisions is properly controlled, valid p-values can be used as one of many other possible criteria for making medical decisions.
+
+Acknowledgments and Disclosure of Funding
+
+This work was partially supported by MEXT KAKENHI (20H00601, 16H06538), JST CREST (JPMJCR1502), RIKEN Center for Advanced Intelligence Project, and RIKEN Junior Research Associate Program.
+
+[1] S. Aminikhanghahi and D. J. Cook. A survey of methods for time series change point detection. Knowledge and information systems, 51(2):339 367, 2017.
+
+[2] I. E. Auger and C. E. Lawrence. Algorithms for the optimal identiﬁcation of segment neighborhoods. Bulletin of mathematical biology, 51(1):39 54, 1989.
+
+[3] F. Bachoc, H. Leeb, and B. M. Pötscher. Valid conﬁdence intervals for post-model-selection predictors. ar Xiv preprint ar Xiv:1412.4605, 2014.
+
+[4] F. Bachoc, G. Blanchard, P. Neuvial, et al. On the post selection inference constant under restricted isometry properties. Electronic Journal of Statistics, 12(2):3736 3757, 2018.
+
+[5] G. E. Box and D. R. Cox. An analysis of transformations. Journal of the Royal Statistical Society: Series B (Methodological), 26(2):211 243, 1964.
+
+[6] J. Chen and Y.-P. Wang. A statistical change point model approach for the detection of dna copy number variations in array cgh data. IEEE/ACM Transactions on Computational Biology and Bioinformatics, 6(4):529 541, 2008.
+
+[7] S. Chen and J. Bien. Valid inference corrected for outlier removal. Journal of Computational and Graphical Statistics, pages 1 12, 2019.
+
+[8] Y. Choi, J. Taylor, R. Tibshirani, et al. Selecting the number of principal components: Estimation of the true rank of a noisy matrix. The Annals of Statistics, 45(6):2590 2617, 2017.
+
+[9] V. N. L. Duy and I. Takeuchi. Parametric programming approach for powerful lasso selective inference without conditioning on signs. ar Xiv preprint ar Xiv:2004.09749, 2020.
+
+[10] V. N. L. Duy, S. Iwazaki, and I. Takeuchi. Quantifying statistical signiﬁcance of neural network representation-driven hypotheses by selective inference. ar Xiv preprint ar Xiv:2010.01823, 2020.
+
+[11] P. Fearnhead, R. Maidstone, and A. Letchford. Detecting changes in slope with an l 0 penalty. Journal of Computational and Graphical Statistics, 28(2):265 275, 2019.
+
+[12] W. Fithian, D. Sun, and J. Taylor. Optimal inference after model selection. ar Xiv preprint ar Xiv:1410.2597, 2014.
+
+[13] W. Fithian, J. Taylor, R. Tibshirani, and R. Tibshirani. Selective sequential model selection. ar Xiv preprint ar Xiv:1512.02565, 2015.
+
+[14] K. Frick, A. Munk, and H. Sieling. Multiscale change point inference. Journal of the Royal Statistical Society: Series B (Statistical Methodology), 76(3):495 580, 2014.
+
+[15] P. Fryzlewicz et al. Wild binary segmentation for multiple change-point detection. The Annals of Statistics, 42(6):2243 2281, 2014.
+
+[16] Z. Harchaoui, E. Moulines, and F. R. Bach. Kernel change-point analysis. In Advances in neural information processing systems, pages 609 616, 2009.
+
+[17] S. Hyun, M. G Sell, R. J. Tibshirani, et al. Exact post-selection inference for the generalized lasso path. Electronic Journal of Statistics, 12(1):1053 1097, 2018.
+
+[18] S. Hyun, K. Lin, M. G Sell, and R. J. Tibshirani. Post-selection inference for changepoint detection algorithms with application to copy number variation data. ar Xiv preprint ar Xiv:1812.03644, 2018.
+
+[19] V. Jandhyala, S. Fotopoulos, I. Mac Neill, and P. Liu. Inference for single and multiple changepoints in time series. Journal of Time Series Analysis, 34(4):423 446, 2013.
+
+[20] S. Jewell, P. Fearnhead, and D. Witten. Testing for a change in mean after changepoint detection. ar Xiv preprint ar Xiv:1910.04291, 2019.
+
+[21] M. Jung, S. Song, and Y. Chung. Bayesian change-point problem using bayes factor with hierarchical prior distribution. Communications in Statistics-Theory and Methods, 46(3):1352 1366, 2017.
+
+[22] R. Killick, P. Fearnhead, and I. A. Eckley. Optimal detection of changepoints with a linear computational cost. Journal of the American Statistical Association, 107(500):1590 1598, 2012.
+
+[23] N. Kriegeskorte, W. K. Simmons, P. S. Bellgowan, and C. I. Baker. Circular analysis in systems neuroscience: the dangers of double dipping. Nature neuroscience, 12(5):535, 2009.
+
+[24] J. D. Lee, D. L. Sun, Y. Sun, J. E. Taylor, et al. Exact post-selection inference, with application to the lasso. The Annals of Statistics, 44(3):907 927, 2016.
+
+[25] S. Li, Y. Xie, H. Dai, and L. Song. M-statistic for kernel change-point detection. In Advances in Neural Information Processing Systems, pages 3366 3374, 2015.
+
+[26] K. Liu, J. Markovic, and R. Tibshirani. More powerful post-selection inference, with application to the lasso. ar Xiv preprint ar Xiv:1801.09037, 2018.
+
+[27] J. R. Loftus. Selective inference after cross-validation. ar Xiv preprint ar Xiv:1511.08866, 2015.
+
+[28] J. R. Loftus and J. E. Taylor. A signiﬁcance test for forward stepwise model selection. ar Xiv preprint ar Xiv:1405.3920, 2014.
+
+[29] R. Maidstone, T. Hocking, G. Rigaill, and P. Fearnhead. On optimal multiple changepoint algorithms for large data. Statistics and Computing, 27(2):519 533, 2017.
+
+[30] S. Mika, G. Ratsch, J. Weston, B. Scholkopf, and K.-R. Mullers. Fisher discriminant analysis with kernels. In Neural networks for signal processing IX: Proceedings of the 1999 IEEE signal processing society workshop (cat. no. 98th8468), pages 41 48. Ieee, 1999.
+
+[31] V. M. Muggeo and G. Adelﬁo. Efﬁcient change point detection for genomic sequences of continuous measurements. Bioinformatics, 27(2):161 166, 2011.
+
+[32] A. B. Olshen, E. Venkatraman, R. Lucito, and M. Wigler. Circular binary segmentation for the analysis of array-based dna copy number data. Biostatistics, 5(4):557 572, 2004.
+
+[33] E. S. Page. Continuous inspection schemes. Biometrika, 41(1/2):100 115, 1954.
+
+[34] S. Panigrahi, J. Taylor, and A. Weinstein. Bayesian post-selection inference in the linear model. ar Xiv preprint ar Xiv:1605.08824, 28, 2016.
+
+[35] M. Pierre-Jean, G. Rigaill, and P. Neuvial. Performance evaluation of dna copy number segmentation methods. Brieﬁngs in bioinformatics, 16(4):600 615, 2014.
+
+[36] G. Schwarz et al. Estimating the dimension of a model. The annals of statistics, 6(2):461 464, 1978.
+
+[37] A. M. Snijders, N. Nowak, R. Segraves, S. Blackwood, N. Brown, J. Conroy, G. Hamilton, A. K. Hindle, B. Huey, K. Kimura, et al. Assembly of microarrays for genome-wide measurement of dna copy number. Nature genetics, 29(3):263, 2001. [38] S. Suzumura, K. Nakagawa, Y. Umezu, K. Tsuda, and I. Takeuchi. Selective inference for sparse high-order interaction models. In International Conference on Machine Learning, pages 3338 3347, 2017. [39] I. Takeuchi, H. Tagawa, A. Tsujikawa, M. Nakagawa, M. Katayama-Suguro, Y. Guo, and M. Seto. The potential of copy number gains and losses, detected by array-based comparative genomic hybridization, for computational differential diagnosis of b-cell lymphomas and genetic regions involved in lymphomagenesis. haematologica, 94(1):61 69, 2009. [40] K. Tanizaki, N. Hashimoto, Y. Inatsu, H. Hontani, and I. Takeuchi. Computing valid p-values for image segmentation by selective inference. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages 9553 9562, 2020. [41] X. Tian, J. Taylor, et al. Selective inference with a randomized response. The Annals of Statistics, 46(2):679 710, 2018. [42] R. Tibshirani, M. Saunders, S. Rosset, J. Zhu, and K. Knight. Sparsity and smoothness via the fused lasso. Journal of the Royal Statistical Society: Series B (Statistical Methodology), 67(1): 91 108, 2005. [43] R. J. Tibshirani, J. Taylor, R. Lockhart, and R. Tibshirani. Exact post-selection inference for sequential regression procedures. Journal of the American Statistical Association, 111(514): 600 620, 2016. [44] C. Truong, L. Oudre, and N. Vayatis. Selective review of ofﬂine change point detection methods. Signal Processing, page 107299, 2019. [45] Y. Umezu and I. Takeuchi. Selective inference for change point detection in multi-dimensional sequences. ar Xiv preprint ar Xiv:1706.00514, 2017. [46] G. J. van den Burg and C. K. Williams. An evaluation of change point detection algorithms. ar Xiv preprint ar Xiv:2003.06222, 2020. [47] L. Y. Vostrikova. Detecting disorder in multidimensional random processes. In Doklady Akademii Nauk, volume 259, pages 270 274. Russian Academy of Sciences, 1981. [48] F. Yang, R. F. Barber, P. Jain, and J. Lafferty. Selective inference for group-sparse linear models. In Advances in Neural Information Processing Systems, pages 2469 2477, 2016.
+

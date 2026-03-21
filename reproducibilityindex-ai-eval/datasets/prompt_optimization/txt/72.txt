@@ -1,0 +1,286 @@
+# 72.pdf
+
+POIsketch: Semantic Place Labeling
+
+over User Activity Streams
+
+Dingqi Yang1, Bin Li2, Philippe Cudr e-Mauroux1
+
+1e Xascale Infolab, University of Fribourg, 1700 Fribourg, Switzerland
+
+2Data61, CSIRO, Eveleigh NSW 2015, Australia 1{ﬁrstname.lastname}@unifr.ch, 2bin.li@data61.csiro.au
+
+Capturing place semantics is critical for enabling location-based applications. Techniques for assigning semantic labels (e.g., bar or ofﬁce ) to unlabeled places mainly resort to mining user activity logs by exploiting visiting patterns. However, existing approaches focus on inferring place labels with a static user activity dataset, and ignore the visiting pattern dynamics in user activity streams, leading to the rapid decrease of labeling accuracy over time. In this paper, we tackle the problem of semantic place labeling over user activity streams. We formulate this problem as a classiﬁcation problem by characterizing each place through its ﬁnegrained visiting patterns, which encode the visiting frequency of each user in each typical time slot. However, with the incoming activities of new users in data streams, such ﬁne-grained visiting patterns constantly grow, leading to a continuously expanding feature space. To solve this issue, we propose an updatable sketching technique that creates and incrementally updates a set of compact and ﬁxedsize sketches to approximate the similarity between ﬁne-grained visiting patterns of ever-growing size. We further consider the discriminative weights of user activities in place labeling, and seamlessly incorporate them into our sketching method. Our empirical evaluation on real-world datasets demonstrates the validity of our approach and shows that sketches can be efﬁciently and effectively used to infer place labels over user activity streams.
+
+1 Introduction Semantically understanding human activity is a key ingredient when developing human-aware applications. One critical aspect of this understanding is semantic place labeling, which aims at assigning semantic labels to locations. For example, it is often more useful to know that a place is a bar rather than knowing its GPS coordinates only. By understanding the semantics of previously visited places, one can enable various location-centric applications such as personalized location based services [Yang et al., 2013a; 2013b] and user activity inference [Yang et al., 2015b].
+
+The recent rise of Location Based Social Networks (LBSNs), such as Foursquare1, made large-scale spatiotemporal user activity data become more accessible. In LBSNs, users share their real-time activities with their social circles by checking in at Points of Interest (POIs), such as a given bar or French restaurant. In practice, the semantic labels of POIs in LBSNs are not always available due to a variety of reasons, such as the users unwillingness to label them, or some lack of information from service providers. The basic intuition behind automatically inferring POI labels is that POIs of the same type usually share similar visiting patterns, which are encoded by users check-ins. For example, [Cheng et al., 2011a] deﬁnes the trafﬁc pattern of a POI as the aggregated check-in frequency in each time slot during a typical time period (e.g., 168 hours in a week), and uses such trafﬁc patterns for place labeling. In that context, most of the recent contributions [Ye et al., 2011; Falcone et al., 2014] try to select the most representative features from a static dataset of check-ins in order to train dedicated classiﬁers.
+
+However, as an intrinsically online data source, LBSNs continuously capture user activity data (7 million checkins/day on Foursquare [Blog, 2015]), which makes the existing place labeling approaches inadequate. Speciﬁcally, user dynamics in LBSNs (e.g., check-ins from newly registered users) make features selected on static datasets become less efﬁcient for new POIs, leading to a rapid decrease in accuracy (see for example Figure 4(b) below for an empirical evaluation of this effect). Moreover, the high computational costs of existing approaches (e.g., random walks in [Ye et al., 2011]) make them ill-suited for streaming data.
+
+Motivated by those facts, we introduce in this paper a novel approach for semantic place labeling over activity streams by leveraging data sketching techniques. Speciﬁcally, instead of using coarse-grained trafﬁc patterns that encode temporal dynamics [Cheng et al., 2011a] only, we consider ﬁnegrained visiting patterns encoding both temporal and user dynamics, captured by the cumulative check-in frequencies of each user-time pairs during a typical time period. Our study shows that such ﬁner-grained patterns yield more accurate labels (see Figure 4(a) for details). With large numbers of check-ins, however, the size of the resulting ﬁne-
+
+1http://foursquare.com/
+
+Proceedings of the Twenty-Fifth International Joint Conference on Artificial Intelligence (IJCAI-16)
+
+grained visiting patterns makes the classiﬁcation become impractical. One key idea to overcome this limitation is to apply sketching techniques [Aggarwal and Philip, 2010; Bachrach et al., 2009] in order to maintain a set of compact and ﬁxed-size sketches of the original ﬁne-grained visiting patterns while still preserving their similarity.
+
+However, applying sketching techniques to our problem faces two challenges. First, our approach needs to be incrementally updatable, since the visiting pattern of a POI characterized by check-ins continuously grows, which departs from classical sketching techniques that focus on sketching complete data instances. Ideally, the new sketch of a POI visiting pattern should be incrementally computed from the former sketch and the newly arrived data. Second, users activities are not all equally important when labeling POIs. For example, check-in data showing less obvious routines are less discriminative for place labeling, and should be given a lower weight during the classiﬁcation [Wettschereck et al., 1997]. Considering streaming check-ins implies that such discriminative weights might have to be dynamically recomputed over time, and more importantly, to be incorporated in classiﬁcation with sketches.
+
+To address those two challenges, we propose a data sketching method that creates and incrementally updates sketches from streaming check-in data, while dynamically measuring their discriminability and seamlessly incorporating the resulting weights into the sketching process. Speciﬁcally, we resort to consistent weighted sampling techniques [Manasse et al., 2010] to approximate the min-max similarity when creating the sketches, which has been proved to be an effective similarity measure for nonnegative data [Li, 2015]. For each incoming check-in at a POI, the sketch is directly updated based on the former sketch and the cumulative frequency of the newly arrived check-ins. To take into account the discriminative weight of each user-time pair, we ﬁrst estimate the entropy weight for individual user-time pairs, and then dynamically incorporate such weights when creating and updating the sketches. In such a way, the discriminative weights are seamlessly propagated to the sketches (see Section 3.2 for details).
+
+We evaluate our approach on two real-world LBSN datasets collected from Foursquare in New York City and Tokyo. Our empirical results (see Section 4) show that our approach can not only efﬁciently create and update sketches for the ﬁne-grained visiting patterns of POIs, but can also effectively preserve their similarity, yielding to very accurate inferred labels.
+
+2 Related Work
+
+Existing work on semantic place labeling mainly leverage three types of user activity data: diary data collected though surveys, continuously sampled data from wearable sensors, and self-reported activity data from LBSNs. Diary data, such as [Krumm and Rouhana, 2013], are collected by asking participants to ﬁll out a questionnaire covering their visits in a certain time period. Due to this labor-intensive collection process, such datasets are however hard to maintain. Continuously sampled data from wearable sensors usually con-
+
+sist of ﬁne-grained activity logs from various sensor readings (e.g., GPS, accelerometer, Bluetooth, Wi Fi, etc.), such as [Do and Gatica-Perez, 2014]. Although wearable sensors can provide ﬁne-grained and continuous samples of user activity, obtaining large-scale datasets is difﬁcult due to privacy concerns [Shilton, 2009]. Finally, LBSNs have attracted millions of users reporting their daily activities by checking in at POIs. Previous work on semantic place labeling using LBSN datasets [Ye et al., 2011; Falcone et al., 2014] all try to manually select representative features of visiting patterns based on static datasets, which are subsequently fed into a classiﬁer for inferring the labels. However, the streaming nature of checkin data in LBSNs makes such features become rapidly less effective over time. To the best of our knowledge, this paper is the ﬁrst attempt at addressing the semantic place labeling problem over streaming activity data.
+
+Data sketching techniques were designed to handle massive data, particularly data streams. Their basic idea is to maintain compact sketches allowing to approximate speciﬁc properties of the original data. Sketches can power a wide range of applications, including enumerating different kinds of frequency statistics of data streams [Cormode and Muthukrishnan, 2005], or approximating the similarity of high dimensional data (e.g., documents and images) [Wang et al., 2014]. Sketching techniques have also been studied to approximate various similarity measures, including the Jaccard [Broder et al., 1998; Mitzenmacher et al., 2014], cosine [Kutzkov et al., 2015], and min-max [Li, 2015] similarities. In this paper, we leverage data sketching techniques to approximate the min-max similarity between ﬁne-grained visiting patterns from user activity streams. Different from existing sketching techniques for min-max similarity that are all applied on complete instances [Manasse et al., 2010; Ioffe, 2010; Li, 2015], we focus on ﬁne-grained POI visiting patterns that are based on continuously updated data. Therefore, we propose a new data sketching approach that creates and incrementally updates sketches from streaming check-in data, and also consider their discriminability in the sketching process.
+
+3 Sketch-Based Semantic Place Labeling
+
+The basic idea behind our approach is to create a concise and updatable sketch of the ﬁne-grained POI visiting patterns over user activity streams in LBSNs, for the purpose of inferring place labels. For a speciﬁc POI, its ﬁne-grained POI visiting pattern is represented by a vector V 2 N|D|, where D is the activity vocabulary including all user-time pairs. The size of D is |U| |T |, where U and T are the set of users and the set of time slots in a typical time period, respectively. Each element of Vi, i 2 D encodes the cumulative count of the corresponding user-time pair i on that POI. In this paper, we deﬁne the time slot as hours and the typical time period as a week (i.e., 168 hours in a week), which is a widely adopted method in studying check-in patterns [Yang et al., 2015a]. With the increasing number of users, the size of D rapidly grows. Therefore, in order to efﬁciently classify POIs (assigning semantic labels to POIs) based on ever-growing V , our objective is to create and efﬁciently maintain a compact
+
+Figure 1: Overview of our approach
+
+and ﬁxed-size sketch S of V to effectively approximate the similarity between V of different POIs, such that the classiﬁcation can be efﬁciently run based on S.
+
+As illustrated in Figure 1, our approach takes user activity streams from LBSNs as input. For each check-in triplet (POIuser-time), we ﬁrst update the global discriminative weights (see Section 3.2) of individual activities in D, i.e., user-time pairs. Based on the discriminative weights, we then update the sketches for each POI. In order to infer place labels, the classical classiﬁcation method can then be performed on demand. In the following, we ﬁrst present our updatable sketching method for approximating the min-max similarity, and then discuss how to seamlessly incorporate the discriminative weights in the sketches.
+
+3.1 Updatable Sketching Method In this section, we present our updatable sketching method to approximate the min-max similarity, which is an effective measure of similarity for nonnegative data [Li, 2015]. Given two ﬁne-grained visiting pattern vectors V a and V b, their min-max similarity is deﬁned as follows:
+
+Sim MM(V a, V b) =
+
+i2D min(V a
+
+i2D max(V a
+
+The proposed sketching method creates sketches Sa and Sb of size K (K |D|) for V a and V b, respectively, with the property that their collision probability is exactly the minmax similarity between V a and V b:
+
+j] = Sim MM(V a, V b) (2)
+
+where j = 1, ..., K. The min-max similarity between V a and V b can then be approximated by the Hamming similarity between Sa and Sb. The computation over S, which is compact and of ﬁxed-size, is much more efﬁcient than that over V , which is a large, ever-growing vector.
+
+Sketch Creation In order to create S from V , we borrow the idea of consistent weighted sampling [Manasse et al., 2010], which was originally used for approximating min-max similarity for complete data instances. Speciﬁcally, given a vector V , it applies a random hash function hj on each (i, f), where i 2 D and f 2 {1, ..., Vi}, and obtains the corresponding hashed value hj(i, f). Note that the random hash function hj maps (i, f) uniquely to hj(i, f), which follows a uniform distribution
+
+Figure 2: An example of sketch creation
+
+over (0, 1), i.e., hj(i, f) Un(0, 1). Then, one element of S is returned as (i
+
+j ) = arg mini2D,f2{1,...,Vi} hj(i, f). The theoretical results show that:
+
+j )] = Sim MM(V a, V b) (3)
+
+In order to further reduce the size of the above sketches, a recent study [Li, 2015] proposed that it is sufﬁcient to only keep i
+
+j in the above sketches, and also empirically proved the following property:
+
+Therefore, for a speciﬁc random hash function hj, we assign Sj = i
+
+j. By applying K independent random hash functions (j = 1, ..., K), we generate sketch S (with size K) from V (with arbitrary size).
+
+Figure 2 illustrates the sketch creation process. The lefthand side of the ﬁgure shows the histogram of a ﬁne-grained visiting pattern V with an activity vocabulary size |D| = 5. By applying a random hash function hj on each (i, f), we obtain the corresponding hash values (shown in the blue cells), and then select the cell whose hash value is minimum: (i = 2, f = 3) with a corresponding hash value of 0.02. We hence obtain the corresponding sketch element Sj = 2.
+
+Sketch Updating As V incrementally grows with the incoming check-in data, our sketching method needs to be updatable. To achieve this goal, besides the sketch S, we also keep a vector Q (of size K) storing the corresponding minimum hash values (e.g., Qj = 0.02 in the above example). For each new check-in at a POI (i.e., for a user-time pair r), the corresponding Vr is increased by 1. In case of a new activity r /2 D, we add r in D, and augment V to include Vr = 1. Then, we only need to apply the hash function hj on (r, Vr). By comparing the new hash value hj(r, Vr) with that of the old sketch Qj, we update Sj = r, iff., hj(r, Vr) < Qj. If Sj is updated, we also update Qj to its corresponding hash value, i.e., hj(r, Vr). Figure 3 illustrates the sketch updating process following the previous example. The incoming check-in is added to V4, resulting in a new V4 = 2. We thus apply hj only on (4, 2). By selecting the minimum hash value between Qj = 0.02 and hj(4, 2) = 0.01, we update Sj = 4, and the corresponding Qj = 0.01. With K random hash functions, we maintain a sketch S of size K and the corresponding minimum hash values Q for each V .
+
+Note that the above updating process requires to access the former value of Vr. As it is continuously growing, we maintain each V in a compact count-min sketch [Cormode and Muthukrishnan, 2005], which is a ﬁxed-size probabilistic data structure (d rows and w columns) serving as a frequency table of elements, with an estimated frequency error
+
+Figure 3: An example of sketch updating
+
+of at most 2
+
+w with probability 1 ( 1
+
+2)d. We set the parameters d = 10, w = 50 to guarantee an error within 4% with probability 0.999.
+
+3.2 Discriminative Weight Consideration All activities (user-time pairs) in D are not equally important to infer place labels. For example, if a user frequently goes to bars rather than other places on Friday night, we can label an unknown place he visited on a Friday night as a bar with high conﬁdence. Traditionally, with a static dataset, we can measure such discriminability as a discriminative weight, which can be easily incorporated in the inference process. However, with user activity streams, the discriminative weight of activities might dynamically change; more importantly, the activity vocabulary D continuously grows. Therefore, we need to dynamically measure the discriminability of the activities and incorporate it seamlessly into the sketching process. To achieve this goal, we ﬁrst deﬁne the weighted min-max similarity between ﬁne-grained visiting patterns V as follows:
+
+Sim W MM(V a, V b) =
+
+i2D Wi min(V a
+
+i2D Wi max(V a
+
+where Wi is the weight of activity i, i 2 D. We note that the discriminative weight Wi here is a global feature weight, which is different from the weight of consistent weighted sampling, which represents the frequency of the data. In this section, we further discuss how to seamlessly incorporate those weights in the sketching process, such that:
+
+j] Sim W MM(V a, V b) (6)
+
+where the approximate equality comes from Eq. (4). In the following, we ﬁrst describe how to compute the weights before turning to their incorporation in the sketching process.
+
+Weight Computation We leverage a widely used weighting function, i.e., entropy weighting [Nakov et al., 2001]. (We note however that our approach is not limited to any speciﬁc weighting function.) Speciﬁcally, for a given set of place labels, C, we use entropy weighting to empirically measure the uncertainty of place labels when observing individual activities. For each activity i in D, we compute its entropy weight Wi as follows:
+
+l2C pl,i log pl,i
+
+log |C| (7)
+
+where pl,i is the probability that POIs with activity i are labeled as l, l 2 C. Higher values of Wi imply higher degrees of discriminability for the corresponding activity i. To calculate pl,i, we maintain a vector F l for each place label of size |D| to record the cumulative frequency of each activity in
+
+D. With each incoming check-in, we update F l accordingly. Thus, we are able to empirically compute pl,i = F l
+
+any time. Particularly, for each incoming check-in i, only the corresponding Wi needs to be updated. To improve space efﬁciency, we also store F l in a compact count-min sketch data structure similar as the one we used for V .
+
+Weight Incorporation in Sketching We further extend our previous sketching method to incorporate the discriminative weights W. Our previous sketching method samples one element (i, f) from V for each hash function hj. The key idea of incorporating W in the sketching process is to get sample (i, f) with higher probability for larger Wi, since activity i is more discriminative in the classiﬁcation. In the simple case of positive integer weight for W, for the same (i, f), it is sufﬁcient to generate Wi different random hash values hm
+
+j (i, f), m = 1, ..., Wi, and select the minimum hash value ˆhj(i, f) = minm=1,...,Wi hm
+
+j (i, f). In such a way, an activity i with larger weight will have more random hash values and thus have a higher probability to be the minimum (i.e., sampled as Sj), or vice versa. To extend the above method for positive real weights, we follow the idea of [Chum et al., 2008] and design a new variable following the same cumulative distribution function (CDF) with ˆhj. The new variable can be generated directly from one random hash value only and Wi, rather than Wi random hash values. Speciﬁcally, since hm
+
+j Un(0, 1), we compute the CDF of ˆhj as:
+
+Pr[ˆhj x] = 1 (1 x)Wi (8)
+
+for x 2 (0, 1). We assume another random uniformly distributed variable z Un(0, 1), and formulate its CDF Pr[z y] = y, y 2 (0, 1) as:
+
+Pr[z 1 (1 x)Wi] = 1 (1 x)Wi (9)
+
+where y = 1 (1 x)Wi is an invertible continuous increasing function (x = 1 Wip
+
+(1 y)) over (0, 1). By applying the change-of-variable technique on Eq. (9), we obtain:
+
+(1 z) x] = 1 (1 x)Wi (10)
+
+Since Eqs. (10) and (8) show the same CDF, ˆhj can be obtained by ˆhj = 1 Wip
+
+(1 z). As (1 z) Un(0, 1), the computation can be simpliﬁed to ˆhj = 1 Wipz. As we only care about the ordering of those hash values, we can further simplify the computations via a monotonic transformation, and obtain:
+
+ˆhj = log z
+
+Using Eq. (11), we can efﬁciently compute the hash value ˆhj from one random hash value, rather than generating Wi different random hash values. More importantly, Eq. (11) can take any positive real weight.
+
+Based on the above derivation, we only need to modify the hashing function in our previous sketching method to incorporate W. Speciﬁcally, for both sketch creation and updating,
+
+Table 1: Dataset statistics Dataset New York City (NYC) Tokyo (TKY) Check-in number 129,774 169,033 POI number 5,823 4,228 User number 6,981 2,495
+
+we ﬁrst update the current weight W, and then compute the hash value for each (i, f) using ˆhj as follows:
+
+ˆhj(i, f) = log hj(i, f)
+
+where hj is the random hash function in Section 3.1.
+
+We note that the consistent weighted methods proposed by [Ioffe, 2010; Li, 2015] can take positive real number vectors as input, so that the sketch for Eq. (5) can be directly obtained by regarding V W as input, where represents the element-wise product. However, these sketching methods require to maintain three positive real number parameter matrices in memory, each of size K |D|. The ever-growing activity vocabulary D makes these methods impractical in our context.
+
+4 Experimental Evaluation
+
+In this section, we conduct a series of experiments to evaluate our approach. We ﬁrst describe our experimental setting, followed by our results for assessing both the effectiveness and the efﬁciency of our approach.
+
+4.1 Experimental Settings We evaluate our approach on a check-in dataset collected by [Yang et al., 2015a; 2016] for about 18 months (from April 2012 to September 2013). Without loss of generality, we select check-in data from two big cities, New York City and Tokyo, for our experiments. In our dataset, POIs are classiﬁed by Foursquare into 9 root categories (i.e., Arts & Entertainment, College & University, Food, Great Outdoors, Nightlife Spot, Professional & Other Places, Residence, Shop & Service, Travel & Transport), which are further classiﬁed into 291 sub-categories2. Table 4.1 summarizes the main characteristics of our dataset.
+
+In our experiments, we consider the POIs appearing in the ﬁrst 9-month check-ins as labeled training data, and the new POIs in the last 9-month data (unseen in training data) as unlabeled testing data. As inferring POI labels is intrinsically a classiﬁcation problem, we decided to leverage a KNN classiﬁer [Mitchell, 1997], which does not require building a model from training data and can always takes the most up-to-date training data for classiﬁcation. Such properties ﬁt our case of rapidly growing visiting patterns well. It is important to note that our sketching method is not bound to the KNN classiﬁer, and can be used with any classiﬁers. We empirically set KNN with the ﬁve nearest neighbors, and report the classiﬁcation accuracy on both the 9 root categories (Lv1) and the 291 sub-categories (Lv2). The classiﬁcation is triggered when 10 check-ins are observed for each POI tested.
+
+2https://developer.foursquare.com/categorytree
+
+In order to evaluate our approach, we compare it with the following baseline methods:
+
+Coarse: We calculate the POI similarity based on their
+
+trafﬁc patterns [Cheng et al., 2011b] (coarse-grained visiting patterns), which is represented by a vector with size |T | where each element is the frequency of check-in in the corresponding time slot. Euclidean similarity is used as similarity measure.
+
+Fine-Jaccard: We regard ﬁne-grained visiting patterns
+
+as binary vectors, and measure their Jaccard similarity.
+
+Fine-Min Max: We measure the min-max similarity of
+
+ﬁne-grained visiting patterns (Eq. 1).
+
+Fine-Min Max-Weighted: We measure the weighted min-
+
+max similarity of ﬁne-grained visiting patterns (Eq.5).
+
+Sketch-Jaccard: We use min-hash sketching [Broder et
+
+al., 1998] to approximate Fine-Jaccard.
+
+Sketch-Min Max: Our method without discriminative weight (i.e., approximation of Fine-Min Max).
+
+Sketch-Min Max-Weighted: Our method with entropy weight (i.e., approximation of Fine-Min Max-Weighted).
+
+4.2 Place Labeling Performance In this section, we evaluate the effectiveness of our approach. We ﬁrst compare our approach to the baselines, and then show the classiﬁcation accuracy of different methods over time. Finally, we study the impact of the sketch length on the classiﬁcation accuracy.
+
+Comparison with other approaches In this experiment, we compare our method to the baseline approaches by ﬁxing the sketch length to 50 for all sketching methods (the impact of sketch length is studied below). Figure 4(a) plots the average accuracy for both datasets on the two level categories. We observe that coarse-grained visiting pattern yields the worst results. Based on the ﬁne-grained visiting patterns, classiﬁcation with weighted max-min similarity achieves the best results, which shows the effectiveness of this similarity measure. Our sketching method outperforms all other sketching baselines. Particularly, compared to Fine Min Max-Weighted, our sketching method can effectively approximate the weighted min-max similarity with only a small loss in classiﬁcation accuracy (e.g., about 3.3% on average for root POI categories).
+
+Classiﬁcation accuracy over time We now study the classiﬁcation performance of our approaches over time. Speciﬁcally, we report the place labeling accuracy for each of the 9 months, with a sketch length K = 50. We also implement two baseline classiﬁers trained only on static training data, i.e., Naive Bayes (Static-NB) and KNN (Static-KNN). All methods in this experiment use ﬁnegrained visiting patterns. Figure 4(b) plots the results on NYC dataset and the 9 root levels of categories. (Experiments on the TKY dataset and on the 291 sub-categories show the similar results). We observe that our method consistently achieves good results by approximating the weighted minmax similarity over streaming data accurately. However, the
+
+(a) Comparison with other approaches
+
+(b) Classiﬁcation accuracy over time
+
+(c) Impact of sketching length
+
+Figure 4: Place Labeling Performance
+
+two classiﬁers based on static datasets show a rapid performance decay, which can be explained by two reasons. First, due to the high user dynamics (e.g., varying activity of users, newly registered users) in user activity streams from LBSNs, the ﬁne-grained visiting patterns incrementally evolve. Second, with the continuously incoming user activities, the discriminability of user activities also dynamically changes. The two baselines based on a static dataset fail to capture these features, leading to rapid performance decay.
+
+Impact of sketching length To study the impact of the sketching length K on classiﬁcation accuracy, we vary K within {2, 5, 10, 20, 50, 100, 200}. Figure 4(c) reports the average accuracy of our approach. We observe that the accuracy increases with increasing values of K, which implies that longer sketches can better characterize the similarity between ﬁne-grained visiting patterns. Moreover, there is no signiﬁcant improvement when K gets higher than 50, which means that sketches with K = 50 are sufﬁcient to characterize the similarity between V in practice. Therefore, we set the K to 50 in previous experiments.
+
+4.3 Runtime Performance To evaluate the efﬁciency of our approach, we investigate the execution time of both check-in data processing and place label classiﬁcation, w.r.t, the sketch length K, K = {2, 5, 10, 20, 50, 100, 200}. All experiments were conducted on a commodity PC (Intel Core i7-4770HQ@2.20GHz, 16GB RAM, Mac OS X) running MATLAB3 version 2014b.
+
+Figure 5(a) shows the KNN classiﬁcation time (on log scale). We observe that using sketches can dramatically reduce the classiﬁcation time (with an order of 10,000x), since the Hamming similarity between sketches of small size can be much more efﬁciently computed than the weighted min-max similarity between the ﬁne-grained visiting patterns of larger size. With short sketch lengths, we ﬁnd little variance in the classiﬁcation time across different K. The time differences between datasets are mainly caused by the different number of training POIs and the size of the activity vocabulary D in the two datasets. More training data and larger size of D implies longer execution times for the KNN classiﬁcation.
+
+Figure 5(b) reports the processing speed on check-in streams. We observe that the processing speed slightly decreases with increasing sketch lengths, since larger K values imply a larger number of random hash functions in the
+
+3http://mathworks.com/products/matlab/
+
+(a) Classiﬁcation time
+
+(b) Processing speed
+
+Figure 5: Runtime Performance
+
+sketching process. For K = 50, our test PC is able to process about 3,200 check-ins/sec on both dataset, which can easily accommodate the current Foursquare check-in stream where the peak-day record shows 7 million check-ins/day [Blog, 2015] (about 81 check-ins/sec on average). Since the sketch length K controls the tradeoff between the processing rate and accuracy (see Figure 5(b) and 4(c)), in practice, one can adjust K to improve accuracy at the expense of the processing rate margin.
+
+5 Conclusions
+
+In this paper, we introduce a novel semantic place labeling approach over user activity streams in LBSNs by leveraging data sketching techniques. Speciﬁcally, by characterizing POIs through their ﬁne-grained visiting patterns, we propose a sketching method to maintain a set of compact and ﬁxedsize sketches to approximate their min-max similarity. Moreover, in order to consider the discriminability of user activities for place labeling, we introduce a technique to dynamically measure such weights and seamlessly incorporate them into the sketching process. Based on two real world datasets collected from Foursquare, the evaluation results show that our approach can efﬁciently create and update sketches of ﬁnegrained visiting patterns for the purpose of semantic place labeling.
+
+As future work, we plan to explore user social networks to further improve the accuracy of the labeling, and consider the concept drift problem [Li et al., 2012] over time.
+
+Acknowledgments
+
+This work was supported by the Swiss National Science Foundation under grant number PP00P2 153023.
+
+References [Aggarwal and Philip, 2010] Charu C Aggarwal and S Yu
+
+Philip. On classiﬁcation of high-cardinality data streams. In Proc. of SDM, pages 802 813. SIAM, 2010. [Bachrach et al., 2009] Yoram Bachrach, Ely Porat, and Jef-
+
+frey S Rosenschein. Sketching techniques for collaborative ﬁltering. In Proc. of IJCAI, pages 2016 2021, 2009. [Blog, 2015] Foursquare Blog. Foursquare check-in record. Available: http://blog.foursquare.com/post/130625318273/7-millioncheck-ins, 2015. Accessed: 2016-01-18. [Broder et al., 1998] Andrei Z Broder, Moses Charikar, Alan M Frieze, and Michael Mitzenmacher. Min-wise independent permutations. In Proc. of STOC, pages 327 336. ACM, 1998. [Cheng et al., 2011a] Zhiyuan Cheng, James Caverlee, Kr-
+
+ishna Yeswanth Kamath, and Kyumin Lee. Toward trafﬁcdriven location-based web search. In Proc. of CIKM, pages 805 814. ACM, 2011. [Cheng et al., 2011b] Zhiyuan Cheng, James Caverlee, Kyu-
+
+min Lee, and Daniel Z Sui. Exploring millions of footprints in location sharing services. Proc. of ICWSM, 2011:81 88, 2011. [Chum et al., 2008] Ondrej Chum, James Philbin, Andrew
+
+Zisserman, et al. Near duplicate image detection: minhash and tf-idf weighting. In Proc. of BMVC, pages 812 815, 2008. [Cormode and Muthukrishnan, 2005] Graham Cormode and
+
+S Muthukrishnan. An improved data stream summary: the count-min sketch and its applications. J. Algorithms, 55(1):58 75, 2005. [Do and Gatica-Perez, 2014] Trinh Minh Tri Do and Daniel
+
+Gatica-Perez. The places of our lives: Visiting patterns and automatic labeling from longitudinal smartphone data. IEEE Trans. on Mob. Comput., 13(3):638 648, 2014. [Falcone et al., 2014] Deborah Falcone, Cecilia Mascolo,
+
+Carmela Comito, Domenico Talia, and Jon Crowcroft. What is this place? inferring place categories through user patterns identiﬁcation in geo-tagged tweets. In Proc. of Mobi CASE, pages 10 19. IEEE, 2014. [Ioffe, 2010] Sergey Ioffe. Improved consistent sampling, weighted minhash and l1 sketching. In Proc. of ICDM, pages 246 255. IEEE, 2010. [Krumm and Rouhana, 2013] John Krumm and Dany Rouhana. Placer: semantic place labels from diary data. In Proc. of Ubi Comp, pages 163 172. ACM, 2013. [Kutzkov et al., 2015] Konstantin Kutzkov, Mohamed Ahmed, and Soﬁa Nikitaki. Weighted similarity estimation in data streams. In Proc. of CIKM, pages 1051 1060. ACM, 2015. [Li et al., 2012] Bin Li, Xingquan Zhu, Lianhua Chi, and
+
+Chengqi Zhang. Nested subtree hash kernels for largescale graph classiﬁcation over streams. In Proc. of ICDM, pages 399 408. IEEE, 2012.
+
+[Li, 2015] Ping Li. 0-bit consistent weighted sampling. In
+
+Proc. of SIGKDD, pages 665 674. ACM, 2015. [Manasse et al., 2010] Mark Manasse, Frank Mc Sherry, and
+
+Kunal Talwar. Consistent weighted sampling. Technical Report MSR-TR-2010-73, 2010. [Mitchell, 1997] Tom M Mitchell. Machine learning., 1997. [Mitzenmacher et al., 2014] Michael Mitzenmacher, Rasmus Pagh, and Ninh Pham. Efﬁcient estimation for high similarities using odd sketches. In Proc. of WWW, pages 109 118. ACM, 2014. [Nakov et al., 2001] Preslav Nakov, Antonia Popova, and
+
+Plamen Mateev. Weight functions impact on lsa performance. Proc. of RANLP, pages 187 193, 2001. [Shilton, 2009] Katie Shilton. Four billion little brothers?:
+
+Privacy, mobile phones, and ubiquitous data collection. Commun. ACM, 52(11):48 53, 2009. [Wang et al., 2014] Jingdong Wang, Heng Tao Shen, Jingkuan Song, and Jianqiu Ji. Hashing for similarity search: A survey. ar Xiv preprint ar Xiv:1408.2927, 2014. [Wettschereck et al., 1997] Dietrich Wettschereck, David W
+
+Aha, and Takao Mohri. A review and empirical evaluation of feature weighting methods for a class of lazy learning algorithms. Artif. Intell. Rev., 11(1-5):273 314, 1997. [Yang et al., 2013a] Dingqi Yang, Daqing Zhang, Zhiyong
+
+Yu, and Zhu Wang. A sentiment-enhanced personalized location recommendation system. In Proce. of HT, pages 119 128. ACM, 2013. [Yang et al., 2013b] Dingqi Yang, Daqing Zhang, Zhiyong
+
+Yu, and Zhiwen Yu. Fine-grained preference-aware location search leveraging crowdsourced digital footprints from lbsns. In Proc. of Ubi Comp, pages 479 488. ACM, 2013. [Yang et al., 2015a] Dingqi Yang, Daqing Zhang, Longbiao
+
+Chen, and Bingqing Qu. Nationtelescope: Monitoring and visualizing large-scale collective behavior in lbsns. J. Netw. and Comput. Appl., 55:170 180, 2015. [Yang et al., 2015b] Dingqi Yang, Daqing Zhang, Vincent W
+
+Zheng, and Zhiyong Yu. Modeling user activity preference by leveraging user spatial temporal characteristics in lbsns. IEEE Trans. Syst., Man, Cybern., Syst, 45(1):129 142, 2015. [Yang et al., 2016] Dingqi Yang, Daqing Zhang, and Bingqing Qu. Participatory cultural mapping based on collective behavior data in location-based social networks. ACM Trans. Intell. Syst. Technol., 7(3):30, 2016. [Ye et al., 2011] Mao Ye, Dong Shou, Wang-Chien Lee,
+
+Peifeng Yin, and Krzysztof Janowicz. On the semantic annotation of places in location-based social networks. In Proc. of SIGKDD, pages 520 528. ACM, 2011.
+

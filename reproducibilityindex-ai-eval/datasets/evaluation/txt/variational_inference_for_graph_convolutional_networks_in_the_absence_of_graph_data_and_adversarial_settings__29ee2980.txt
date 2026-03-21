@@ -1,0 +1,368 @@
+# variational_inference_for_graph_convolutional_networks_in_the_absence_of_graph_data_and_adversarial_settings__29ee2980.pdf
+
+Variational Inference for Graph Convolutional Networks in the Absence of Graph Data and Adversarial Settings
+
+Pantelis Elinas pantelis.elinas@data61.csiro.au CSIRO s Data61
+
+Edwin V. Bonilla edwin.bonilla@data61.csiro.au CSIRO s Data61 & The University of Sydney
+
+Louis C. Tiao louis.tiao@sydney.edu.au The University of Sydney & CSIRO s Data61
+
+We propose a framework that lifts the capabilities of graph convolutional networks (GCNs) to scenarios where no input graph is given and increases their robustness to adversarial attacks. We formulate a joint probabilistic model that considers a prior distribution over graphs along with a GCN-based likelihood and develop a stochastic variational inference algorithm to estimate the graph posterior and the GCN parameters jointly. To address the problem of propagating gradients through latent variables drawn from discrete distributions, we use their continuous relaxations known as Concrete distributions. We show that, on real datasets, our approach can outperform state-of-the-art Bayesian and non-Bayesian graph neural network algorithms on the task of semi-supervised classiﬁcation in the absence of graph data and when the network structure is subjected to adversarial perturbations.
+
+1 Introduction
+
+Graphs represent the elements of a system and their relationships as a set of nodes and edges, respectively. By exploiting the inter-dependencies of these elements, many applications of machine learning have achieved signiﬁcant success, for example in the areas of social networks [15], document classiﬁcation [25, 40] and bioinformatics [12]. In particular, motivated by the incredible success of convolutional neural networks [CNNs, 26] on regular-grid data, researchers have generalized some of their fundamental properties (such as their ability to learn local stationary structures efﬁciently) to graph-structured data [7, 17, 10]. These approaches mainly focused on exploiting feature dependencies explicitly deﬁned by a graph in an analogous way to how convolutional neural networks (CNNs) model long-range correlations through local interactions across pixels in an image. The seminal work by [25] leveraged these ideas to model dependencies across instances (instead of features) to be able to incorporate knowledge of the instances relationships in a semi-supervised learning setting, going beyond the standard i.i.d. assumption.
+
+In this work we focus precisely on the problem of semi-supervised classiﬁcation based on the method developed in [25], which is now commonly referred to as graph convolutional networks (GCNs). These networks can be seen as a ﬁrst-order approximation of the spectral graph convolutional networks developed by [10], which itself built upon the pioneering work of [7, 17]. The great popularity of graph convolutional networks (GCNs) is mainly due to their practical performance
+
+Joint ﬁrst author.
+
+34th Conference on Neural Information Processing Systems (Neur IPS 2020), Vancouver, Canada.
+
+as, at the time it was published, it outperformed related methods by a signiﬁcant margin. Another practical advantage of using GCNs is their relatively simple propagation rule, which does not require expensive operations such as eigen-decomposition.
+
+However, one of the main assumptions underlying GCNs is that the given graph is helpful for the task at hand and that the corresponding edges are highly reliable. This is generally not true in practical applications, as the given graph may be (i) noisy, (ii) loosely related to the classiﬁcation problem of interest or (iii) built in an ad hoc basis using, e.g., side information. Although these settings have been addressed by previous work independently [see e.g. 13, 48], in practice, it is difﬁcult to incorporate this type of uncertainty over the graph using the original GCN framework in a principled way and the performance of the method degrades signiﬁcantly with increasingly noisy graphs.
+
+Consequently, in this paper we propose a framework that lifts GCN s capabilities to handle the more challenging cases of learning in the absence of an input graph and dealing with highly-effective adversarial perturbations such as those proposed recently by [4]. We achieve this by formulating a joint probabilistic model that places a prior over the graph structure, as given by the adjacency matrix, along with a GCN-based conditional likelihood. This, however, poses signiﬁcant inference challenges as estimating the posterior over the adjacency matrix under a highly non-linear likelihood (as given by the GCN s output) is intractable.
+
+Thus, to estimate the graph posterior we resort to approximations via stochastic variational inference (VI). Nevertheless, even in the approximate inference world, carrying out posterior estimation over a very large discrete combinatorial space can prove extremely hard. We adopt a simple but effective relaxation over both the prior and the approximate posterior using Concrete distributions [28], which allows us to propagate gradients in the corresponding stochastic computational graph. Our experiments show that we can outperform state-of-the-art Bayesian and non-Bayesian graph neural network algorithms in the task of semi-supervised classiﬁcation (i) in the absence of graph data; (ii) when the network structure is subjected to adversarial perturbations and (iii) when considering the ground truth graphs. Our results and analyses indicate that our framework does indeed learn new graph representations by turning on/off connections so as to improve performance on the given task.
+
+1.1 Related work
+
+Most graph neural network frameworks can be seen from a more general perspective under the unifying mixture models network [MONET, 29]. For details of graph neural network approaches the reader is referred to the excellent related work in [40] and, more generally, to the surveys in [47, 43]. With regards to uncertain graphs, [5] propose a graph-anonymization technique that injects uncertainty in the existence of edges of the graph. [9] propose a method that models the probability of a node belonging to a particular class as a function of the uncertainty in the edges related to that node. However, such an approach does not build upon state-of-the-art graph networks nor develop a fully coherent probabilistic model over the parameters of the network. Following a different methodology, [19] deal with the problem of uncertain graphs via embeddings by constructing a proximity matrix given the uncertain graph and applying matrix factorization to get the embedded representation. The embeddings are then used in supervised learning tasks. Unlike our method, this is a two-step procedure where the prediction task is separate from uncertainty modeling and representation learning.
+
+In terms of probabilistic approaches, [46] propose a model for GCNs where the graph is considered as a realization of mixed membership stochastic block models [2]. However, despite their method being referred to as Bayesian, it parameterizes the true posterior over the graph directly and this posterior is not dependent on the observed data (neither features or labels). Thus, it can be seen more like an ensemble GCN. Targeting the low-labeled-data regime, [31] propose a method for semi-supervised classiﬁcation with Gaussian process (GP) priors, where the parameters of a robust-max likelihood for a node are given by the average of the GP values over its 1-hop neighborhood. Their results indicate that their method can outperform GCNs in active learning settings.
+
+Concerning graph structure learning, similarly to our work, [23] use variational autoencoders during inference to learn this structure. However, their focus is very different to ours as they address the problem of learning the interactions between components in a dynamical system given their trajectories (i.e., the entities evolve over time) in an unsupervised way. More recently, [13] develop a method for learning the graph structure using a generative model and estimate its parameters via
+
+bilevel optimization. However, unlike our approach, their method is not Bayesian and it does not allow for either the incorporation of prior knowledge or estimation of the full posterior over the graph. To elaborate on this point, its initial edge probabilities use a deterministic distribution (see their Algorithm 1) and do not play an explicit role in the objective function being optimized, i.e. there is no prior constraining the search-space over graphs. Using different initial probabilities will not achieve a similar effect to that obtained in our joint probabilistic framework. Finally, [24] propose the variational graph autoencoder, a probabilistic framework that learns latent representations for graphs but, unlike our work, is designed for the task of link prediction.
+
+2 Bayesian graph convolution models
+
+Let X RN D be a set of D-dimensional features representing N instances and Y = {yn} be their corresponding labels, some of which are observed and others unobserved and yn {0, 1}C is one-hot-encoded. The goal of semi-supervised classiﬁcation is to leverage the labeled and unlabeled data in order to predict the unobserved labels. In this paper we are interested in doing so by explicitly exploiting the dependencies among datapoints as given by an undirected graph G = (V, E) with N nodes vi V, edges (vi, vj) E and binary adjacency matrix A {0, 1}N N.
+
+GCN s basic propagation rule. To do this, we consider the popular GCN models [25], which can be seen as ﬁrst-order approximations to more general (but computationally costly) spectral graph convolutional networks [10]. For a signal X, [25] showed that one can write a convolved
+
+signal matrix as D 1
+
+2 XW, where W is a matrix of ﬁlter parameters, A = A + IN is the adjacency matrix of the graph augmented with self-loops and D is the corresponding degree matrix with Dii = PN j=1 Aij. This convolved signal matrix constitutes the basic operation in GCNs.
+
+Composition of graph convolutions. Thus, we can deﬁne compositions of these approximate spectral graph convolutions by the recurrence relation, f (0)(X, A) = X , f (l+1)(X, A) =
+
+h(l+1) ˆAf (l)(X, A)Wl , where ˆA D 1
+
+2 , A and D deﬁned as above and h(l)( ) is a
+
+nonlinear activation function of the l-th layer, typically the element-wise rectiﬁed linear unit (RELU), relu( ) = max(0, ). GCN uses these types of compositions to deﬁne a neural network architecture for semi-supervised classiﬁcation, where the activation for the ﬁnal layer h(L)( ) is the row-wise softmax function. Each layer is parameterized by Wl, a Q(l) Q(l+1) matrix of weights, where Q(l)
+
+is the number of hidden units for layer l, with Q(0) = D and Q(L) = C. We will denote the GCN parameters with θ = {Wl}L l=1.
+
+Two-layer GCN. In this paper we will focus on two-layer architectures, hence the output of the GCN at the last layer, i.e. Π f (L)(X, A) is given by:
+
+Π = softmax ˆArelu ˆAXW0 W1 , (1)
+
+where Π is an N C matrix of probabilities for all nodes and classes.
+
+When the given graph is highly reliable, GCNs trained with the proposed cross-entropy minimization method can yield state-of-the-art classiﬁcation results [25]. However, one would like to lift GCN capabilities to scenarios where there is no input graph or make them robust to cases when the graph has been perturbed adversarially. In order to address these problems, we propose a joint probabilistic model that considers the graph parameters as random variables and develop a stochastic variational inference algorithm to estimate the posterior over these parameters. This posterior is then used in conjunction with the GCN parameters for making predictions over the unlabeled instances.
+
+2.1 Likelihood
+
+Our likelihood model assumes that, conditioned on all the features and the graph adjacency matrix, the observed labels Yo are conditionally independent, i.e.,
+
+pθ(Yo | X, A) = Y
+
+yn Yo pθ(yn | X, A) with pθ(yn | X, A) = Cat(yn | πn), (2)
+
+where Cat(yn|πn) denotes a Categorical distribution over yn with parameters πn being the n-th row of the N C probability matrix Π obtained from a GCN with L layers, i.e., Π = f (L)(X, A). As
+
+before, θ denotes the GCN s weight parameters. One of the fundamental differences of our approach with standard GCNs is that we consider a prior over graphs that is constructed using the observed (but potentially noisy or unreliable) adjacency matrix.
+
+2.2 Prior over graphs
+
+We consider random graph priors of the form
+
+ij p(Aij), with p(Aij) = Bern(Aij | ρo ij), (3)
+
+where Bern(Aij | ρo ij) is a Bernoulli distribution over Aij with parameter ρo ij. Our prior is constructed given an observed (auxiliary) graph A but, for simplicity in the notation, we omit this conditioning here and in all related distributions. This prior can be constructed in various ways so as to encode our beliefs about the graph structure and about how much this structure should be trusted a priori for our semi-supervised classiﬁcation task. For example, we have found that the construction ρo ij = ρ1 Aij + ρ0(1 Aij), with 0 < ρ1, ρ0 < 1 being hyper-parameters, works very well in practice as it gives just enough ﬂexibility to encode our degree of belief on the absence and presence of links separately.
+
+In the adversarial setting, i.e., when the adjacency matrix of the given graph is altered through adversarial perturbations, A is simply given by the perturbed matrix. In the case when no input graph is provided, A can be obtained through a k-nearest neighbor graph (K-NNG). In other words, given a distance function d( , ), Ai,j = 1 iff d(xi, xj) is among the k smallest distances from xi to all other instances and Ai,j = 0 otherwise.
+
+3 Graph structure inference
+
+Our goal is to carry out joint inference over the GCN parameters and the graph structure as given by the adjacency matrix. Since the main additional component of our approach is to consider a prior over the adjacency matrix, we focus on the estimation of the posterior over this matrix given the observed data, i.e. p(A | X, Yo) pθ(Yo | X, A)p(A) where the likelihood and prior terms are given by eqs. 2 and 3, respectively.
+
+Computation of this posterior is analytically intractable due to the highly non-linear nature of the likelihood so we resort to approximate posterior inference methods. Given the high-dimensional nature of the posterior over A, we focus on compact representations of the posterior via VI [21]. Generally, VI methods entail the deﬁnition of an approximate posterior (variational) distribution and the estimation of its parameters via the maximization of the so-called evidence lower bound (ELBO), a procedure that is known to be equivalent to minimizing the Kullback-Leibler (KL) divergence between the approximate and true posterior distributions.
+
+3.1 Variational distribution: free parameterization and continuous relaxations
+
+Similarly to the prior deﬁnition, our approximate posterior is of the form
+
+ij qφ(Aij), with qφ(Aij) = Bern(Aij | ρij), ρij > 0, (4)
+
+where, henceforth, we use φ to denote all the parameters of the variational posterior. In the case where ρij are free parameters then φ = {ρij}. We refer to this approach as the free parameterization. The variational distribution deﬁned in eq. 4 naturally models the discrete nature of the adjacency matrix A. Our goal is then to estimate the parameters φ of the posterior qφ(A) via maximization of the evidence lower bound (ELBO). For this purpose we can use the so-called score function method [33], which provides an unbiased estimator of the gradient of an expectation of a function using Monte Carlo (MC) samples. However, it is now widely accepted that, because of its generality, the score function estimator can suffer from high variance [34].
+
+Therefore, as an alternative to the score function estimator, we can use the so-called reparameterization trick [22, 35], which generally exhibits lower variance. Unfortunately, the reparameterization trick is not applicable to discrete distributions so we need to resort to continu-
+
+ous relaxations. In this work we use Concrete distributions as proposed by [20, 28]. In particular, we denote our binary Concrete posterior distribution with location parameters λij > 0 and temperature τ > 0 as qφ(Aij) = Bin Concrete(Aij | λij, τ). Analogously, as discussed in [28], in order to maintain a lower bound during variational inference we also relax our prior so that p(Aij) = Bin Concrete(Aij | λo ij, τo). In this case the variational parameters are the parameters of the Concrete distribution φ = {λij}.
+
+Our experiments in 4 focus on freely-parameterized variational posteriors using continuous relaxations via Concrete distributions. However, we have also analyzed the performance of discrete approaches along with low-rank parameterizations such as those used by [24]. These analyses, detailed in the supplement, show that our approach is superior and can be explained by recent results regarding the severe limitations of low-rank representations of graphs [37].
+
+3.2 Evidence lower bound
+
+It is easy to show that we can write the ELBO as
+
+LELBO(φ) = ℓφ (Yo, X, A) KL [qφ(A) p(A)] , (5)
+
+where ℓφ (Yo, X, A) Eqφ(A) log pθ(Yo | X, A) is the expected log likelihood (ELL), i.e. the expectation of the conditional likelihood over the approximate posterior, and KL [qφ(A) p(A)] is the KL divergence between the approximate posterior and the prior. The ELBO when using the Concrete relaxations under a more numerically stable parameterization (see the supplement for details) is given by
+
+LELBO(φ) = Egφ,τ (B)
+
+log pθ(Yo | X, σ(B)) log gφ,τ(B)
+
+gφ,τ(Bij) = Logistic Bij | log λij
+
+, fτo(Bij) = Logistic Bij | log λo ij τo , 1
+
+σ(B) computes the entrywise logistic sigmoid function over B; Logistic(B | µ, s) denotes a Logistic distribution with location µ and scale s and the distributions gφ,τ(B) and fτo(B) factorize over the entries of B. The expectation Egφ,τ (B) is estimated using S samples from the re-parameterized posterior, which can be obtained using eq. 9 below. Estimation of the variational parameters φ is done via gradient-based optimization of the ELBO with the gradients obtained by automatic differentiation.
+
+3.3 Predictions
+
+The posterior predictive distribution of the latent labels, given our factorized assumption of the conditional likelihood in eq. 2, can be obtained as
+
+p(Yu | Yo, X) = X
+
+A pθ(Yu | X, A)p(A | Yo, X) 1
+
+s=1 pθ(Yu|X, A(s)), (8)
+
+where A(s) is a sample from the posterior qφ(A), S is the total number of samples and pθ(Yu | X, A) is the GCN-likelihood given in eq. 2. These samples can be obtained as:
+
+U Uniform(0, 1), A(s) ij = σ log λij + log U log(1 U)
+
+where, as before, {λij} are the estimated parameters of the posterior and τ is the posterior temperature.
+
+3.4 Computational complexity
+
+We require to compute O(N 2) individual KL divergences, which can be trivially parallelized. While for a discrete posterior these individual KL terms can be computed exactly (as shown in the supplement), for the continuous relaxation we need to resort to MC estimation over S samples. Aggregation over samples can also be parallelized straightforwardly. Computing the ELL using a 2-layer GCN as in eq. 1 requires O(NDQ + S(NQC + N 2Q + N 2C)) for the continuous case. However, in the
+
+discrete case it only requires doing a forward pass over the standard GCN architecture S times, hence being linear in the number of edges, i.e. O(S|E|DQC), where |E| is the expected number of edges sampled from the posterior, assuming sparse-dense matrix multiplication is exploited. In order to reduce the number of parameters and allow for mini-batch training, our approach can be combined with other methods such as cluster-GCN [8]. We present an example of this as well as more details of our method s computational complexity in the supplement.
+
+4 Experiments
+
+In this section we describe the experiments carried out to evaluate our method, which we will refer to as variational graph convolutional network (VGCN)2. We will focus on its relaxed version when using the free parameterization with binary Concrete prior and posterior distributions, which we found to be much more stable during training than when using the discrete version and outperformed the low-rank parameterization under latent-dimensionality constraints (see the supplement for details). We will start by analyzing the scenario when no input graph is given and will refer to this as the no-graph case. This is motivated by the fact that in many practical applications graphs are created in an ad hoc basis based on side information or node features [17]. Then we present results on the robustness of the algorithm when there is an input graph associated with the given dataset and such a graph is subjected to adversarial perturbations. We refer to this scenario as the adversarial setting. We conclude the section with an analysis of the estimated posterior distribution and by showcasing the performance of our method when using the ground truth (unperturbed) graphs.
+
+4.1 Experimental set-up
+
+Datasets. We use two citation-network datasets (CORA and CITESEER) and an additional graph of political blogs (POLBLOGS). In the citation networks the nodes represent documents and their links refer to citations between documents. We construct an undirected graph based on these citation links so as to obtain a binary adjacency matrix. Each document is characterized by a set of features, which are either bag-of-words (BOW) or term frequency-inverse document frequency (TF-IDF) for CORA and CITESEER, respectively. The class for each document is given by their subject and our goal is to predict this for a subset of unlabeled documents. The POLBLOGS dataset is a network of political blogs ﬁrst introduced in [1]. For our experiments, we use the dataset as published in [4]. Nodes represent blogs and two nodes are connected if a blog links to another from anywhere on the landing page. Each node is labeled as one of two classes based on the blog s political afﬁliation (conservative vs liberal). No node features are available and so we use an identity matrix as is common practice. Details of these datasets are given in the supplement.
+
+Training details. For the citation networks we used a similar setting to that in [44] where 20 labeled examples per class are used for training, 1,000 examples are used for testing and the rest are used as unlabeled data. We are very much aware of the potential difﬁculties when using ﬁxed training datasets for evaluation in machine learning, in general, and in particular in graph neural networks [38]. However, we believe our experiments introduce enough additional randomization so that the results can be considered as reliable. Firstly, we adopt the set-up in the recently proposed work of [13], where the original splits are augmented so as to include 50% of the validation set. Furthermore, in the no-graph case, we generate 10 different versions of each dataset and also construct K-NNGs using k = {10, 20} and the cosine and Minkowski distances. In the adversarial setting, also using the augmented datasets, we explore 7 different noise-level aggregations and replicate each experiment 10 times. To alleviate the phenomenon of the variational posterior collapsing to the prior and thereby failing to learn latent representations that explain the data [6, 11], we dampen the effect of the KL regularization term in the ELBO by scaling via a parameter β < 1 [18, 3]. This and other hyper-parameters were tuned using cross-validation, see the supplement for details.
+
+Baselines and performance metrics. We compare against standard GCN [25], sample-andaggregate3 [GRAPHSAGE, 15] and graph attention networks [GATs, 40], which are all competitive graph neural network algorithms that assume a noise-free input graph is given. Additionally, we benchmark our algorithm against the learning discrete structures (LDS) framework of [13] which, like ours, attempts to learn a graph generative model for GCNs (see 1.1 for more details). We
+
+2Code available at https://github.com/ebonilla/VGCN. 3sample-and-aggregate (GRAPHSAGE) has been shortened to SAGE in the ﬁgures.
+
+VGCNEGCN GGP LDS GCN SAGE GAT METHOD
+
+TEST ACCURACY
+
+VGCNEGCN GGP LDS GCN SAGE GAT METHOD
+
+TEST ACCURACY
+
+Figure 1: Test accuracy for the no-graph case on CITESEER (left) and CORA (right) across ten replications for our method (VGCN) and competing algorithms. The ﬁrst three methods are Bayesian, while the others are not.
+
+consider other Bayesian approaches to GCN, in particular, the work of [46] which herein we refer to as ensemble graph convolutional network (EGCN) and the graph Gaussian process (GGP) approach of [46]. Finally, in the adversarial case we compare against robust GCN (RGCN) of [48] that extends GCN for robustness to adversarial attacks. Overall, we believe this set of 7 benchmarks provides state-of-the-art competing algorithms that show a realistic and up-to-date evaluation of the beneﬁts of our approach. In terms of performance metrics, throughout our experiments we use the test accuracy as given by the proportion of correctly classiﬁed test examples and use the validation accuracy for model selection on all methods. More details of the experimental set-up are given in the supplement.
+
+4.2 Results in the no-graph case
+
+Here we present the performance of our proposed method (VGCN) and the baselines when we do not use the graph that is associated with the corresponding citations network. In this case we build a K-NNG and use it to construct a prior distribution (as described in 2.2) for the Bayesian methods (VGCN, EGCN, GGP) or directly for the non-Bayesian algorithms (LDS, GCN, GRAPHSAGE, GAT). We see that on CITESEER (left of ﬁg. 1) our algorithm outperforms both Bayesian and non-Bayesian methods, with the Bayesian GGP approach of [46] providing the lowest test accuracy. Although there is no clear distinction of Bayesian vs non-Bayesian methods, these results are not incredibly surprising as the non-Bayesian methods optimize the cross-entropy error directly.
+
+The beneﬁts of our approach are less pronounced on CORA as seen on the right of ﬁg. 1, while we still see a marginal improvement over the other baselines. We attribute these differences between the datasets to the types of features used, BOW vs TF-IDF. Overall we can conclude that our method does manage to discover new graph parameterizations that improve performance even over methods that were speciﬁcally designed to do so, such as the LDS algorithm of [13]. We also note that, as reported in [13], a dense GCN that does not use the graph (corresponding to a multi-layer Perceptron) achieves test accuracies of 58.4% and 59.1% on CITESEER and CORA respectively.
+
+4.3 Results in the adversarial setting
+
+We consider the robustness of VGCN and the baselines in the adversarial setting where the ground truth graph has been corrupted via the removal or addition of edges. Speciﬁcally, we consider the graph poisoning setting as outlined in [4] where the graph is poisoned before model training. We limit our study on general attacks where the attacker uses an unsupervised approach to perturb network structure and is not targeted to a classiﬁcation task. In [4], it was shown that poisoning the network structure reduces performance on downstream tasks and transfers across to graph convolutional methods. These graph poisoning attacks are the easiest for an attacker to deploy in practice.
+
+We applied graph poisoning on all 3 of our datasets removing 2,000, 1,000, and 500 edges (denoted using negative values in the ﬁgures) and also adding 500, 1000, 2,000, and 5,000 edges. We generated 10 attacked graphs for each of these settings. We note that removing 5,000 edges is not actually possible on CITESEER hence we do not consider this setting. We show results for the extreme cases -2,000, 2,000, and 5,000 here and for all settings in the supplement.
+
+-2000 2000 5000 REMOVED/ADDED EDGES
+
+TEST ACCURACY
+
+VGCN EGCN GGP LDS GCN SAGE GAT RGCN
+
+-2000 2000 5000 REMOVED/ADDED EDGES
+
+TEST ACCURACY
+
+VGCN EGCN GGP LDS GCN SAGE GAT RGCN
+
+-2000 2000 5000 REMOVED/ADDED EDGES
+
+TEST ACCURACY
+
+VGCN EGCN GGP LDS GCN SAGE GAT RGCN
+
+Figure 2: Test accuracy for the adversarial setting on attributed graphs CITESEER (left) and CORA (middle) and featureless graph POLBLOGS (right) when removing (negative values) or adding (positive values) edges. Our method is denoted by VGCN.
+
+VGCNEGCN GGP LDS
+
+RGCNGCN GAT
+
+TEST ACCURACY
+
+VGCNEGCN GGP LDS
+
+RGCNGCN GAT
+
+TEST ACCURACY
+
+VGCNEGCN GGP LDS
+
+RGCNGCN GAT
+
+TEST ACCURACY
+
+Figure 3: From left to right: Test accuracy for ground-truth graphs on CITESEER, CORA and POLBLOGS across ten replications for our method (VGCN) and competing algorithms.
+
+Citation Networks: Figure 2 (left and middle) shows results for attacked graphs with node features, namely the two citation networks. We see that all methods perform well in the -2000 setting where the graphs are missing edges but all remaining edges are uncorrupted. The Bayesian methods VGCN and EGCN have an advantage over the others on CITESEER but the algorithms performance is more leveled up on CORA. We note that performance for all methods degrades when false edges are added to the graphs. VGCN is the most robust especially in the extreme case of adding 5000 edges, effectively doubling the total number of edges in the graphs for both datasets. VGCN outperforms RGCN, which was speciﬁcally designed for these types of problems, especially in the cases of adding edges. Lastly, we note that variance for VGCN is lower across all graphs and datasets.
+
+Featureless Graphs: Finally, we evaluate the performance of all methods on a graph without node features. Figure 2 (right) shows results for the POLBLOGS network where node features are not available. All methods perform competitively across all attacked graph settings. Surprisingly, methods such as GRAPHSAGE and graph attention network (GAT) show superior performance for the -2000 setting but have very high variance at the 5000 regime. RGCN performs best when removing edges but does poorly when adding edges due to its heavy reliance on the similarity of node features.
+
+While the Bayesian methods, VGCN, EGCN, and GGP are the most robust on this dataset, LDS is the worst performer across all graphs. One possible explanation for this is that the lack of node features negatively affects methods that optimize the graph structure as there may not be enough information in the training data and the graph structure alone to optimize the models with higher learning capacities, i.e., more parameters. Furthermore, we note that since the ground truth graph has approximately 16,000 edges, the 5000 fake edges are only an additional 30% as compared to nearly doubling of the number of edges for the citation networks. For higher levels of noise, Bayesian methods might demonstrate higher levels of robustness.
+
+4.4 Performance on ground-truth graphs and qualitative analysis
+
+Performance on ground-truth graphs. Figure 3 shows the results for the ground-truth (unperturbed) graphs, where we see that VGCN can provide state-of-the-art performance, indicating that it can ﬁnd better conﬁgurations even for those graphs that are believed to be most beneﬁcial for the semi-supervised node classiﬁcation task.
+
+0.4 0.5 0.6 0
+
+Figure 4: Left: Histogram of limit posterior probabilities of a link being turned on computed as the zero-temperature limit of the ﬁnal variational posterior distributions over each adjacency entry (see text for details), using the CITESEER dataset under the no-graph scenario. Middle: A community in the original graph from the adversarial CITESEER experiment with node labels distinguished by colors and added edges denoted by red dashes. Right: Learned graph with edge opacity proportional to limit posterior probabilities. Added edges with probability greater than 1/2 are highlighted red.
+
+Limit posterior probabilities. Here we analyze what our model has learned and how different the resulting posterior is with respect to the prior and its initialization during optimization. Interpreting Concrete distributions can be cumbersome so instead we use their zero-temperature property as presented in [28]. More speciﬁcally, in the zero-temperature limit, one can obtain the corresponding Bernoulli parameters of their discrete counterpart using p(limτ 0Aij = 1) = λij/(λij + 1). We refer to these probabilities as the limit posterior probabilities. Figure 4 (left) shows a histogram of these limit probabilities on a typical run of our model in the no-graph case for the CITESEER dataset. As the majority of the links are close to zero, ﬁg. 4 (left) only shows those probabilities that changed signiﬁcantly with respect to the prior (deﬁned as their absolute difference being greater than 0.02). Hence, we see that in effect our algorithm manages to both decrease and increase these initial probabilities, providing evidence that it has the capacity to turn links on/off in the original graph. More precisely, the number of links with a signiﬁcant change in their probabilities of being turned on was 3046. We believe this is indeed a signiﬁcant amount, considering that the k-nearest neighbor graph had around 33,000 links and that the true CITESEER graph has around 4600 edges.
+
+Learned graphs. We illustrate the types of graphs learned by our approach by using an example from the adversarial setting experiment on CITESEER when adding edges, where our approach signiﬁcantly outperformed the competing baselines. Since showing the entire graph would be unintelligible, we enumerate communities (subgraphs that are internally densely connected) that contain a good balance of node labels. In particular, we use label propagation [49] to detect the largest communities and draw a graph for each. We show an example subgraph in ﬁg. 4 (middle and right). On the middle we denote the edges from the original graph in solid lines and the added edges in dashed red lines. On the right is the corresponding complete graph with edge opacity proportional to their limit posterior probabilities. Generally speaking, the posterior probabilities of the original edges can be expected to remain largely the same or in some cases, either ampliﬁed or attenuated to improve downstream classiﬁcation accuracy. More interestingly, we see that, with few exceptions (highlighted in red), the posterior probabilities of the added edges are attenuated. We show more example subgraphs in the supplement.
+
+5 Conclusion & discussion
+
+We have presented variational graph convolutional networks (VGCNs) for semi-supervised classiﬁcation, a method that generalizes the capabilities of GCNs by making them applicable in the absence of graph data and more robust to adversarial attacks. VGCN considers prior distributions over the graph along with a GCN likelihood in a joint probabilistic model and infers a graph posterior exploiting Concrete distributions. We have showcased the performance of our method on the above problems and using the ground-truth graphs. Our method can be extended beyond GCNs to use other graph neural network architectures as long as the graph is represented by an adjacency matrix and that parameter estimation in the original method can be combined easily with variational inference.
+
+Broader Impact
+
+There exist numerous useful applications for graph-CNNs including e-commerce product recommendations [41], online social network recommendations [45], drug discovery [27, 32, 14], computational pharmacology [50], disease understanding [39], bioinformatics [12], ﬁnance [16], anti-money laundering [42], online hate speech classiﬁcation [36], and understanding online fake news propagation [30].
+
+Of the above applications, several can beneﬁt from VGCN over existing graph-CNNs. Any application where there is incentive for bad actors to poison the data in order to (a) hide their activities, e.g., online hate speech, (b) control the activities of others, e.g., trick consumers into purchasing unreliable or expensive products, or (c) promote misinformation, e.g., fake news, stand to beneﬁt from VGCN s ability to deal with adversarial attacks.
+
+Furthermore, VGCN is directly applicable to non-graph domains via the ad hoc construction of graphs hence the beneﬁts of graph-CNNs can be brought into domains where data is not inherently graph-structured. As we have discussed earlier, such ad hoc graph creation results in noisy graphs requiring the use of principled structure modeling for training useful predictive models.
+
+Just like any machine learning algorithm can be used for good it can also be used for harm. Graph CNNs and our method VGCN are not immune to such misuse. For example, understanding how VGCN deals with adversarial attacks can be used by an adversarial agent to create more robust attacks and subvert attempts at detection. Currently, we have no solution for such a general problem but we understand that this needs to be addressed in future work.
+
+Overall, we believe that our work is beneﬁcial to society because of the many important applications that stand to beneﬁt from VGCN s ability to handle noise in the graph structure.
+
+Acknowledgments and Disclosure of Funding
+
+We thank Harrison Nguyen for his contribution to an earlier version of this paper presented at Neur IPS 2019 s Graph Representation Learning (GRL) workshop. LT is supported by an Australian Government Research Training Program (RTP) Scholarship and a CSIRO Data61 Postgraduate Scholarship. This work was conducted in partnership with the Defence Science and Technology Group, through the Next Generation Technologies Program.
+
+[1] Adamic, L. A. and Glance, N. (2005). The political blogosphere and the 2004 us election: divided they blog. In Proceedings of the 3rd international workshop on Link discovery, pages 36 43.
+
+[2] Airoldi, E. M., Blei, D. M., Fienberg, S. E., and Xing, E. P. (2008). Mixed membership stochastic blockmodels. Journal of Machine Learning Research, 9(Sep):1981 2014.
+
+[3] Alemi, A., Poole, B., Fischer, I., Dillon, J., Saurous, R. A., and Murphy, K. (2018). Fixing a broken ELBO. In International Conference on Machine Learning, pages 159 168.
+
+[4] Bojchevski, A. and Günnemann, S. (2019). Adversarial attacks on node embeddings via graph poisoning. In International Conference on Machine Learning.
+
+[5] Boldi, P., Bonchi, F., Gionis, A., and Tassa, T. (2012). Injecting uncertainty in graphs for identity obfuscation. Proceedings of the VLDB Endowment, 5(11):1376 1387.
+
+[6] Bowman, S., Vilnis, L., Vinyals, O., Dai, A., Jozefowicz, R., and Bengio, S. (2016). Generating sentences from a continuous space. In Proceedings of The 20th SIGNLL Conference on Computational Natural Language Learning, pages 10 21.
+
+[7] Bruna, J., Zaremba, W., Szlam, A., and Lecun, Y. (2014). Spectral networks and locally connected networks on graphs. In International Conference on Learning Representations.
+
+[8] Chiang, W.-L., Liu, X., Si, S., Li, Y., Bengio, S., and Hsieh, C.-J. (2019). Cluster-GCN: An efﬁcient algorithm for training deep and large graph convolutional networks. In Proceedings of
+
+the 25th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining, KDD 19, page 257 266, New York, NY, USA. Association for Computing Machinery.
+
+[9] Dallachiesa, M., Aggarwal, C., and Palpanas, T. (2014). Node classiﬁcation in uncertain graphs. In International Conference on Scientiﬁc and Statistical Database Management. ACM.
+
+[10] Defferrard, M., Bresson, X., and Vandergheynst, P. (2016). Convolutional Neural Networks on Graphs with Fast Localized Spectral Filtering. In Advances in Neural Information Processing Systems, pages 3844 3852.
+
+[11] Dieng, A. B., Kim, Y., Rush, A. M., and Blei, D. M. (2019). Avoiding latent variable collapse with generative skip models. In International Conference on Artiﬁcial Intelligence and Statistics, pages 2397 2405.
+
+[12] Fout, A., Byrd, J., Shariat, B., and Ben-Hur, A. (2017). Protein interface prediction using graph convolutional networks. In Advances in Neural Information Processing Systems, pages 6530 6539.
+
+[13] Franceschi, L., Niepert, M., Pontil, M., and He, X. (2019). Learning discrete structures for graph neural networks. In International Conference on Machine Learning.
+
+[14] Gilmer, J., Schoenholz, S. S., Riley, P. F., Vinyals, O., and Dahl, G. E. (2017). Neural message passing for quantum chemistry. In International Conference on Machine Learning, pages 1263 1272. JMLR.org.
+
+[15] Hamilton, W., Ying, Z., and Leskovec, J. (2017). Inductive representation learning on large graphs. In Advances in Neural Information Processing Systems, pages 1024 1034.
+
+[16] Han, X., Ding, R., Wang, L., and Huang, H. (2019). Creditprint: Credit investigation via geographic footprints by deep learning. ar Xiv preprint ar Xiv:1910.08734v1.
+
+[17] Henaff, M., Bruna, J., and Le Cun, Y. (2015). Deep convolutional networks on graph-structured data. ar Xiv preprint ar Xiv:1506.05163.
+
+[18] Higgins, I., Matthey, L., Pal, A., Burgess, C., Glorot, X., Botvinick, M., Mohamed, S., and Lerchner, A. (2017). beta-VAE: Learning basic visual concepts with a constrained variational framework. In International Conference on Learning Representations.
+
+[19] Hu, J., Cheng, R., Huang, Z., Fang, Y., and Luo, S. (2017). On embedding uncertain graphs. In Proceedings of the 2017 ACM on Conference on Information and Knowledge Management, pages 157 166. ACM.
+
+[20] Jang, E., Gu, S., and Poole, B. (2016). Categorical Reparameterization with Gumbel-Softmax. ar Xiv preprint ar Xiv:1611.01144.
+
+[21] Jordan, M. I., Ghahramani, Z., Jaakkola, T. S., and Saul, L. K. (1999). An introduction to variational methods for graphical models. Machine learning, 37(2):183 233.
+
+[22] Kingma, D. P. and Welling, M. (2014). Auto-encoding variational Bayes. In International Conference on Learning Representations.
+
+[23] Kipf, T., Fetaya, E., Wang, K.-C., Welling, M., and Zemel, R. (2018). Neural relational inference for interacting systems. In International Conference on Machine Learning.
+
+[24] Kipf, T. N. and Welling, M. (2016). Variational graph auto-encoders. ar Xiv preprint ar Xiv:1611.07308.
+
+[25] Kipf, T. N. and Welling, M. (2017). Semi-Supervised Classiﬁcation with Graph Convolutional Networks. In International Conference on Learning Representations.
+
+[26] Le Cun, Y., Bottou, L., Bengio, Y., Haffner, P., et al. (1998). Gradient-based learning applied to document recognition. Proceedings of the IEEE, 86(11):2278 2324.
+
+[27] Li, J., Cai, D., and He, X. (2017). Learning graph-level representation for drug discovery. ar Xiv preprint ar Xiv:1709.03741v2.
+
+[28] Maddison, C. J., Mnih, A., and Teh, Y. W. (2017). The Concrete Distribution: A Continuous Relaxation of Discrete Random Variables. In International Conference on Learning Representations.
+
+[29] Monti, F., Boscaini, D., Masci, J., Rodola, E., Svoboda, J., and Bronstein, M. M. (2017). Geometric deep learning on graphs and manifolds using mixture model CNNs. In IEEE Conference on Computer Vision and Pattern Recognition, pages 5115 5124.
+
+[30] Monti, F., Frasca, F., Eynard, D., Mannion, D., and Bronstein, M. M. (2019). Fake news detection on social media using geometric deep learning. Ar Xiv, abs/1902.06673.
+
+[31] Ng, Y. C., Colombo, N., and Silva, R. (2018). Bayesian semi-supervised learning with graph Gaussian processes. In Advances in Neural Information Processing Systems, pages 1683 1694.
+
+[32] Nguyen, T., Le, H., Quinn, T. P., Le, T., and Venkatesh, S. (2020). Predicting drug target binding afﬁnity with graph neural networks. bio Rxiv.
+
+[33] Ranganath, R., Gerrish, S., and Blei, D. M. (2014). Black box variational inference. In Artiﬁcial Intelligence and Statistics.
+
+[34] Ranganath, R., Tran, D., and Blei, D. (2016). Hierarchical variational models. In International Conference on Machine Learning, pages 324 333.
+
+[35] Rezende, D. J., Mohamed, S., and Wierstra, D. (2014). Stochastic backpropagation and approximate inference in deep generative models. In International Conference on Machine Learning.
+
+[36] Ribeiro, M. H., Calais, P. H., Santos, Y. A., Almeida, V. A. F., and Meira, W. (2018). Characterizing and detecting hateful users on twitter. In ICWSM.
+
+[37] Seshadhri, C., Sharma, A., Stolman, A., and Goel, A. (2020). The impossibility of low-rank representations for triangle-rich complex networks. Proceedings of the National Academy of Sciences, 117(11):5631 5637.
+
+[38] Shchur, O., Mumme, M., Bojchevski, A., and Günnemann, S. (2018). Pitfalls of graph neural network evaluation. ar Xiv preprint ar Xiv:1811.05868.
+
+[39] Sügis, E., Dauvillier, J., Leontjeva, A., Adler, P., Hindie, V., Moncion, T., Collura, V., Daudin, R., Loe-Mie, Y., Herault, Y., Lambert, J.-C., Hermjakob, H., Pupko, T., Rain, J.-C., Xenarios, I., Vilo, J., Simonneau, M., and Peterson, H. (2019). Hena, heterogeneous network-based data set for alzheimer s disease. Scientiﬁc Data, 6(1):151.
+
+[40] Veliˇckovi c, P., Cucurull, G., Casanova, A., Romero, A., Liò, P., and Bengio, Y. (2018). Graph Attention Networks. In International Conference on Learning Representations.
+
+[41] Wang, X., Salim, F. D., Ren, Y., and Koniusz, P. (2020). Relation embedding for personalised translation-based poi recommendation. In Lauw, H. W., Wong, R. C.-W., Ntoulas, A., Lim, E.-P., Ng, S.-K., and Pan, S. J., editors, Advances in Knowledge Discovery and Data Mining, pages 53 64, Cham. Springer International Publishing.
+
+[42] Weber, M., Chen, J., Suzumura, T., Pareja, A., Ma, T., Kanezashi, H., Kaler, T., Leiserson, C. E., and Schardl, T. B. (2018). Scalable graph learning for anti-money laundering: A ﬁrst look. Co RR, abs/1812.00076.
+
+[43] Wu, Z., Pan, S., Chen, F., Long, G., Zhang, C., and Yu, P. S. (2019). A comprehensive survey on graph neural networks. ar Xiv preprint ar Xiv:1901.00596.
+
+[44] Yang, Z., Cohen, W. W., and Salakhutdinov, R. (2016). Revisiting semi-supervised learning with graph embeddings. In International Conference on Machine Learning.
+
+[45] Ying, R., He, R., Chen, K., Eksombatchai, P., Hamilton, W. L., and Leskovec, J. (2018). Graph convolutional neural networks for web-scale recommender systems. In Proceedings of the 24th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining, KDD 18, page 974 983, New York, NY, USA. Association for Computing Machinery.
+
+[46] Zhang, Y., Pal, S., Coates, M., and Üstebay, D. (2019). Bayesian graph convolutional neural networks for semi-supervised classiﬁcation. In AAAI Conference on Artiﬁcial Intelligence.
+
+[47] Zhou, J., Cui, G., Zhang, Z., Yang, C., Liu, Z., and Sun, M. (2018). Graph neural networks: A review of methods and applications. ar Xiv preprint ar Xiv:1812.08434.
+
+[48] Zhu, D., Zhang, Z., Cui, P., and Zhu, W. (2019). Robust graph convolutional networks against adversarial attacks. In Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery & Data Mining, KDD 19, page 1399 1407, New York, NY, USA. Association for Computing Machinery.
+
+[49] Zhu, X. and Ghahramani, Z. (2003). Learning from labeled and unlabeled data with label propagation. Technical Report CMU-CALD-02-106, Carnegie Mellon University.
+
+[50] Zitnik, M., Agrawal, M., and Leskovec, J. (2018). Modeling polypharmacy side effects with graph convolutional networks. Bioinformatics, 34(13):457 466.
+

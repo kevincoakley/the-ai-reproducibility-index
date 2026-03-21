@@ -1,0 +1,328 @@
+# 338.pdf
+
+Kernelized Bayesian Transfer Learning
+
+Mehmet G onen
+
+mehmet.gonen@sagebase.org Sage Bionetworks Seattle, WA 98109, USA
+
+Adam A. Margolin
+
+adam.margolin@sagebase.org Sage Bionetworks Seattle, WA 98109, USA
+
+Transfer learning considers related but distinct tasks deﬁned on heterogenous domains and tries to transfer knowledge between these tasks to improve generalization performance. It is particularly useful when we do not have sufﬁcient amount of labeled training data in some tasks, which may be very costly, laborious, or even infeasible to obtain. Instead, learning the tasks jointly enables us to effectively increase the amount of labeled training data. In this paper, we formulate a kernelized Bayesian transfer learning framework that is a principled combination of kernel-based dimensionality reduction models with task-speciﬁc projection matrices to ﬁnd a shared subspace and a coupled classiﬁcation model for all of the tasks in this subspace. Our two main contributions are: (i) two novel probabilistic models for binary and multiclass classiﬁcation, and (ii) very efﬁcient variational approximation procedures for these models. We illustrate the generalization performance of our algorithms on two different applications. In computer vision experiments, our method outperforms the state-of-the-art algorithms on nine out of 12 benchmark supervised domain adaptation experiments deﬁned on two object recognition data sets. In cancer biology experiments, we use our algorithm to predict mutation status of important cancer genes from gene expression proﬁles using two distinct cancer populations, namely, patient-derived primary tumor data and in-vitro-derived cancer cell line data. We show that we can increase our generalization performance on primary tumors using cell lines as an auxiliary data source.
+
+1 Introduction In many real-life applications, obtaining sufﬁcient amount of labeled training data to have a reliable predictor may be very costly, laborious, or even infeasible. Instead, we can make use of labeled training data available from related tasks to increase our generalization performance. Transfer learning (also known as domain adaptation or cross-domain learning)
+
+This study was ﬁnancially supported by the Integrative Cancer Biology Program of the National Cancer Institute (grant no 1U54CA149237). Present address: Department of Biomedical Engineering, Oregon Health & Science University, Portland, OR 97239, USA. Copyright c 2014, Association for the Advancement of Artiﬁcial Intelligence (www.aaai.org). All rights reserved.
+
+aims to transfer knowledge between related tasks deﬁned on heterogenous domains (Pan and Yang 2010). Heterogeneity may be due to different feature representations or data distributions over the same set of features. This setup is signiﬁcantly different from multitask learning where we are given tasks with data points from the same feature representation (Caruana 1997; Argyriou, Evgeniou, and Pontil 2008). Transfer learning algorithms are well-suited for natural language processing, computer vision, and computational biology applications due to their inherent suitability for knowledge transfer. For example, text collections from different languages, image collections from different types of recording devices, or biospecimen collections from different tissue types are natural candidates for transfer learning.
+
+1.1 Related Work Blitzer, Mc Donald, and Pereira (2006) ﬁnd correspondences among features from different tasks and learn a shared feature space using these correspondences. Daum e III (2007) replicates input features to produce shared and domainspeciﬁc features, which are jointly fed into a supervised method to perform domain adaptation implicitly. Jiang et al. (2008) formulate a support vector machine (SVM; Vapnik 1998) model that uses support vectors of the source domain to improve the generalization performance on the target domain. Duan et al. (2009; 2010) learn a cross-domain kernel function and an SVM model by jointly minimizing the structural risk of the classiﬁer and the mismatch between data distributions of the two domains. Bergamo and Torresani (2010) exploit strongly-labeled target domain data to improve labeling of weakly-labeled source domain hence to improve knowledge transfer between the two domains using a transductive SVM model. Dai et al. (2009) use a risk minimization framework that couples two Markov chains deﬁned on labels and features of the source and target domains with different feature representations. Hoffman et al. (2013) learn a linear transformation to map target domain data points into the source domain and a multiclass classiﬁer in the source domain jointly using a coupled optimization problem. Gopalan, Li, and Chellappa (2011) propose a manifold learning approach that maps labeled data from source domain and unlabeled data from target domain on the Grassmann manifold to learn a classiﬁer there. Gong et al. (2012)
+
+Proceedings of the Twenty-Eighth AAAI Conference on Artificial Intelligence
+
+formulate a geodesic ﬂow kernel to directly exploit intrinsic structures of computer vision data sets when transferring knowledge between the domains. Ben-David et al. (2007) learn a shared subspace by maximizing the margin on the labeled source domain data and minimizing the distance between the data distributions of the two domains. Argyriou, Maurer, and Pontil (2008) divide image classiﬁcation tasks into groups and learn a shared subspace for each group to transfer knowledge. Saenko et al. (2010) learn a nonlinear transformation to ﬁnd a shared subspace by mapping two data points from different domains as close as possible if they are from the same class and as distant as possible otherwise. Kulis, Saenko, and Darrell (2011) generalize the same idea to the asymmetric setting (i.e., different feature representations). Pan et al. (2011) ﬁnd low-dimensional latent representations for data points from different domains in a shared subspace by minimizing the maximum mean discrepancy between domains and maximizing the dependence between labels and latent features. Bahadori, Liu, and Zhang (2011) give a transductive large-margin optimization algorithm that projects data points from the source and target domains into a shared subspace by minimizing reconstruction and prediction losses jointly. Duan, Xu, and Tsang (2012) map data points from different domains into a shared subspace using separate projection matrices and augment the projected data points with original features before feeding them into a supervised learning algorithm such as an SVM. Han, Liao, and Carin (2012) formulate a probabilistic model that generates the original features of heterogeneous domains from their latent representations in a shared subspace and learns a joint probit classiﬁer in this subspace.
+
+1.2 Our Contribution
+
+Previous methods have been proposed for transfer learning, but none of them offers a fully Bayesian solution to domain adaptation on heterogenous domains in a discriminative setting. In this paper, we choose to ﬁnd a shared subspace between the tasks using task-speciﬁc kernel-based dimensionality reduction models (Sch olkopf and Smola 2002; Shawe-Taylor and Cristianini 2004) and to learn a coupled linear classiﬁer in this subspace by combining these two steps with a fully Bayesian framework. Our formulation shares some similarities:
+
+(i) with Kulis, Saenko, and Darrell (2011) and Pan et al. (2011) due to the shared subspace between domains,
+
+(ii) with Hoffman et al. (2013) due to the coupled classiﬁer,
+
+(iii) with Bahadori, Liu, and Zhang (2011), Duan, Xu, and Tsang (2012), and Han, Liao, and Carin (2012) due to both parts.
+
+We discuss the differences between our method and these methods in Section 2.5 after giving a detailed description of our method, which can also be interpreted as the generalization of the relevance vector machine (RVM; Tipping 2001) to transfer learning setup.
+
+D1 N1 R 1 1
+
+Figure 1: Flowchart of kernelized transfer learning for binary classiﬁcation.
+
+1.3 Preliminaries and Notation We assume that there are T related binary classiﬁcation tasks but their data points come from heterogeneous domains, namely, X1, X2, . . . , XT . For each task, we are given an independent and identically distributed sample Xt = {xt,i 2 Xt}i2It and a label vector yt = {yt,i 2 { 1, +1}}i2It, where It gives the indices of data points in task t. There is a task-speciﬁc kernel function for each task to deﬁne similarities between the data points, i.e., kt : Xt Xt ! R, which is used to calculate the corresponding kernel matrix Kt = {kt(xt,i, xt,j)}i2It,j2It. Figure 1 illustrates the method we propose to learn a conjoint model across the tasks; it is composed of two main parts: (i) projecting data points from different tasks into a shared subspace using a separate kernel-based dimensionality reduction model for each task and (ii) performing coupled binary classiﬁcation in this subspace using a common set of classiﬁcation parameters. We ﬁrst brieﬂy explain these two parts and introduce the notation used. We ﬁrst perform feature extraction using the input kernel matrices {Kt 2 RNt Nt}T t=1 and the task-speciﬁc projection matrices {At 2 RNt R}T t=1, where Nt is the number of data points in task t and R is the subspace dimensionality. After the projection, we obtain the hidden representations of data points in the shared subspace, i.e., {Ht = A> t Kt}T t=1. Using a kernel-based formulation has two main implications: (i) We can apply our method to tasks with very high dimensional representations. (ii) We can learn better subspaces using nonlinear or domain-speciﬁc kernel functions. The coupled classiﬁcation part calculates the predicted outputs {f t = H> t w +1b}T t=1 in the shared subspace using the same set of classiﬁcation parameters {b 2 R, w 2 RR}. These outputs are mapped to labels by looking at their signs.
+
+2 Kernelized Bayesian Transfer Learning We formulate a probabilistic model, called kernelized Bayesian transfer learning (KBTL), for the method described earlier. We can derive a very efﬁcient inference algorithm using variational approximation because our method combines the kernel-based dimensionality reduction and coupled binary classiﬁcation parts with a fully conjugate probabilistic model. Figure 2 gives the graphical model of KBTL with hyperparameters, priors, latent variables, and model parameters. As described earlier, the main idea can be summarized as:
+
+Figure 2: Graphical model of kernelized Bayesian transfer learning for binary classiﬁcation.
+
+(i) to ﬁnd hidden representations for the data points of all tasks by mapping them into a shared subspace with the help of kernel matrices and task-speciﬁc projection matrices and (ii) to perform coupled binary classiﬁcation in this subspace using a common set of classiﬁcation parameters. There are some additions to the notation described earlier: The Nt R matrix of priors for the entries of the taskspeciﬁc projection matrix At is denoted by t. The R 1 vector of priors for the classiﬁcation parameters w is denoted by . The prior for the bias parameter b is denoted by γ. For these three priors, there are three sets of hyperparameters, namely, { λ, βλ}, { , β }, and { γ, βγ}. The standard deviation for the hidden representations is given as σh. As short-hand notations, the hyper-parameters are denoted by = { , β , γ, βγ, λ, βλ, σh, }, the priors by = {γ, , { t}T t=1}, and the latent variables and model parameters by = {b, w, {f t, At, Ht}T t=1}. Dependence on is omitted for clarity throughout the manuscript. The distributional assumptions of the kernel-based dimensionality reduction part are deﬁned as
+
+λi t,s G(λi t,s; λ, βλ) 8(t, i, s)
+
+ai t,s|λi t,s N(ai t,s; 0, (λi t,s) 1) 8(t, i, s)
+
+hs t,i|at,s, kt,i N(hs t,i; a> t,skt,i, σ2 h) 8(t, s, i),
+
+where the superscript indexes the rows and the subscript indexes the columns. N( ; µ, ) represents the normal distribution with the mean vector µ and the covariance matrix . G( ; , β) denotes the gamma distribution with the shape parameter and the scale parameter β. The coupled binary classiﬁcation part has the following distributional assumptions:
+
+γ G(γ; γ, βγ)
+
+b|γ N(b; 0, γ 1) s G( s; , β ) 8s
+
+ws| s N(ws; 0, 1 s ) 8s
+
+ft,i|b, w, ht,i N(ft,i; w>ht,i + b, 1) 8(t, i) yt,i|ft,i δ(ft,iyt,i > ) 8(t, i),
+
+where the predicted outputs {f t}T t=1, similar to the discriminant outputs in SVMs, are introduced to make the inference procedures efﬁcient (Albert and Chib 1993). The nonnegative margin parameter is introduced to resolve the scaling ambiguity and to place a low-density region between
+
+two classes, similar to the margin idea in SVMs, which is generally used for semi-supervised learning (Lawrence and Jordan 2005). δ( ) represents the Kronecker delta function that returns 1 if its argument is true and 0 otherwise.
+
+2.1 Inference Using Variational Bayes To obtain an efﬁcient inference mechanism, we formulate a deterministic variational approximation instead of a Gibbs sampling approach, which is computationally expensive (Gelfand and Smith 1990). The variational methods use a lower bound on the marginal likelihood using an ensemble of factored posteriors to ﬁnd the joint parameter distribution (Beal 2003). We can write the factorable ensemble approximation of the required posterior as
+
+p( , |{Kt, yt}T t=1) q( , ) =
+
+q( t)q(At)q(Ht) q(γ)q( )q(b, w)
+
+and deﬁne each factor in the ensemble just like its full conditional distribution:
+
+s=1 G(λi t,s; (λi t,s), β(λi t,s))
+
+s=1 N(at,s; µ(at,s), (at,s))
+
+i2It N(ht,i; µ(ht,i), (ht,i))
+
+q(γ) = G(γ; (γ), β(γ))
+
+s=1 G( s; ( s), β( s))
+
+q(b, w) = N b w
+
+& ; µ(b, w), (b, w)
+
+i2It T N(ft,i; µ(ft,i), (ft,i), (ft,i)),
+
+where ( ), β( ), µ( ), and ( ) denote the shape parameter, the scale parameter, the mean vector, and the covariance matrix for their arguments, respectively. T N( ; µ, , ( )) denotes the truncated normal distribution with the mean vector µ, the covariance matrix , and the truncation rule ( ) such that T N( ; µ, , ( )) / N( ; µ, ) if ( ) is true and T N( ; µ, , ( )) = 0 otherwise. We can bound the marginal likelihood using Jensen s inequality:
+
+log p({yt}T t=1|{Kt}T t=1)
+
+Eq( , ) log p({yt}T t=1, , |{Kt}T t=1)
+
+Eq( , ) log q( , )
+
+and optimize this bound by maximizing with respect to each factor separately until convergence. The approximate posterior distribution of a speciﬁc factor can be found as
+
+q( ) / exp Eq({ , }\ ) log p({yt}T t=1, , |{Kt}T t=1) .
+
+For our proposed model, thanks to the conjugacy, the resulting approximate posterior distribution of each factor follows the same distribution as the corresponding factor.
+
+2.2 Inference Details for Binary Classiﬁcation The approximate posterior distributions of the precision priors can be updated as
+
+(λi t,s) = λ + 1/2
+
+β(λi t,s) = ( 1/βλ + (ai t,s)2 /2 + 1
+
+(γ) = γ + 1/2
+
+β(γ) = ( 1/βγ + b2 /2 + 1
+
+( s) = + 1/2
+
+β( s) = ( 1/β + w2 s /2 + 1,
+
+where hg( )i denotes the posterior expectation as usual, i.e., Eq( )[g( )]. The approximate posterior distributions of the taskspeciﬁc projection matrices can be updated as
+
+(at,s) = ( diag(hλt,si) + Kt K> t /σ2 h + 1
+
+µ(at,s) = (at,s) ( Kt (hs t)> /σ2 h +
+
+and the approximate posterior distribution of the hidden representation for each data point can be updated as
+
+(ht,i) = ( I/σ2 h + ww> + 1
+
+µ(ht,i) = (ht,i) ( A> t kt,i/σ2 h + hft,iihwi hbwi + .
+
+Note that the bias parameter b and the vector of weight parameters w are shared across the tasks. The joint approximate posterior distribution of b and w can be updated as
+
+t=1 1> H> t
+
+t=1 h Hti1 diag(h i) + TP
+
+µ(b, w) = (b, w)
+
+t=1 1>hf ti
+
+t=1 h Htihf ti
+
+where it can be seen that the inference mechanism transfers information between the tasks because they update q(b, w) all together. The approximate posterior distribution of the predicted outputs can be updated as
+
+µ(ft,i) = w> hht,ii + hbi
+
+(ft,i) , ft,iyt,i > ,
+
+where we can fortunately calculate the expectation of the truncated normal distribution in closed-form.
+
+Figure 3: Graphical model of kernelized Bayesian transfer learning for multiclass classiﬁcation.
+
+2.3 Prediction
+
+We can replace p(At|{Ku, yu}T u=1) with its approximate posterior distribution q(At) and obtain the predictive distribution of the hidden representation ht,? for a new data point xt,? as
+
+p(ht,?|kt,?, {Ku, yu}T u=1) =
+
+s=1 N(hs t,?; µ(at,s)>kt,?, σ2 h + k> t,? (at,s)kt,?).
+
+The predictive distribution of the predicted output ft,? can also be found by replacing p(b, w|{Kt, yt}T t=1) with its approximate posterior distribution q(b, w):
+
+p(ft,?|ht,?, {Ku, yu}T u=1) =
+
+N ft,?; µ(b, w)> 1 ht,?
+
+& , 1 + [1 ht,?] (b, w) 1 ht,?
+
+and the predictive distribution of the class label yt,? can be found using the predicted output distribution:
+
+p(yt,? = +1|ft,?, {Ku, yu}T u=1) = Z 1 t,? Φ µ(ft,?)
+
+where Zt,? is the normalization coefﬁcient calculated for the test data point, and Φ( ) is the standardized normal cumulative distribution function.
+
+2.4 Multiclass Classiﬁcation
+
+In multiclass classiﬁcation, we consider classiﬁcation problems with more than two classes (i.e., K > 2). The most straightforward strategy is to train a distinct classiﬁer for each class that separates this particular class from the remaining ones (i.e., one-versus-all classiﬁcation). However, if we use our proposed method in such a setup, we would have different hidden representations for each class. Instead, we choose to learn a shared subspace for all classes and to apply one-versus-all classiﬁcation strategy in this subspace. Figure 3 gives the graphical model of KBTL for multiclass classiﬁcation. There is a shared hidden representation space across the classes but each class has its own set of classiﬁcation parameters {bc 2 R, wc 2 RR} with their corresponding priors.
+
+The distributional assumptions of the coupled classiﬁcation part are modiﬁed as
+
+γc G(γc; γ, βγ) 8c
+
+bc|γc N(bc; 0, γ 1 c ) 8c c,s G( c,s; , β ) 8(c, s)
+
+wc,s| c,s N(wc,s; 0, 1 c,s) 8(c, s)
+
+ft,c,i|bc, wc, ht,i N(ft,c,i; w> c ht,i + bc, 1) 8(t, c, i) yt,c,i|ft,c,i δ(ft,c,iyt,c,i > ) 8(t, c, i).
+
+By modifying the update equations of KBTL for binary classiﬁcation, we can derive the update equations for the approximate posterior distributions of the classiﬁcation parameters and predicted outputs, namely, {q(γc), q( c), q(bc, wc)}K c=1 and {q(f t,c)}T,K t=1,c=1, as
+
+(γc) = γ + 1/2
+
+β(γc) = % 1/βγ + b2 c /2 ( 1
+
+( c,s) = + 1/2
+
+β( c,s) = % 1/β + w2 c,s /2 ( 1
+
+t=1 1> H> t
+
+t=1 h Hti1 diag(h ci) + TP
+
+µ(bc, wc) = (bc, wc)
+
+t=1 1> f t,c
+
+t=1 h Hti f t,c
+
+(ft,c,i) = 1
+
+µ(ft,c,i) = D w> c E hht,ii + hbci
+
+(ft,c,i) , ft,c,iyt,c,i > .
+
+The covariance update equation for the approximate posterior distribution of the hidden representation for each data point can be written as
+
+and the mean update equation can be given as
+
+A> t kt,i/σ2 h +
+
+( hft,c,iihwci hbcwci + !
+
+where we use the classiﬁcation parameters of all classes together. The update equations of the task-speciﬁc projection matrices and their priors remain intact.
+
+2.5 Comparison to Related Work Kulis, Saenko, and Darrell (2011) and Pan et al. (2011) ﬁrst perform dimensionality reduction to ﬁnd a shared subspace and then learn a classiﬁer in this subspace. The dimensionality reduction step has its own target function different from
+
+the one that the classiﬁer in the shared subspace uses. Hence, coupled training of these two steps as we do in our method may improve the overall system performance. Hoffman et al. (2013) map data points from the source domain into the target domain, which requires learning a very large projection matrix for high-dimensional feature representations, which can be avoided by projecting both domains into low-dimensional spaces using, for example, principal component analysis (PCA) at the cost of information loss, whereas our method can work directly with highdimensional feature representations using the kernel trick. Bahadori, Liu, and Zhang (2011) and Duan, Xu, and Tsang (2012) combine dimensionality reduction and classiﬁcation steps by formulating joint optimization problems, which are non-convex requiring time-consuming alternating optimization strategies and are limited to two domains, whereas our method can use more than two domains and is able to produce probabilistic outputs. Han, Liao, and Carin (2012) formulate a generative model, which is limited to low-dimensional problems and is able to produce linear mappings due to its generative nature, and ﬁnd a maximum a posteriori estimate of model parameters using an expectation-maximization algorithm. However, our discriminative model is able to scale to high-dimensional problems and to ﬁnd nonlinear mappings using the kernel trick. Our method ﬁnds a full-Bayesian solution for its parameters using a variational approximation algorithm.
+
+3 Experiments We ﬁrst test our new algorithm KBTL on 12 benchmark domain adaptation experiments derived from two computer vision data sets to illustrate its generalization performance and compare its results to previously reported results on these experiments. We then perform transfer learning experiments with heterogeneous populations for two different cancer types to show the suitability of our algorithm in a challenging and nonstandard application scenario. Our Matlab implementations for binary and multiclass classiﬁcation are available at https://github.com/mehmetgonen/kbtl.
+
+3.1 Computer Vision Experiments In this ﬁrst set of experiments, we use Office (Saenko et al. 2010) and Caltech-256 (Grifﬁn, Holub, and Perona 2007) data sets. Office data set contains images of ofﬁce objects from 31 different categories (e.g., calculator, keyboard, monitor, mug, etc.) under three distinct domains: amazon, webcam, and dslr. The images from different domains have varying characteristics such as illumination and background. For example, amazon domain has controlled product images containing a single and centered object usually on a white background, whereas webcam and dslr domains have uncontrolled images with lighting variations and background changes. Heterogeneity of images across the domains can easily be seen from Figure 4 for amazon, webcam, and dslr domains. Caltech-256 data set contains images from 256 categories under a diverse set of lighting conditions, poses, and backgrounds. In our experiments, we use the ten common categories (i.e., backpack, bicycle, calculator, headphones, keyboard,
+
+Figure 4: Sample images from amazon, webcam, and dslr domains in Office data set of Saenko et al. (2010).
+
+Table 1: Multiclass classiﬁcation accuracies for supervised domain adaptation experiments on the object recognition data sets. The results for six baseline algorithms are directly taken from Hoffman et al. (2013). The results of KBTL(L) and KBTL(G) are marked in bold face if they are better than all of the baseline algorithms.
+
+Source Target SVMS SVMT ARCT HFA GFK MMDT KBTL(L) KBTL(G)
+
+webcam amazon 35.7 0.4 45.6 0.7 43.4 0.5 45.9 0.7 44.1 0.4 47.7 0.9 52.2 0.8 53.4 0.8 dslr amazon 34.0 0.3 45.7 0.9 42.5 0.5 45.8 0.9 45.7 0.6 46.9 1.0 50.9 0.8 51.9 0.9 caltech amazon 35.9 0.4 45.3 0.9 44.1 0.6 45.5 0.9 44.7 0.8 49.4 0.8 52.4 1.1 52.9 1.0
+
+amazon webcam 33.9 0.7 62.4 0.9 55.7 0.9 61.8 1.1 58.6 1.0 64.6 1.2 69.0 1.0 69.8 1.1 dslr webcam 74.3 0.5 62.1 0.8 78.3 0.5 62.1 0.7 76.5 0.5 74.1 0.8 69.1 0.9 70.0 1.0 caltech webcam 30.8 1.1 60.3 1.0 55.9 1.0 60.5 0.9 63.7 0.8 63.8 1.1 67.0 1.1 68.5 1.2
+
+amazon dslr 35.0 0.8 55.9 0.8 50.2 0.7 52.7 0.9 50.7 0.8 56.7 1.3 57.8 1.1 57.6 1.1 webcam dslr 66.6 0.7 55.1 0.8 71.3 0.8 51.7 1.0 70.5 0.7 67.0 1.1 60.8 1.0 61.8 1.3 caltech dslr 35.6 0.7 55.8 0.9 50.6 0.8 51.9 1.1 57.7 1.1 56.5 0.9 57.4 1.3 58.8 1.1
+
+amazon caltech 35.1 0.3 32.0 0.8 37.0 0.4 31.1 0.6 36.0 0.5 36.4 0.8 35.8 0.8 35.9 0.7 webcam caltech 31.3 0.4 30.4 0.7 31.9 0.5 29.4 0.6 31.1 0.6 32.2 0.8 33.6 0.9 34.0 0.9 dslr caltech 31.4 0.3 31.7 0.6 33.5 0.4 31.0 0.5 32.9 0.5 34.1 0.8 35.0 0.7 35.9 0.6
+
+Mean Performance 40.0 0.6 48.5 0.8 49.5 0.6 47.4 0.8 51.0 0.7 52.5 1.0 53.4 0.9 54.2 1.0
+
+laptop, monitor, mouse, mug, projector) shared by Office and Caltech-256. We use 800-dimensional SURF-Bo W features provided by Gong et al. (2012) for all four domains. To have results comparable to the previous studies, we follow the experimental setup used by Saenko et al. (2010), Gong et al. (2012), and Hoffman et al. (2013), and perform experiments for 20 random train/test splits provided by Hoffman et al. (2013). In 12 domain adaptation experiments deﬁned between all possible pairs of the four domains, there are few labeled data points (three images) available for each category in the target domain, whereas we have much more labeled data points (20 images for amazon and eight images for others) in the source domain. The remaining data points from the target domain are used in the test phase. For each experiment, we report the mean and standard deviation of multiclass classiﬁcation accuracies over 20 replications. We compare eight algorithms (i.e., six baseline algorithms and our algorithm with two different kernels):
+
+(i) SVMS: an SVM trained on the source domain,
+
+(ii) SVMT: an SVM trained on the target domain,
+
+(iii) ARCT: asymmetric regularized cross-domain transformation algorithm proposed by Kulis, Saenko, and Darrell (2011),
+
+(iv) HFA: heterogeneous feature adaptation algorithm proposed by Duan, Xu, and Tsang (2012), (v) GFK: geodesic ﬂow kernel algorithm proposed by Gong et al. (2012), (vi) MMDT: max-margin domain transforms algorithm proposed by Hoffman et al. (2013), (vii) KBTL(L): our algorithm for multiclass classiﬁcation with the linear kernel, (viii) KBTL(G): our algorithm for multiclass classiﬁcation with the Gaussian kernel. The results for baseline algorithms are directly taken from Hoffman et al. (2013). For our algorithm, the hyper-parameter values are selected as ( , β ) = ( γ, βγ) = ( λ, βλ) = (1, 1), σh = 0.1, and = 1. The number of components in the hidden representation space is selected as R = 20. We take 200 iterations for variational inference scheme. For KBTL(L), we calculate a linear kernel on each domain and normalize the kernel matrices to unit maximum value (i.e., dividing each kernel matrix by its maximum value) in order to eliminate scaling issues. For KBTL(G), we calculate a Gaussian kernel on each domain, where we set the kernel width to the mean of pairwise distances between the training data points.
+
+Table 2: Number of data points in source and target domains for transfer learning experiments.
+
+CCLE (source) TCGA (target)
+
+Cancer Gene Mutant WT Mutant WT
+
+GBM EGFR 5 36 47 102 TP53 27 14 45 104
+
+LUAD TP53 34 9 79 90 KRAS 17 26 46 123
+
+Table 1 reports the multiclass classiﬁcation accuracies for 12 supervised domain adaptation experiments. KBTL(L) outperforms all baseline algorithms on eight out of 12 experiments, whereas KBTL(G) outperforms them on nine experiments. They also improve the mean performance by 0.9 and 1.7 percentage units, respectively, compared to the baseline algorithm with the best performance. These results validate the better generalization performance of our algorithm irrespective of the kernel function used. Our algorithm does not perform well on two experiments deﬁned between webcam and dslr. This can be explained by the similarity between these two domains as SVMS performs signiﬁcantly better than SVMT on these experiments. That is why nearestneighbor-based algorithms, i.e., ARCT and GFK, work better for such scenarios but not margin-based algorithms, i.e., HFA, MMDT, KBTL(L), and KBTL(G).
+
+3.2 Cancer Biology Experiments In this second set of experiments, we test if we can transfer information from in-vitro cancer cell line data to improve the accuracy of gene-expression-based predictors of the mutation status of important cancer genes in primary patient tumor samples. We use primary tumor data from The Cancer Genome Atlas (TCGA) (TCGA Research Network 2008) and cancer cell line data from the Cancer Cell Line Encyclopedia (CCLE) (Barretina et al. 2012). We deﬁne the learning task as predicting mutation status (Mutant versus Wild Type) of a particular gene using gene expression proﬁles. Speciﬁcally, we use expression proﬁles of 20,530 genes in TCGA from Illumina Hi Seq experiments and expression proﬁles of 18,897 genes in CCLE from Affymetrix U133+2 microarrays. From TCGA, we use primary tumors from two cancer cohorts: glioblastoma multiforme (GBM) and lung adenocarcinoma (LUAD). From CCLE, we use cell lines with the corresponding tissue types: central nervous system glioma and lung adenocarcinoma. We perform four transfer learning experiments in which we try to transfer information from CCLE to TCGA (i.e., from cell lines to primary tumors). For both cancer types, we identify two genes that are most frequently mutated in TCGA among the ones listed in The Cancer Gene Census (Futreal et al. 2004). Table 2 summarizes the details of these four experiments. We compare three algorithms: (i) BRVM: Bayesian relevance vector machine algorithm proposed by Bishop and Tipping (2000) trained on the
+
+target domain (i.e., no transfer), (ii) MMDT: max-margin domain transforms algorithm proposed by Hoffman et al. (2013) (i.e., the best baseline algorithm in the computer vision experiments), (iii) KBTL: our algorithm for binary classiﬁcation trained on both domains together. For BRVM, we use our own Matlab implementation and set the hyper-parameter values to the default values as in KBTL, i.e., ( γ, βγ) = ( λ, βλ) = (1, 1). For MMDT, we use the Matlab implementation provided by Hoffman et al. (2013) and reduce the dimensionality of each domain to 20 using PCA as suggested by Hoffman et al. (2013) to get reasonable run times for high-dimensional cancer data sets. For BRVM and KBTL, we calculate a linear kernel for each domain and normalize the kernel matrix to unit maximum value. For our algorithm, the number of components in the hidden representation space is selected as R = 2. We perform experiments for 50 random train/test splits. For each replication, we randomly select 25 per cent of TCGA with stratiﬁcation as the test set and use 25, 50, or 75 per cent as the training set, whereas we use all data points in CCLE for training. The training sets are normalized separately to have zero mean and unit standard deviation, and the test set in TCGA is then normalized using the mean and the standard deviation of the original training set in TCGA. Figure 5 compares the performance of BRVM, MMDT, and KBTL in terms of the area under the ROC curve (AUC) values with varying training set size for the target domain on four transfer learning experiments using box-and-whisker plots. It also compares KBTL and the best baseline algorithm for each experiment using scatter plots. We clearly see that KBTL is statistically signiﬁcantly superior to BRVM and MMDT in all of the experiments according to the paired ttest with p < 0.05. Note that knowledge transfer happens in all of the experiments for our algorithm (i.e., KBTL is consistently better than BRVM), whereas MMDT obtains worse AUC values than BRVM in some of the experiments (e.g., KRAS gene on LUAD cohort). These results show that KBTL is able to improve the predictive performance on primary tumors using cell lines as an auxiliary data source. Applications of this approach may have important clinical implications due to the difﬁculty and expense of obtaining data on primary tumors compared to cell lines.
+
+4 Conclusions We introduce a kernelized Bayesian transfer learning framework that can transfer information between tasks with heterogenous feature representations by mapping their data points into a shared subspace with task-speciﬁc projection matrices and learning a coupled classiﬁcation model in this subspace. Our two main contributions are: (i) formulating novel probabilistic models that couple these two parts for binary and multiclass classiﬁcation in a principled way and (ii) developing very efﬁcient variational approximation procedures for these probabilistic models. We illustrate the practical importance of the method for two scenarios: (i) supervised domain adaptation experiments on object recognition data sets and (ii) transfer learning experiments with het-
+
+&DQFHU *%0 *HQH (*)5
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+&DQFHU *%0 *HQH 73
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+&DQFHU /8$' *HQH 73
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+&DQFHU /8$' *HQH .5$6
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+1&&/( 17&*$
+
+Figure 5: Comparison between (A) BRVM, (B) MMDT, and (C) KBTL in terms of AUC values on GBM and LUAD cohorts with varying training set size for the target domain.
+
+erogenous populations for two cancer types. We show that our method outperforms the state-of-the-art domain adaptation algorithms on computer vision experiments. We also show that our method is able to transfer information between patient-derived primary tumor data and in-vitro-derived cancer cell line data. Three interesting topics for future research are: (i) performing task grouping to cluster tasks with similar characteristics together, which leads to eliminating the negative transfer between tasks with different characteristics, (ii) extending coupled classiﬁcation part of our algorithms using the low-density assumption of Lawrence and Jordan (2005) in order to make use of unlabeled data, which leads to semisupervised variants of our algorithms, and (iii) combining
+
+multiple kernels to integrate different feature representations or similarities for each task to learn a better task-speciﬁc kernel function, known as multiple kernel learning (G onen and Alpaydın 2011), using the formulation of G onen (2012).
+
+Albert, J. H., and Chib, S. 1993. Bayesian analysis of binary and polychotomous response data. Journal of the American Statistical Association 88:669 679.
+
+Argyriou, A.; Evgeniou, T.; and Pontil, M. 2008. Convex multitask feature learning. Machine Learning 73(3):243 272.
+
+Argyriou, A.; Maurer, A.; and Pontil, M. 2008. An algorithm for transfer learning in a heterogeneous environment. In Pro-
+
+ceedings of the European Conference on Machine Learning and Knowledge Discovery in Databases, Part I, 71 85. Bahadori, M. T.; Liu, Y.; and Zhang, D. 2011. Learning with minimum supervision: A general framework for transductive transfer learning. In Proceedings of the 11th IEEE International Conference on Data Mining, 61 70. Barretina, J.; Caponigro, G.; Stransky, N.; Venkatesan, K.; Margolin, A. A.; et al. 2012. The Cancer Cell Line Encyclopedia enables predictive modelling of anticancer drug sensitivity. Nature 483:603 607. Beal, M. J. 2003. Variational Algorithms for Approximate Bayesian Inference. Ph.D. Dissertation, The Gatsby Computational Neuroscience Unit, University College London. Ben-David, S.; Blitzer, J.; Crammer, K.; and Pereira, F. 2007. Analysis of representations for domain adaptation. In Advances in Neural Information Processing Systems 19, 137 144. Bergamo, A., and Torresani, L. 2010. Exploiting weaklylabeled web images to improve object classiﬁcation: A domain adaptation approach. In Advances in Neural Information Processing Systems 23, 181 189. Bishop, C. M., and Tipping, M. E. 2000. Variational relevance vector machines. In Proceedings of the 16th Conference on Uncertainty in Artiﬁcial Intelligence, 46 53. Blitzer, J.; Mc Donald, R.; and Pereira, F. 2006. Domain adaptation with structural correspondence learning. In Proceedings of the Conference on Empirical Methods in Natural Language Processing, 120 128. Caruana, R. 1997. Multitask learning. Machine Learning 28(1):41 75. Dai, W.; Chen, Y.; Xue, G.-R.; Yang, Q.; and Yu, Y. 2009. Translated learning: Transfer learning across different feature spaces. In Advances in Neural Information Processing Systems 21, 353 360. Daum e III, H. 2007. Frustratingly easy domain adaptation. In Proceedings of the 45th Annual Meeting of the Association of Computational Linguistics, 256 263. Duan, L.; Tsang, I. W.; Xu, D.; and Maybank, S. J. 2009. Domain transfer SVM for video concept detection. In Proceedings of the 22nd IEEE Conference on Computer Vision and Pattern Recognition, 1375 1381. Duan, L.; Xu, D.; Tsang, I. W.; and Luo, J. 2010. Visual event recognition in videos by learning from Web data. In Proceedings of the 23rd IEEE Conference on Computer Vision and Pattern Recognition, 1959 1966. Duan, L.; Xu, D.; and Tsang, I. W. 2012. Learning with augmented features for heterogeneous domain adaptation. In Proceedings of the 29th International Conference on Machine Learning, 711 718. Futreal, P. A.; Coin, L.; Marshall, M.; Down, T.; Hubbard, T.; et al. 2004. A census of human cancer genes. Nature Reviews Cancer 4:177 183. Gelfand, A. E., and Smith, A. F. M. 1990. Sampling-based approaches to calculating marginal densities. Journal of the American Statistical Association 85:398 409. G onen, M., and Alpaydın, E. 2011. Multiple kernel learning algorithms. Journal of Machine Learning Research 12(Jul):2211 2268.
+
+G onen, M. 2012. Bayesian efﬁcient multiple kernel learning. In Proceedings of the 29th International Conference on Machine Learning, 1 8. Gong, B.; Shi, Y.; Sha, F.; and Grauman, K. 2012. Geodesic ﬂow kernel for unsupervised domain adaptation. In Proceedings of the 25th IEEE Conference on Computer Vision and Pattern Recognition, 2066 2073. Gopalan, R.; Li, R.; and Chellappa, R. 2011. Domain adaptation for object recognition: An unsupervised approach. In Proceedings of the 13th IEEE International Conference on Computer Vision, 999 1006. Grifﬁn, G.; Holub, A.; and Perona, P. 2007. Caltech-256 object category dataset. Technical Report 7694, California Institute of Technology. Han, S.; Liao, X.; and Carin, L. 2012. Cross-domain multitask learning with latent probit models. In Proceedings of the 29th International Conference on Machine Learning, 73 80. Hoffman, J.; Rodner, E.; Donahue, J.; Darrell, T.; and Saenko, K. 2013. Efﬁcient learning of domain-invariant image representations. In Proceedings of the 1st International Conference on Learning Representations. Jiang, W.; Zavesky, E.; Chang, S.-F.; and Loui, A. 2008. Crossdomain learning methods for high-level visual concept classiﬁcation. In Proceedings of the 15th IEEE International Conference on Image Processing, 161 164. Kulis, B.; Saenko, K.; and Darrell, T. 2011. What you saw is not what you get: Domain adaptation using asymmetric kernel transforms. In Proceedings of the 24th IEEE Conference on Computer Vision and Pattern Recognition, 1785 1792. Lawrence, N. D., and Jordan, M. I. 2005. Semi-supervised learning via Gaussian processes. In Advances in Neural Information Processing Systems 17, 753 760. Pan, S. J., and Yang, Q. 2010. A survey on transfer learning. IEEE Transactions on Knowledge and Data Engineering 22(10):1345 1359. Pan, S. J.; Tsang, I. W.; Kwok, J. T.; and Yang, Q. 2011. Domain adaptation via transfer component analysis. IEEE Transactions on Neural Networks 22(2):199 210. Saenko, K.; Kulis, B.; Fritz, M.; and Darrell, T. 2010. Adapting visual category models to new domains. In Proceedings of the 11th European Conference on Computer Vision, IV, 213 226. Sch olkopf, B., and Smola, A. J. 2002. Learning with Kernels: Support Vector Machines, Regularization, Optimization, and Beyond. Cambridge, MA, USA: MIT Press. Shawe-Taylor, J., and Cristianini, N. 2004. Kernel Methods for Pattern Analysis. New York, NY, USA: Cambridge University Press. TCGA Research Network. 2008. Comprehensive genomic characterization deﬁnes human glioblastoma genes and core pathways. Nature 455:1061 1068. Tipping, M. E. 2001. Sparse Bayesian learning and the relevance vector machine. Journal of Machine Learning Research 1:211 244. Vapnik, V. N. 1998. Statistical Learning Theory. New York, NY, USA: John Wiley & Sons.
+

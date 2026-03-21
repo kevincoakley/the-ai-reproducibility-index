@@ -1,0 +1,214 @@
+# 114.pdf
+
+Answer Set Programming Modulo Theories and Reasoning about Continuous Changes
+
+Joohyung Lee and Yunsong Meng School of Computing, Informatics and Decision Systems Engineering Arizona State University, Tempe, USA {joolee, Yunsong.Meng}@asu.edu
+
+Answer Set Programming Modulo Theories is a new framework of tight integration of answer set programming (ASP) and satisﬁability modulo theories (SMT). Similar to the relationship between ﬁrst-order logic and SMT, it is based on a recent proposal of the functional stable model semantics by ﬁxing interpretations of background theories. Analogously to a known relationship between ASP and SAT, tight ASPMT programs can be translated into SMT instances. We demonstrate the usefulness of ASPMT by enhancing action language C+ to handle continuous changes as well as discrete changes. We reformulate the semantics of C+ in terms of ASPMT, and show that SMT solvers can be used to compute the language. We also show how the language can represent cumulative effects on continuous resources.
+
+1 Introduction The success of answer set programming (ASP) [Lifschitz, 2008; Brewka et al., 2011] is in part thanks to efﬁciency of ASP solvers that utilize (i) intelligent grounding the process that replaces variables with ground terms and (ii) efﬁcient search methods that originated from propositional satisﬁability solvers (SAT solvers). However, this method is not scalable when we need to represent functional ﬂuents that range over large numeric domains. Since answer sets (a.k.a. stable models) are limited to Herbrand models, functional ﬂuents are represented by predicates, but not by functions, as in the following example that represents the inertia assumption on Speed:
+
+Speed1(x) Speed0(x), not Speed1(x) . (1)
+
+Here the subscripts 0 and 1 are time stamps, and x is a variable ranging over the value domain of ﬂuent Speed. A more natural representation using functions which replaces Speedi(x) with Speedi = x does not work under the ASP semantics because (i) answer sets are Herbrand models (e.g., Speed1 = Speed0 is always false under any Herbrand interpretation), and (ii) nonmonotonicity of the stable model semantics has to do with minimizing the extents of predicates but has nothing to do with functions. On the other hand,
+
+grounding rule (1) yields a large set of ground instances when Speed ranges over a large integer domain. Moreover, a real number domain is not supported because grounding cannot be applied. In order to alleviate this grounding problem, there have been several recent efforts to integrate ASP with constraint solving and satisﬁability modulo theories (SMT), where functional ﬂuents can be expressed by variables in Constraint Satisfaction Problems or uninterpreted constants in SMT. Balduccini [2009] and Gebser et al. [2009] combine ASP and constraint solving in a way that is similar to the lazy approach of SMT solvers. Niemel a [2008] shows that ASP programs can be translated into a particular SMT fragment, namely difference logic. Janhunen et al. [2011] presents a tight integration of ASP and SMT. All these approaches aim at addressing the issue (i) above by avoiding grounding and exploiting efﬁcient constraint solving methods applied to functions. However, they do not address the issue (ii) because, like the standard ASP, nonmonotonicity of those extensions has to do with predicates only. For instance, a natural counterpart of (1) in the language of CLINGCON [Gebser et al., 2009],
+
+Speed1 =$ x Speed0 =$ x, not Speed1 =$ x ,
+
+does not correctly represent inertia. In this paper, we present a framework of combining answer set programming with satisﬁability modulo theories, which we call Answer Set Programming Modulo Theories (ASPMT). Just as SMT is a generalization of SAT and, at the same time, a special case of ﬁrst-order logic in which certain predicate and function constants in background theories (such as difference logic and the theory of reals) have ﬁxed interpretations, ASPMT is a generalization of the standard ASP and, at the same time, a special case of the functional stable model semantics [Bartholomew and Lee, 2012] that assumes background theories. Like the known relationship between SAT and ASP that tight ASP programs can be translated into SAT instances, tight ASPMT programs can be translated into SMT instances, which allows SMT solvers for computing ASPMT programs. These results allow us to enhance action language C+ [Giunchiglia et al., 2004] to handle reasoning about continuous changes. Language C+ is an expressive action description language but its semantics was deﬁned in terms of
+
+Proceedings of the Twenty-Third International Joint Conference on Artificial Intelligence
+
+propositional causal theories, which limits the language to express discrete changes only. By reformulating C+ in terms of ASPMT, we naturally extend the language to overcome the limitation, and use SMT solvers to compute the language. Our experiments show that this approach outperforms the existing implementations of C+ by several orders of magnitude for some benchmark problems. Section 2 reviews the functional stable model semantics by Bartholomew and Lee [2012], and deﬁnes ASPMT as its special case. Section 3 reformulates language C+ in terms of ASPMT, and Section 4 shows how the reformulation can be used to represent continuous changes. The language is further extended in Section 5 to represent cumulative effects on continuous resources. Related work and the conclusion are presented in Section 6.
+
+2 Functional SM and ASPMT 2.1 Review: Functional Stable Model Semantics We review the semantics from [Bartholomew and Lee, 2012]. Formulas are built the same as in ﬁrst-order logic. A signature consists of function constants and predicate constants. Function constants of arity 0 are called object constants, and predicate constants of arity 0 are called propositional constants. Similar to circumscription, for predicate symbols (constants or variables) u and c, expression u c is deﬁned as shorthand for x(u(x) c(x)). Expression u = c is deﬁned as x(u(x) c(x)) if u and c are predicate symbols, and x(u(x) = c(x)) if they are function symbols. For lists of symbols u = (u1, . . . , un) and c = (c1, . . . , cn), expression u c is deﬁned as (u1 c1) (un cn), and similarly, expression u = c is deﬁned as (u1 = c1) (un = cn). Let c be a list of distinct predicate and function constants, and let bc be a list of distinct predicate and function variables corresponding to c. By cpred (cfunc, respectively) we mean the list of all predicate constants (function constants, respectively) in c, and by bcpred the list of the corresponding predicate variables in bc. For any formula F, expression SM[F; c] is deﬁned as
+
+F bc(bc < c F (bc)),
+
+where bc < c is shorthand for (bcpred cpred) (bc = c), and F (bc) is deﬁned recursively as follows. When F is an atomic formula, F is F F where F is obtained from F by replacing all intensional (function and predicate) constants c in it with the corresponding (function and predicate) variables from bc; (G H) = G H ; (G H) = G H ; (G H) = (G H ) (G H); ( x G) = x G ; ( x F) = x F . (We understand F as shorthand for F ; as ; and F G as (F G) (G F).) Members of c are called intensional constants. When F is a sentence, the models of SM[F; c] are called the stable models of F relative to c. They are the models of F that are stable on c. The deﬁnition can be easily extended to formulas of many-sorted signatures.
+
+This deﬁnition of a stable model is a proper generalization of the one from [Ferraris et al., 2011]: in the absence of intensional function constants, it reduces to the one in [Ferraris et al., 2011].
+
+2.2 Answer Set Programming Modulo Theories
+
+Formally, an SMT instance is a formula in many-sorted ﬁrstorder logic, where some designated function and predicate constants are constrained by some ﬁxed background interpretation. SMT is the problem of determining whether such a formula has a model that expands the background interpretation [Barrett et al., 2009]. The syntax of ASPMT is the same as that of SMT. Let σbg be the (many-sorted) signature of the background theory bg. An interpretation of σbg is called a background interpretation if it satisﬁes the background theory. For instance, in the theory of reals, we assume that σbg contains the set R of symbols for all real numbers, the set of arithmetic functions over real numbers, and the set {<, >, , } of binary predicates over real numbers. Background interpretations interpret these symbols in the standard way. Let σ be a signature that is disjoint from σbg. We say that an interpretation I of σ satisﬁes F w.r.t. the background theory bg, denoted by I |=bg F, if there is a background interpretation J of σbg that has the same universe as I, and I J satisﬁes F. For any ASPMT sentence F with background theory σbg, interpretation I is a stable model of F relative to c (w.r.t. background theory σbg) if I |=bg SM[F; c]. We will often write G F, in a rule form as in logic programs, to denote the universal closure of F G. A ﬁnite set of formulas is identiﬁed with the conjunction of the formulas in the set.
+
+Example 1 The following set F of formulas describes the inertia assumption on the speed of a car and the effect of acceleration assuming the theory of reals as the background theory.
+
+Speed1 =x (Speed1 =x) Speed0 =x Speed1 =x (x = Speed0+3 Duration) Accelerate= TRUE . (2)
+
+Here x is a variable of sort R 0; Speed0, Speed1 and Duration are object constants with value sort R 0 and Accelerate is an object constant with value sort Boolean. For interpretation I of signature {Speed0, Speed1, Duration, Accelerate} such that Accelerate I = FALSE, Speed I 0 = 1, Speed I 1 = 1, Duration I = 1.5, we check that I |=bg SM[F; Speed1]. For another interpretation I1 of the same signature that agrees with I except that Accelerate I1 = TRUE, Speed I1 1 = 5.5, we check that I1 |=bg SM[F; Speed1].
+
+2.3 Review: Completion
+
+We review the theorem on completion from [Bartholomew and Lee, 2013], which turns the functional stable model semantics into ﬁrst-order logic. A formula F is said to be in Clark normal form (relative to the list c of intensional constants) if it is a conjunction of
+
+sentences of the form
+
+x(G p(x)) (3)
+
+and xy(G f(x)=y) (4) one for each intensional predicate p and each intensional function f, where x is a list of distinct object variables, y is an object variable, and G is an arbitrary formula that has no free variables other than those in x and y. The completion of a formula F in Clark normal form (relative to c) is obtained from F by replacing each conjunctive term (3) with x(p(x) G) and each conjunctive term (4) with xy(f(x)=y G). An occurrence of a symbol or a subformula in a formula F is called strictly positive in F if that occurrence is not in the antecedent of any implication in F. The t-dependency graph of F (relative to c) is the directed graph that has all members of c as its vertices, and has an edge from c to d if, for some strictly positive occurrence of G H in F, c has a strictly positive occurrence in H, and d has a strictly positive occurrence in G. We say that F is tight (on c) if the t-dependency graph of F (relative to c) is acyclic. For example, formula (1) is tight on its signature.
+
+Theorem 1 [Bartholomew and Lee, 2013, Theorem 2] For any sentence F in Clark normal form that is tight on c, an interpretation I that satisﬁes xy(x = y) is a model of SM[F; c] iff I is a model of the completion of F relative to c.
+
+Theorem 1 can be applied to formulas in non-Clark normal form if they can be rewritten in Clark normal form. The following theorem is often useful in splitting conjunctive formulas, and applying completion to subformulas. Theorem 2 [Bartholomew and Lee, 2012, Theorem 1] For any ﬁrst-order formulas F and G, if G has no strictly positive occurrence of a constant from c, SM[F G; c] is equivalent to SM[F; c] G. Theorem 1 is applicable to ASPMT formulas as well. Since F in Example 1 is tight on Speed1, according to Theorem 1, SM[F; Speed1] is equivalent to the following SMT instance with the same background theory:
+
+Speed1 =x (Speed1 =x) (Speed0 =x) ((x=Speed0+3 Duration) Accelerate= TRUE) .
+
+3 Reformulating C+ in ASPMT 3.1 Syntax We consider a many-sorted ﬁrst-order signature σ that is partitioned into three signatures: the set σfl of object constants called ﬂuent constants, the set σact of object constants called action constants, and the background signature σbg. The signature σfl is further partitioned into the set σsim of simple ﬂuent constants and the set σsd of statically determined ﬂuent constants. We assume the same syntax of formulas as in Section 2. A ﬂuent formula is a formula of signature σfl σbg. An action
+
+formula is a formula of σact σbg that contains at least one action constant and no ﬂuent constants. A static law is an expression of the form
+
+caused F if G (5)
+
+where F and G are ﬂuent formulas. An action dynamic law is an expression of the form (5) in which F is an action formula and G is a formula. A ﬂuent dynamic law is an expression of the form caused F if G after H (6) where F and G are ﬂuent formulas and H is a formula, provided that F does not contain statically determined constants. A causal law is a static law, or an action dynamic law, or a ﬂuent dynamic law. A C+ action description is a ﬁnite set of causal laws. For any function constant f, we say that a ﬁrst-order formula is f-plain if each atomic formula in it does not contain f, or is of the form f(t) = t1 where t is a list of terms not containing f, and t1 is a term not containing f. For any list c of predicate and function constants, we say that F is c-plain if F is f-plain for each function constant f in c. We call an action description deﬁnite if the head F of every causal law (5) and (6) is an atomic formula that is (σfl σact)- plain. Throughout this paper we consider deﬁnite action descriptions only, which covers the fragment of C+ that is implemented in the Causal Calculator (CCALC)1.
+
+3.2 Semantics In [Giunchiglia et al., 2004] the semantics of C+ is deﬁned in terms of nonmonotonic propositional causal theories, in which every constant has a ﬁnite domain. The semantics of the enhanced C+ below is similar to the one in [Giunchiglia et al., 2004] except that it is deﬁned in terms of ASPMT in place of causal theories. This reformulation is essential for the language to represent continuous changes as it is not limited to ﬁnite domains only. For a signature σ and a nonnegative integer i, expression i : σ is the signature consisting of the pairs i : c such that c σ, and the value sort of i : c is the same as the value sort of c. Similarly, if s is an interpretation of σ, expression i : s is an interpretation of i : σ such that cs = (i : c)i:s. For any deﬁnite action description D of signature σfl σact σbg and any nonnegative integer m, the ASPMT program Dm is deﬁned as follows. The signature of Dm is 0:σfl m:σfl 0:σact (m 1):σact σbg. By i : F we denote the result of inserting i : in front of every occurrence of every ﬂuent and action constant in a formula F. ASPMT program Dm is the conjunction of
+
+for every static law (5) in D and every i {0, . . . , m}, and for every action dynamic law (5) in D and every i {0, . . . , m 1};
+
+(i+1):G i:H (i+1):F
+
+1http://www.cs.utexas.edu/ tag/ccalc/
+
+for every ﬂuent dynamic law (6) in D and every i {0, . . . , m 1}. The transition system represented by an action description D consists of states (vertices) and transitions (edges). A state is an interpretation s of σfl such that 0:s |=bg SM[D0; 0:σsd]. A transition is a triple s, e, s , where s and s are interpretations of σfl and e is an interpretation of σact, such that
+
+(0:s) (0:e) (1:s ) |=bg SM[D1; (0:σsd) (0:σact) (1:σfl)] .
+
+Theorems 3 and 4 below extend Propositions 7 and 8 from [Giunchiglia et al., 2004] to our reformulation of C+. These theorems justify the soundness of the language. The deﬁnition of the transition system above implicitly relies on the following property of transitions:
+
+Theorem 3 For every transition s, e, s , s and s are states.
+
+The following theorem states the correspondence between the stable models of Dm and the paths in the transition system represented by D:
+
+(0:s0) (0:e0) (1:s1) (1:e1) (m:sm) |=bg SM[Dm; (0:σsd) (0:σact) (1:σfl) (1:σact) (m 1:σact) (m:σfl)]
+
+iff each triple si, ei, si+1 (0 i < m) is a transition.
+
+It is not difﬁcult to check that ASPMT program Dm that is obtained from action description D is always tight. In view of Theorem 1, Dm can be represented in the language of SMT as the next section demonstrates.
+
+4 Reasoning about Continuous Changes in C+
+
+In order to represent continuous changes in the enhanced C+, we distinguish between steps and real clock times. We assume the theory of reals as the background theory, and introduce a simple ﬂuent constant Time with value sort R 0, which denotes the clock time, and an action constant Dur with value sort R 0, which denotes the time elapsed between the two consecutive states. We postulate the following causal laws:
+
+exogenous Time, Dur, constraint Time=t + t after Time=t Dur=t . (7) These causal laws are shorthand for
+
+caused Time=t if Time=t , caused Dur=t if Dur=t , caused if (Time=t + t ) after Time=t Dur=t
+
+where t, t are variables of sort R 0. (See Appendix B in [Giunchiglia et al., 2004] for the abbreviations of causal laws.) Continuous changes can be described as a function of duration using ﬂuent dynamic laws of the form
+
+caused c=f(x, x , t) if c =x after (c=x) (Dur=t) G
+
+Notation: d, v, v , t, t are variables of sort R 0 A, MS are real numbers.
+
+Simple ﬂuent constants: Domains: Speed, Distance, Time R 0 Action constants: Domains: Accelerate, Decelerate Boolean Dur R 0
+
+caused Speed=v+A t after Accelerate Speed=v Dur=t caused Speed=v A t after Decelerate Speed=v Dur=t caused Distance=d+0.5 (v+v ) t if Speed=v
+
+after Distance=d Speed=v Dur=t constraint Time=t+t after Time=t Dur=t
+
+constraint Speed MS
+
+inertial Speed exogenous Time, c for every action constant c
+
+Figure 1: Car Example in C+
+
+where (i) c is a simple ﬂuent constant, (ii) c, c are lists of ﬂuent constants, (iii) x, x are lists of object variables, (iv) G is a formula, and (v) f(x, x , t) is a term constructed from σbg, and variables in x, x , and t. For instance, the ﬂuent dynamic law
+
+caused Distance=d+0.5 (v+v ) t if Speed=v after Distance=d Speed=v Dur=t
+
+describes how ﬂuent Distance changes according to the function of real time. Consider the following problem by Lifschitz (http://www.cs.utexas.edu/vl/tag/continuous problem). If the accelerator of a car is activated, the car will speed up with constant acceleration A until the accelerator is released or the car reaches its maximum speed MS, whichever comes ﬁrst. If the brake is activated, the car will slow down with acceleration A until the brake is released or the car stops, whichever comes ﬁrst. Otherwise, the speed of the car remains constant. The problem asks to ﬁnd a plan satisfying the following condition: at time 0, the car is at rest at one end of the road; at time K, it should be at rest at the other end. A C+ description of this example is shown in Figure 1. The
+
+Notation: x, d, v, v , t, t are variables of sort R 0; y is a variable of sort Boolean. Intensional object constants: i:Speed for i > 0
+
+i+1:Speed=x (x = v+A t) i:(Accelerate Speed=v Dur=t) i+1:Speed=x (x = v A t) i:(Decelerate Speed=v Dur=t) i+1:Distance=x (x = d+0.5 (v +v) t) i+1:Speed=v i : (Speed=v Distance=d Dur=t) (i+1:Time=t+t ) i : (Time=t Dur=t ) (i:Speed MS) i+1:Speed=x (i+1:Speed=x) i:Speed=x i:Time=t (i:Time=t) i:c=y (i:c=y) for every action constant c
+
+Figure 2: Car Example in ASPMT
+
+Figure 3: Solution Found by i SAT
+
+actions Accelerate and Decelerate has direct effects on Speed and indirect effects on Distance. For an object constant c that has the Boolean domain, we abbreviate c = TRUE as c and c= FALSE as c. According to the semantics in Section 3.2, the description is turned into an ASPMT program with the theory of reals as the background theory, which can be further rewritten in Clark normal form. Some occurrences of can be dropped without affecting stable models, which results in the program in Figure 2. The program can be viewed as F G where F is the conjunction of the rules that has intensional constants in the heads, and G is the conjunction of the rest rules. In view of Theorem 2, the stable models and F G are the same as the stable models of F that satisﬁes G. By Theorem 1, F can be turned into completion. For example, the completion on i+1:Speed yields a formula that is equivalent to
+
+i+1:Speed=x x = (i:Speed+A i:Dur) i:Accelerate
+
+x = (i:Speed A i:Dur) i:Decelerate
+
+i+1:Speed=x i:Speed=x .
+
+Variable x in the formula can be eliminated by equivalent transformations using equality:
+
+i:Accelerate i+1:Speed=(i:Speed+A i:Dur) i:Decelerate i+1:Speed=(i:Speed A i:Dur) (i+1 : Speed = (i:Speed+A i:Dur) i:Accelerate) (i+1 : Speed = (i:Speed A i:Dur) i:Decelerate) (i:Speed = i+1:Speed) .
+
+The whole translation can be encoded in the input language of SMT solvers. The shortest plan found by i SAT (http://isat.gforge.avacs.org) on this input formula when the road length is 10, A = 3, MS = 4, K = 4 is shown in Figure 3.
+
+5 Reasoning about Additive Continuous Resources in C+ Additive ﬂuents are ﬂuents with numerical values such that the effect of several concurrently executed actions on it can be computed by adding the effects of the individual actions. Lee and Lifschitz [2003] show how to describe additive ﬂuents in C+ by understanding increment laws as shorthand for some causal laws. However, some additive ﬂuents are realvalued, and cannot be represented in the language described in [Lee and Lifschitz, 2003] as the language is limited to ﬁnite domains only. This made the discussion of additive ﬂuents in [Lee and Lifschitz, 2003] limited to integer domains only. For example, the effect of ﬁring multiple jets on the velocity of a spacecraft is described by increment laws
+
+Fire(j) increments Vel(ax) by n//Mass if Force(j, ax)=n .
+
+Mass stands for an integer constant, and the symbol // stands for integer division; the duration of ﬁring action is assumed
+
+to be 1, and all components of the position and the velocity vectors at any time are assumed to be integers, and even the forces applied have to be integers. Obviously these are too strong assumptions. These limitations are not present in our enhanced C+ and its SMT-based computation. The representation in [Lee and Lifschitz, 2003] can be straightforwardly extended to handle continuous motions by distinguishing between steps and real time as in the previous section. For example, we can describe the effect that ﬁring multiple jets has on the velocity of a spacecraft by
+
+Fire(j) increments Vel(ax) by (n/Mass) t if Force(j, ax)=n Dur=t
+
+In general, additive ﬂuent constants are simple ﬂuent constants with numerical values with certain restrictions. First, the heads of static and ﬂuent dynamic laws are not allowed to contain additive ﬂuent constants. Second, the effects of concurrent execution of actions on additive ﬂuents are expressed by increment laws expressions of the form
+
+a increments c by f(x, t) if (d, Dur)=(x, t) G (8)
+
+where (i) a is a Boolean action constant; (ii) c is an additive ﬂuent constant; (iii) d is a list of ﬂuent constants, and x is a list of corresponding variables; (iv) f(x, t) is an arithmetic expression over x and the duration t; (v) G is a formula that contains no Boolean action constants. Similar to [Lee and Lifschitz, 2003], the semantics of increment laws is described by a translation that replaces increment laws with action dynamic laws (5) and ﬂuent dynamic laws (6) using additional action constants. This translation largely repeats the one in [Lee and Lifschitz, 2003] and we omit the details due to lack of space. The C+ encoding of the spacecraft example is shown in Figure 4.
+
+Notation: j {J1, J2}, ax {X, Y, Z} x, y, y are variables of sort R; t, t are variables of sort R 0
+
+Additive ﬂuent constants: Domains: Vel(ax) R Other Simple ﬂuent constants: Domains: Pos(ax) R Time R 0 Action constants: Domains: Fire(j) Boolean Force(j, ax) R Dur R 0
+
+Fire(j) increments Vel(ax) by (x/Mass) t if Force(j, ax) = x Dur = t caused Pos(ax)=x+(0.5 (y+y ) t) if Vel(ax)=y
+
+after Pos(ax)=x Vel(ax)=y Dur=t always Force(j, ax)=0 Fire(j) constraint Time=t+t after Time=t Dur=t
+
+exogenous Time exogenous c for every action constant c
+
+Figure 4: Spacecraft Example in C+ with Additive Fluents
+
+Max Step CCALC v2.0 using RELSAT v2.2 CPLUS2ASP v1.0 using GRINGO v3.0.3+CLASP v2.0.2 C+ in i SAT v1.0 Run Time # of atoms / clauses Run Time # of atoms / rules Run Time # of variables / clauses (grounding+completion+solving) (grounding+solving) last/total (bool + real) 1 0.16 (0.12+0.04+0.00) 488 / 1872 0.005 (0.005+0) 1864 / 2626 0/0 (42+53) / 182 2 0.57 (0.40+0.17+0.00) 3262 / 14238 0.033 (0.033+0) 6673 / 12035 0/0 (82+98) / 352 3 10.2 (2.62+1.58+6) 32772 / 155058 0.434 (0.234+0.2) 42778 / 92124 0/0 (122+143) / 520 4 505.86 (12.94+13.92+479) 204230 / 992838 12.546 (3.176+9.37) 228575/ 503141 0/0 (162+188) / 688 5 failed (51.10+115.58+ failed) 897016 / 4410186 73.066 (15.846+57.22) 949240/ 2060834 0/0.03 (202+233) / 856 6 time out 3020.851 (62.381+2958.47) 3179869/ 6790167 0/0.03 (242+278) / 1024 10 time out time out 0.03/0.09 (402+458) / 1696 50 time out time out 0.09/1.39 (2002+2258) / 8416 100 time out time out 0.17/5.21 (4002+4508) / 16816 200 time out time out 0.33/21.96 (8002+9008) / 33616
+
+Table 1: Experiment results on Spacecraft Example (time out after 2 hours)
+
+Table 1 compares the performance of SMT-based computation of C+ and existing implementations of C+: CCALC 2 and CPLUS2ASP. System CPLUS2ASP translates C+ into ASP programs and use GRINGO and CLASP for computation. For the sake of comparison, we assume that the duration of each action is exactly 1 unit of time so that the plans found by the systems are of the same kind. We assume that initially the spacecraft is rest at coordinate (0, 0, 0). The task is to ﬁnd a plan such that at each integer time t, the spacecraft is at (t2, t2, t2). The experiment was performed on an Intel Core 2 Duo CPU 3.00 GHz with 4 GB RAM running on Ubuntu version 11.10. It shows a clear advantage of the SMT-based computation of C+ for this example.
+
+Notation: x {Tap1, Tap2}; W(x), V, Low, High are real numbers; t, t are variables of sort R 0.
+
+Turn On(x) causes On(x) Dur=0 Turn Off(x) causes On(x) Dur=0
+
+On(x) increments Level by W(x) t if Dur=t Leaking increments Level by (V t) if Dur=t
+
+constraint (Low Level) (Level High) inertial On(x), Leaking exogenous c for every action constant c
+
+exogenous Time constraint Time=t + t after Time=t Dur=t
+
+Figure 5: Two Taps Water Tank Example C+
+
+The language C+ is ﬂexible enough to represent the startprocess-end model [Reiter, 1996; Fox and Long, 2006], where instantaneous actions may initiate or terminate processes. Processes run over time and have a continuous effect on numeric ﬂuents. They are initiated and terminated either by the direct action or by events that are triggered. This model can be encoded in C+ by introducing process ﬂuents, which are Boolean-valued. Such a process ﬂuent is assumed to be inertial, and is caused to be true or false by instantaneous events. Once true, the process ﬂuent p determines the changes of additive ﬂuents c by increment laws
+
+p increments c by f(x, t) if (d, Dur)=(x, t) G .
+
+Here, increments laws are deﬁned similar to (8) except that p is a process ﬂuent, instead of a Boolean action constant;
+
+we require that G contain no process ﬂuents and no Boolean action constants. For example,
+
+On(Tap1) increments Level by W(Tap1) t if Dur=t
+
+speciﬁes that, when the process ﬂuent On(Tap1) is true, the process contributes to increasing the water level by W(Tap1) multiplied by duration. Figure 5 describes the level of a water tank that has two taps with different ﬂow rates and possible leaking.
+
+6 Related Work and Conclusion
+
+Besides the functional stable model semantics we considered in this paper, there are other approaches to incorporate intensional functions in ASP [Cabalar, 2011; Lifschitz, 2012; Balduccini, 2012]. Action language H [Chintabathina et al., 2005; Chintabathina and Watson, 2012] is similar to our enhanced C+ in that it can handle reasoning about continuous changes. One notable difference is there, each state represents an interval of time, rather than a particular timepoint. Language H does not have action dynamic laws, and consequently does not allow additive ﬂuents. The durative action model of PDDL 2.1 [Fox and Long, 2003] is similar to our C+ representation in Section 4. The start-process-stop model of representing continuous changes in PDDL+ [Fox and Long, 2006] is similar to the representation in Section 5. Our work is also related to [Shin and Davis, 2005], which used SMT solvers for computing PDDL+, and a recent work on planning modulo theories [Gregory et al., 2012]. Continuous changes have also been studied in the situation calculus, the event calculus and temporal action logics. In [Lee and Palla, 2012b; 2012a], these action formalisms were reformulated in ASP. We expect that the techniques we developed in this paper can be applied for more effective computation of these formalisms using SMT solvers.
+
+Acknowledgements: We are grateful to Michael Bartholomew for useful discussions related to this paper. We are also grateful to the anonymous referees for their useful comments. This work was partially supported by the National Science Foundation under Grant IIS-0916116 and by the South Korea IT R&D program MKE/KIAT 2010-TD-300404-001.
+
+References [Balduccini, 2009] Marcello Balduccini. Representing constraint satisfaction problems in answer set programming. In Working Notes of the Workshop on Answer Set Programming and Other Computing Paradigms (ASPOCP), 2009. [Balduccini, 2012] Marcello Balduccini. A conservative approach to extending answer set programming with nonherbrand functions. In Correct Reasoning - Essays on Logic-Based AI in Hon our of Vladimir Lifschitz, pages 24 39, 2012. [Barrett et al., 2009] Clark W. Barrett, Roberto Sebastiani, Sanjit A. Seshia, and Cesare Tinelli. Satisﬁability modulo theories. In Armin Biere, Marijn Heule, Hans van Maaren, and Toby Walsh, editors, Handbook of Satisﬁability, volume 185 of Frontiers in Artiﬁcial Intelligence and Applications, pages 825 885. IOS Press, 2009. [Bartholomew and Lee, 2012] Michael Bartholomew and Joohyung Lee. Stable models of formulas with intensional functions. In Proceedings of International Conference on Principles of Knowledge Representation and Reasoning (KR), pages 2 12, 2012. [Bartholomew and Lee, 2013] Michael Bartholomew and Joohyung Lee. Functional stable model semantics and answer set programming modulo theories. In Proceedings of International Joint Conference on Artiﬁcial Intelligence (IJCAI), 2013. This volume. [Brewka et al., 2011] Gerhard Brewka, Ilkka Niemel a, and Miroslaw Truszczynski. Answer set programming at a glance. Communications of the ACM, 54(12):92 103, 2011. [Cabalar, 2011] Pedro Cabalar. Functional answer set programming. TPLP, 11(2-3):203 233, 2011. [Chintabathina and Watson, 2012] Sandeep Chintabathina and Richard Watson. A new incarnation of action language h. In Esra Erdem, Joohyung Lee, Yuliya Lierler, and David Pearce, editors, Correct Reasoning, volume 7265 of Lecture Notes in Computer Science, pages 560 575. Springer, 2012. [Chintabathina et al., 2005] Sandeep Chintabathina, Michael Gelfond, and Richard Watson. Modeling hybrid domains using process description language2. In Proceedings of Workshop on Answer Set Programming: Advances in Theory and Implementation (ASP 05), 2005. [Ferraris et al., 2011] Paolo Ferraris, Joohyung Lee, and Vladimir Lifschitz. Stable models and circumscription. Artiﬁcial Intelligence, 175:236 263, 2011. [Fox and Long, 2003] Maria Fox and Derek Long. PDDL2.1: An extension to pddl for expressing temporal planning domains. J. Artif. Intell. Res. (JAIR), 20:61 124, 2003. [Fox and Long, 2006] Maria Fox and Derek Long. Modelling mixed discrete-continuous domains for planning. J. Artif. Intell. Res. (JAIR), 27:235 297, 2006.
+
+2http://ceur-ws.org/vol-142/page303.pdf
+
+[Gebser et al., 2009] M. Gebser, M. Ostrowski, and T. Schaub. Constraint answer set solving. In Proceedings of International Conference on Logic Programming (ICLP), pages 235 249, 2009. [Giunchiglia et al., 2004] Enrico Giunchiglia, Joohyung Lee, Vladimir Lifschitz, Norman Mc Cain, and Hudson Turner. Nonmonotonic causal theories. Artiﬁcial Intelligence, 153(1 2):49 104, 2004. [Gregory et al., 2012] Peter Gregory, Derek Long, Maria Fox, and J. Christopher Beck. Planning modulo theories: Extending the planning paradigm. In Proceedings of the Twenty-Second International Conference on Automated Planning and Scheduling (ICAPS), 2012. [Janhunen et al., 2011] Tomi Janhunen, Guohua Liu, and Ilkka Niemel. Tight integration of non-ground answer set programming and satisﬁability modulo theories. In Working notes of the 1st Workshop on Grounding and Transformations for Theories with Variables, 2011. [Lee and Lifschitz, 2003] Joohyung Lee and Vladimir Lifschitz. Describing additive ﬂuents in action language C+. In Proceedings of International Joint Conference on Artiﬁcial Intelligence (IJCAI), pages 1079 1084, 2003. [Lee and Palla, 2012a] Joohyung Lee and Ravi Palla. Reformulating temporal action logics in answer set programming. In Proceedings of the AAAI Conference on Artiﬁcial Intelligence (AAAI), pages 786 792, 2012. [Lee and Palla, 2012b] Joohyung Lee and Ravi Palla. Reformulating the situation calculus and the event calculus in the general theory of stable models and in answer set programming. Journal of Artiﬁcial Inteligence Research (JAIR), 43:571 620, 2012. [Lifschitz, 2008] Vladimir Lifschitz. What is answer set programming? In Proceedings of the AAAI Conference on Artiﬁcial Intelligence, pages 1594 1597. MIT Press, 2008. [Lifschitz, 2012] Vladimir Lifschitz. Logic programs with intensional functions. In Proceedings of International Conference on Principles of Knowledge Representation and Reasoning (KR), pages 24 31, 2012. [Niemel a, 2008] Ilkka Niemel a. Stable models and difference logic. Ann. Math. Artif. Intell., 53(1-4):313 329, 2008. [Reiter, 1996] Raymond Reiter. Natural actions, concurrency and continuous time in the situation calculus. In Proceedings of International Conference on Principles of Knowledge Representation and Reasoning (KR), pages 2 13, 1996. [Shin and Davis, 2005] Ji-Ae Shin and Ernest Davis. Processes and continuous change in a sat-based planner. Artiﬁcial Intelligence, 166(1-2):194 253, 2005.
+

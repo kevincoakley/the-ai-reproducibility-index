@@ -1,0 +1,464 @@
+# feedback_detection_for_live_predictors__63430100.pdf
+
+Feedback Detection for Live Predictors
+
+Stefan Wager, Nick Chamandy, Omkar Muralidharan, and Amir Najmi swager@stanford.edu, {chamandy, omuralidharan, amir}@google.com
+
+Stanford University and Google, Inc.
+
+A predictor that is deployed in a live production system may perturb the features it uses to make predictions. Such a feedback loop can occur, for example, when a model that predicts a certain type of behavior ends up causing the behavior it predicts, thus creating a self-fulﬁlling prophecy. In this paper we analyze predictor feedback detection as a causal inference problem, and introduce a local randomization scheme that can be used to detect non-linear feedback in real-world problems. We conduct a pilot study for our proposed methodology using a predictive system currently deployed as a part of a search engine.
+
+1 Introduction
+
+When statistical predictors are deployed in a live production environment, feedback loops can become a concern. Predictive models are usually tuned using training data that has not been inﬂuenced by the predictor itself; thus, most real-world predictors cannot account for the effect they themselves have on their environment. Consider the following caricatured example: A search engine wants to train a simple classiﬁer that predicts whether a search result is newsy or not, meaning that the search result is relevant for people who want to read the news. This classiﬁer is trained on historical data, and learns that high click-through rate (CTR) has a positive association with newsiness. Problems may arise if the search engine deploys the classiﬁer, and starts featuring search results that are predicted to be newsy for some queries: promoting the search result may lead to a higher CTR, which in turn leads to higher newsiness predictions, which makes the result be featured even more.
+
+If we knew beforehand all the channels through which predictor feedback can occur, then detecting feedback would not be too difﬁcult. For example, in the context of the above example, if we knew that feedback could only occur through some changes to the search result page that were directly triggered by our model, then we could estimate feedback by running small experiments where we turn off these triggering rules. However, in large industrial systems where networks of classiﬁers all feed into each other, we can no longer hope to understand a priori all the ways in which feedback may occur. We need a method that lets us detect feedback from sources we might not have even known to exist.
+
+This paper proposes a simple method for detecting feedback loops from unknown sources in live systems. Our method relies on artiﬁcially inserting a small amount of noise into the predictions made by a model, and then measuring the effect of this noise on future predictions made by the model. If future model predictions change when we add artiﬁcial noise, then our system has feedback.
+
+To understand how random noise can enable us to detect feedback, suppose that we have a model with predictions ˆy in which tomorrow s prediction ˆy(t+1) has a linear feedback dependence on today s prediction ˆy(t): if we increase ˆy(t) by δ, then ˆy(t+1) increases by β δ for some β 2 R. Intuitively, we should be able to ﬁt this slope β by perturbing ˆy(t) with a small amount of noise N
+
+and then regressing the new ˆy(t+1) against the noise; the reason least squares should work here is that the noise is independent of all other variables by construction. The main contribution of this paper is to turn this simple estimation idea into a general procedure that can be used to detect feedback in realistic problems where the feedback has non-linearities and jumps.
+
+Counterfactuals and Causal Inference Feedback detection is a problem in causal inference. A model suffers from feedback if the predictions it makes today affect the predictions it will make tomorrow. We are thus interested in discovering a causal relationship between today s and tomorrow s predictions; simply detecting a correlation is not enough. The distinction between causal and associational inference is acute in the case of feedback: today s and tomorrow s predictions are almost always strongly correlated, but this correlation by no means implies any causal relationship.
+
+In order to discover causal relationships between consecutive predictions, we need to use some form of randomized experimentation. In our case, we add a small amount of random noise to our predictions. Because the noise is fully artiﬁcial, we can reasonably ask counterfactual questions of the type: How would tomorrow s predictions have changed if we added more/less noise to the predictions today? The noise acts as an independent instrument that lets us detect feedback. We frame our analysis in terms of a potential outcomes model that asks how the world would have changed had we altered a treatment; in our case, the treatment is the random noise we add to our predictions. This formalism, often called the Rubin causal model [1], is regularly used for understanding causal inference [2, 3, 4]. Causal models are useful for studying the behavior of live predictive systems on the internet, as shown by, e.g., the recent work of Bottou et al. [5] and Chan et al. [6].
+
+Outline and Contributions In order to deﬁne a rigorous feedback detection procedure, we need to have a precise notion of what we mean by feedback. Our ﬁrst contribution is thus to provide such a model by deﬁning statistical feedback in terms of a potential outcomes model (Section 2). Given this feedback model, we propose a local noising scheme that can be used to ﬁt feedback functions with non-linearities and jumps (Section 4). Before presenting general version of our approach, however, we begin by discussing the linear case in Section 3 to elucidate the mathematics of feedback detection: as we will show, the problem of linear feedback detection using local perturbations reduces to linear regression. Finally, in Section 5 we conduct a pilot study based on a predictive model currently deployed as a part of a search engine.
+
+2 Feedback Detection for Statistical Predictors
+
+Suppose that we have a model that makes predictions ˆy(t)
+
+i in time periods t = 1, 2, ... for examples i = 1, ..., n. The predictive model itself is taken as given; our goal is to understand feedback effects between consecutive pairs of predictions ˆy(t)
+
+i and ˆy(t+1)
+
+i . We deﬁne statistical feedback in terms of counterfactual reasoning: we want to know what would have happened to ˆy(t+1)
+
+i had ˆy(t)
+
+i been different. We use potential outcomes notation [e.g., 7] to distinguish between counterfactuals: let
+
+i ] be the predictions our model would have made at time t + 1 if we had published y(t)
+
+i as our time-t prediction. In practice we only get to observe ˆy(t+1)
+
+i ] for a single y(t)
+
+i ; all other values of ˆy(t+1)
+
+i ] are counterfactual. We also consider ˆy(t+1)
+
+i [?], the prediction our model would have made at time t + 1 if the model never made any of its predictions public and so did not have the chance to affect its environment. With this notation, we deﬁne feedback as
+
+feedback(t)
+
+i = ˆy(t+1)
+
+i ] ˆy(t+1)
+
+i.e., the difference between the predictions our model actually made and the predictions it would have made had it not had the chance to affect its environment by broadcasting predictions in the past. Thus, statistical feedback is a difference in potential outcomes.
+
+An additive feedback model In order to get a handle on feedback as deﬁned above, we assume that feedback enters the model additively: ˆy(t+1)
+
+i ] = ˆy(t+1)
+
+i [?] + f(y(t)
+
+i ), where f is a feedback function, and y(t)
+
+i is the prediction published at time t. In other words, we assume that the predictions made by our model at time t + 1 are the sum of the prediction the model would have made if there were no feedback, plus a feedback term that only depends on the previous prediction made by the model. Our goal is to estimate the feedback function f.
+
+Artiﬁcial noising for feedback detection The relationship between ˆy(t)
+
+i and ˆy(t+1)
+
+i can be inﬂuenced by many things, such as trends, mean reversion, random ﬂuctuations, as well as feedback. In order to isolate the effect of feedback, we need to add some noise to the system to create a situation that resembles a randomized experiment. Ideally, we might hope to sometimes turn our predictive system off in order to get estimates of ˆy(t)
+
+i [?]. However, predictive models are often deeply integrated into large software systems, and it may not be clear what the correct system behavior would be if we turned the predictor off. To side-step this concern, we randomize our system by adding artiﬁcial noise to predictions: at time t, instead of deploying the prediction ˆy(t)
+
+i , we deploy
+
+i , where (t)
+
+iid N is artiﬁcial noise drawn from some distribution N. Because the noise (t)
+
+i is independent from everything else, it puts us in a randomized experimental setup that allows us to detect feedback as a causal effect. If the time t + 1 prediction ˆy(t+1)
+
+i is affected by (t)
+
+i , then our system must have feedback because the only way (t)
+
+i can inﬂuence ˆy(t+1)
+
+i is through the interaction between our model predictions and the surrounding environment at time t.
+
+Local average treatment effect In practice, we want the noise (t)
+
+i to be small enough that it does not disturb the regular operation of the predictive model too much. Thus, our experimental setup allows us to measure feedback as a local average treatment effect [4], where the artiﬁcial noise (t)
+
+i acts as a continuous treatment. Provided our additive model holds, we can then piece together these local treatment effects into a single global feedback function f.
+
+3 Linear Feedback
+
+We begin with an analysis of linear feedback problems; the linear setup allows us to convey the main insights with less technical overhead. We discuss the non-linear case in Section 4. Suppose that we have some natural process x(1), x(2), ... and a predictive model of the form ˆy = w x. (Suppose for notational convenience that x includes the constant, and the intercept term is folded into w.) For our purposes, w is ﬁxed and known; for example, w may have been set by training on historical data. At some point, we ship a system that starts broadcasting the predictions ˆy = w x, and there is a concern that the act of broadcasting the ˆy may perturb the underlying x(t) process. Our goal is to detect any such feedback. Following earlier notation we write ˆy(t+1)
+
+i ] = w x(t+1)
+
+i ] for the time t + 1 variables perturbed by feedback, and ˆy(t+1)
+
+i [?] = w x(t+1)
+
+i [?] for the counterparts we would have observed without any feedback.
+
+In this setup, any effect of ˆy(t)
+
+i on x(t+1)
+
+i ] is feedback. A simple way to constrain this relationship is using a linear model x(t+1)
+
+i ] = x(t+1)
+
+i [?] + ˆy(t)
+
+i γ. In other words, we assume that x(t+1)
+
+i ] is perturbed by an amount that scales linearly with ˆy(t)
+
+i . Given this simple model, we ﬁnd that:
+
+i ] = ˆy(t+1)
+
+i [?] + w γ ˆy(t)
+
+and so f(y) = β y with β = w γ; f is the feedback function we want to ﬁt.
+
+We cannot work with (2) directly, because ˆy(t+1)
+
+i [?] is not observed. In order to get around this problem, we add artiﬁcial noise to our predictions: at time t, we publish predictions ˇy(t)
+
+i instead of the raw predictions ˆy(t)
+
+i . As argued in Section 2, this method lets us detect feedback because ˆy(t+1)
+
+i can only depend on (t)
+
+i through a feedback mechanism, and so any relationship between ˆy(t+1)
+
+i must be a symptom of feedback.
+
+A Simple Regression Approach With the linear feedback model (2), the effect of (t)
+
+i on ˆy(t+1)
+
+i is ˆy(t+1)
+
+i ] = ˆy(t+1)
+
+i ] + β (t)
+
+i . This relationship suggests that we should be able to recover β by regressing ˆy(t+1)
+
+i against the added noise (t)
+
+i . The following result conﬁrms this intuition.
+
+Theorem 1. Suppose that (2) holds, and that we add noise (t)
+
+i to our time t predictions. If we estimate β using linear least squares
+
+i , then pn
+
+and n is the number of examples to which we applied our predictor.
+
+Theorem 1 gives us a baseline understanding for the difﬁculty of the feedback detection problem: the precision of our feedback estimates scales as the ratio of the artiﬁcial noise σ2
+
+to natural noise Var[ˆy(t+1)
+
+i ]]. Note that the proof of Theorem 1 assumes that we only used predictions from a single time period t + 1 to ﬁt feedback, and that the raw predictions ˆy(t+1)
+
+i ] are all independent. If we relax these assumptions we get a regression problem with correlated errors, and need to be more careful with technical conditions.
+
+Efﬁciency and Conditioning The simple regression model (3) treats the term ˆy(t+1)
+
+i ] as noise. This is quite wasteful: if we know ˆy(t)
+
+i we usually have a fairly good idea of what ˆy(t+1)
+
+i ] should be, and not using this information needlessly inﬂates the noise. Suppose that we knew the function1
+
+Then, we could write our feedback model as
+
+where µ(ˆy(t)
+
+i ) is a known offset. Extracting this offset improves the precision of our estimate for ˆβ. Theorem 2. Under the conditions of Theorem 1 suppose that the function µ from (4) is known and that the ˆy(t+1)
+
+i are all independent of each other conditional on ˆy(t)
+
+i . Then, given the information available at time t, the estimate
+
+i has asymptotic distribution (6)
+
+1In practice we do not know µ, but we can estimate it; see Section 4.
+
+Moreover, if the variance of (t)
+
+i = ˆy(t+1)
+
+i ] µ(ˆy(t)
+
+i ) does not depend on ˆy(t)
+
+i , then ˆβ is the best linear unbiased estimator of β.
+
+Theorem 2 extends the general result from above that the precision with which we can estimate feedback scales as the ratio of artiﬁcial noise to natural noise. The reason why ˆβ is more efﬁcient than ˆβ is that we managed to condition away some of the natural noise, and reduced the variance of our estimate for β by
+
+In other words, the variance reduction we get from ˆβ directly matches the amount of variability we can explain away by conditioning. The estimator (6) is not practical as stated, because it requires knowledge of the unknown function µ and is restricted to the case of linear feedback. In the next section, we generalize this estimator into one that does not require prior knowledge of µ and can handle non-linear feedback.
+
+4 Fitting Non-Linear Feedback
+
+Suppose now that we have the same setup as in the previous section, except that now feedback has a non-linear dependence on the prediction: ˆy(t+1)
+
+i ] = ˆy(t+1)
+
+i [?] + f(ˆy(t)
+
+i ) for some arbitrary function f. For example, in the case of a linear predictive model ˆy = w x, this kind of feedback could arise if we have feature feedback x(t+1)
+
+i ] = x(t+1)
+
+i [?] + f(x)(ˆy(t)
+
+i ); the feedback function
+
+then becomes f( ) = w f(x)( ). When we add noise (t)
+
+i to the above predictions, we only affect the feedback term f( ):
+
+i ] ˆy(t+1)
+
+Thus, by adding artiﬁcial noise (t)
+
+i , we are able to cancel out the nuisance terms, and isolate the feedback function f that we want to estimate. We cannot use (9) in practice, though, as we can only observe one of ˆy(t+1)
+
+i ] or ˆy(t+1)
+
+i ] in reality; the other one is counterfactual. We can get around this problem by conditioning on ˆy(t)
+
+i as in Section 3. Let
+
+= t (y) + 'N f (y) , where t (y) = E
+
+is a term that captures trend effects that are not due to feedback. The denotes convolution:
+
+'N f (y) = E
+
+Using the conditional mean function µ we can write our expression of interest as
+
+i := ˆy(t+1)
+
+. If we have a good idea of what µ is, the left-hand side can be
+
+measured, as it only depends on ˆy(t+1)
+
+i ] and ˆy(t)
+
+i . Meanwhile, conditional on ˆy(t)
+
+i , the ﬁrst two terms on the right-hand side only depend on (t)
+
+i , while (t)
+
+i is independent of (t)
+
+i and meanzero. The upshot is that we can treat (12) as a regression problem where (t)
+
+i is noise. In practice, we estimate µ from an auxiliary problem where we regress ˆy(t+1)
+
+i ] against ˆy(t)
+
+A Pragmatic Approach There are many possible approaches to solving the non-parametric system of equations (12) for f [e.g., 8, Chapter 5]. Here, we take a pragmatic approach, and constrain ourselves to solutions of the form ˆµ(y) = ˆβµ bµ(y) and ˆf(y) = ˆβf bf(y), where bµ : R ! Rpµ and bf : R ! Rpf are predetermined basis expansions. This approach transforms our problem into an ordinary least-squares problem, and works well in terms of producing reasonable feedback estimates in real-world problems (see Section 5). If this relation in fact holds for some values βµ and βf, the result below shows that we can recover βf by least-squares.
+
+Theorem 3. Suppose that βµ and βf are deﬁned as above, and that we have an unbiased estimator
+
+ˆβµ of βµ with variance Vµ = Var[ˆβµ]. Then, if we ﬁt βf by least squares using (12) as described in Appendix A, the resulting estimate ˆβf is unbiased and has variance
+
+VY + XµVµX|
+
+where the design matrices Xµ and Xf are deﬁned as
+
+C C C A and Xf =
+
+C C C A (14)
+
+and VY is a diagonal matrix with (VY )ii = Var
+
+In the case where our spline model is misspeciﬁed, we can obtain a similar result using methods due to Huber [9] and White [10]. In practice, we can treat ˆβµ as known since ﬁtting µ( ) is usually easier than ﬁtting f( ): estimating µ( ) is just a smoothing problem whereas estimating f( ) requires ﬁtting differences. If we also treat the errors (t)
+
+i in (12) as roughly homoscedatic, (13) reduces to
+
+2] , where si = bf
+
+This simpliﬁed form again shows that the precision of our estimate of f( ) scales roughly as the ratio of the variance of the artiﬁcial noise (t)
+
+i to the variance of the natural noise.
+
+Our Method in Practice For convenience, we summarize the steps needed to implement our method here: (1) At time t, compute model predictions ˆy(t)
+
+i and draw noise terms (t)
+
+iid N for some noise distribution N. Deploy predictions ˇy(t)
+
+i in the live system. (2) Fit a non-
+
+parametric least-squares regression of ˆy(t+1)
+
+to learn the function µ (y) :=
+
+. We use the R formula notation, where a g(b) means that we
+
+want to learn a function g(b) that predicts a. (3) Set up the non-parametric least-squares regression problem
+
+where the goal is to learn f. Here, 'N is the density of (t)
+
+i , and denotes convolution. In Appendix A we show how to carry out these steps using standard R libraries.
+
+The resulting function f(y) is our estimate of feedback: If we make a prediction ˇy(t)
+
+i at time t, then our time t + 1 prediction will be boosted by f(ˇy(t)
+
+i ). The above equation only depends on ˆy(t)
+
+and ˆy(t+1)
+
+i ], which are all quantities that can be observed in the context of an experiment with noised predictions. Note that as we only ﬁt f using the differences in (16), the intercept of f is not identiﬁable. We ﬁx the intercept (rather arbitrarily) by setting the average ﬁtted feedback over all training examples to 0; we do not include an intercept term in the basis bf.
+
+Choice of Noising Distribution Adding noise to deployed predictions often has a cost that may depend on the shape of the noise distribution N. A good choice of N should reﬂect this cost. For example, if the practical cost of adding noise only depends on the largest amount of noise we ever add, then it may be a good idea to draw (t)
+
+i uniformly at random from { "} for some " > 0. In our experiments, we draw noise from a Gaussian distribution (t)
+
+5 A Pilot Study
+
+The original motivation for this research was to develop a methodology for detecting feedback in real-world systems. Here, we present results from a pilot study, where we added signal to historical data that we believe should emulate actual feedback. The reason for monitoring feedback on this system is that our system was about to be more closely integrated with other predictive systems, and there was a concern that the integration could induce bad feedback loops. Having a reliable method for detecting feedback would provide us with an early warning system during the integration.
+
+The predictive model in question is a logistic regression classiﬁer. We added feedback to historical data collected from log ﬁles according to half a dozen rules of the form if a(t)
+
+i is high and ˇy(t)
+
+i > 0, then increase a(t+1)
+
+i by a random amount ; here ˇy(t)
+
+i is the time-t prediction deployed by our system (in log-odds space) and a(t)
+
+i is some feature with a positive coefﬁcient. These feedback generation rules do not obey the additive assumption. Thus our model is misspeciﬁed in the sense that there is no function f such that a current prediction ˇy(t)
+
+i increased the log-odds of the next prediction by f(ˇy(t)
+
+i ), and so this example can be taken as a stretch case for our method.
+
+Our dataset had on the order of 100,000 data points, half of which were used for ﬁtting the model itself and half of which were used for feedback simulation. We generated data for 5 simulated time periods, adding noise with σ = 0.1 at each step, and ﬁt feedback using a spline basis discussed in Appendix B. The true feedback curve was obtained by ﬁtting a spline regression to the additive feedback model by looking at the unobservable ˆy(t+1)
+
+i [?]; we used a df = 5 natural spline with knots evenly spread out on [ 9, 3] in log-odds space plus a jump at 0.
+
+For our classiﬁer of interest, we have fairly strong reasons to believe that the feedback function may have a jump at zero, but probably shouldn t have any other big jumps. Assuming that we know a priori where to look for jumps does not seem to be too big a problem for the practical applications we have considered. Results for feedback detection are shown in Figure 1. Although the ﬁt is not perfect, we appear to have successfully detected the shape of feedback. The error bars for estimated feedback were obtained using a non-parametric bootstrap [11] for which we resampled pairs of (current, next) predictions.
+
+This simulation suggests that our method can be used to accurately detect feedback on scales that may affect real-world systems. Knowing that we can detect feedback is reassuring from an engineering point of view. On a practical level, the feedback curve shown in Figure 1 may not be too big a concern yet: the average feedback is well within the noise level of the classiﬁer. But in largescale systems the ways in which a model interacts with its environment is always changing, and it is entirely plausible that some innocuous-looking change in the future would increase the amount of feedback. Our methodology provides us with a way to continuously monitor how feedback is affected by changes to the system, and can alert us to changes that cause problems. In Appendix B, we show some simulations with a wider range of effect sizes.
+
+0.2 0.4 0.6 0.8
+
+0.0 0.1 0.2 0.3 0.4
+
+True Feedback Estimated Feedback
+
+Figure 1: Simulation aiming to replicate realistic feedback in a real-world classiﬁer. The red solid line is our feedback estimate; the black dashed line is the best additive approximation to the true feedback. The x-axis shows predictions in probability space; the y axis shows feedback in logodds space. The error bars indicate pointwise conﬁdence intervals obtained using a non-parametric bootstrap with B = 10 replicates, and stretch 1 SE in each direction. Further experiments are provided in Appendix B.
+
+6 Conclusion
+
+In this paper, we proposed a randomization scheme that can be used to detect feedback in real-world predictive systems. Our method involves adding noise to the predictions made by the system; this noise puts us in a randomized experimental setup that lets us measure feedback as a causal effect. In general, the scale of the artiﬁcial noise required to detect feedback is smaller than the scale of the natural predictor noise; thus, we can deploy our feedback detection method without disturbing our system of interest too much. The method does not require us to make hypotheses about the mechanism through which feedback may propagate, and so it can be used to continuously monitor predictive systems and alert us if any changes to the system lead to an increase in feedback.
+
+Related Work The interaction between models and the systems they attempt to describe has been extensively studied across many ﬁelds. Models can have different kinds of feedback effects on their environments. At one extreme of the spectrum, models can become self-fulﬁlling prophecies: for example, models that predict economic growth may in fact cause economic growth by instilling market conﬁdence [12, 13]. At the other end, models may distort the phenomena they seek to describe and therefore become invalid. A classical example of this is a concern that any metric used to regulate ﬁnancial risk may become invalid as soon as it is widely used, because actors in the ﬁnancial market may attempt to game the metric to avoid regulation [14]. However, much of the work on model feedback in ﬁelds like ﬁnance, education, or macro-economic theory has focused on negative results: there is an emphasis on understanding when feedback can happen and promoting awareness about how feedback can interact with policy decisions, but there does not appear to be much focus on actually ﬁtting feedback. One notable exception is a paper by Akaike [15], who showed how to ﬁt cross-component feedback in a system with many components; however, he did not add artiﬁcial noise to the system, and so was unable to detect feedback of a single component on itself.
+
+Acknowledgments The authors are grateful to Alex Blocker, Randall Lewis, and Brad Efron for helpful suggestions and interesting conversations. S. W. is supported by a B. C. and E. J. Eaves Stanford Graduate Fellowship.
+
+[1] Paul W Holland. Statistics and causal inference. Journal of the American Statistical Association, 81(396):945 960, 1986.
+
+[2] Joshua D Angrist, Guido W Imbens, and Donald B Rubin. Identiﬁcation of causal effects using instru-
+
+mental variables. Journal of the American Statistical Association, 91(434):444 455, 1996.
+
+[3] Bradley Efron and David Feldman. Compliance as an explanatory variable in clinical trials. Journal of
+
+the American Statistical Association, 86(413):9 17, 1991.
+
+[4] Guido W Imbens and Joshua D Angrist. Identiﬁcation and estimation of local average treatment effects.
+
+Econometrica, 62(2):467 475, 1994.
+
+[5] L eon Bottou, Jonas Peters, Joaquin Qui nonero-Candela, Denis X Charles, D Max Chickering, Elon Por-
+
+tugaly, Dipankar Ray, Patrice Simard, and Ed Snelson. Counterfactual reasoning and learning systems: The example of computational advertising. Journal of Machine Learning Research, 14:3207 3260, 2013.
+
+[6] David Chan, Rong Ge, Ori Gershony, Tim Hesterberg, and Diane Lambert. Evaluating online ad cam-
+
+paigns in a pipeline: Causal models at scale. In Proceedings of the 16th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, pages 7 16. ACM, 2010.
+
+[7] Donald B Rubin. Causal inference using potential outcomes. Journal of the American Statistical Associ-
+
+ation, 100(469):322 331, 2005.
+
+[8] Trevor Hastie, Robert Tibshirani, and Jerome Friedman. The Elements of Statistical Learning. Springer
+
+New York, second edition, 2009.
+
+[9] Peter J Huber. The behavior of maximum likelihood estimates under nonstandard conditions. In Pro-
+
+ceedings of the Fifth Berkeley Symposium on Mathematical Statistics and Probability, pages 221 233, 1967.
+
+[10] Halbert White. A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. Econometrica: Journal of the Econometric Society, 48(4):817 838, 1980.
+
+[11] Bradley Efron and Robert Tibshirani. An Introduction to the Bootstrap. CRC press, 1993.
+
+[12] Robert K Merton. The self-fulﬁlling prophecy. The Antioch Review, 8(2):193 210, 1948.
+
+[13] Fabrizio Ferraro, Jeffrey Pfeffer, and Robert I Sutton. Economics language and assumptions: How theo-
+
+ries can become self-fulﬁlling. Academy of Management Review, 30(1):8 24, 2005.
+
+[14] J on Danıelsson. The emperor has no clothes: Limits to risk modelling. Journal of Banking & Finance,
+
+26(7):1273 1296, 2002.
+
+[15] Hirotugu Akaike. On the use of a linear model for the identiﬁcation of feedback systems. Annals of the
+
+Institute of Statistical Mathematics, 20(1):425 439, 1968.
+
+[16] Theodoros Evgeniou, Massimiliano Pontil, and Tomaso Poggio. Regularization networks and support
+
+vector machines. Advances in Computational Mathematics, 13(1):1 50, 2000.
+
+[17] Federico Girosi, Michael Jones, and Tomaso Poggio. Regularization theory and neural networks archi-
+
+tectures. Neural Computation, 7(2):219 269, 1995.
+
+[18] Peter J Green and Bernard W Silverman. Nonparametric Regression and Generalized Linear Models: A
+
+Roughness Penalty Approach. Chapman & Hall London, 1994.
+
+[19] Trevor Hastie and Robert Tibshirani. Generalized Additive Models. CRC Press, 1990.
+
+[20] Grace Wahba. Spline Models for Observational Data. Siam, 1990.
+
+[21] Stefanie Biedermann, Holger Dette, and David C Woods. Optimal design for additive partially nonlinear
+
+models. Biometrika, 98(2):449 458, 2011.
+
+[22] Werner G M uller. Optimal design for local ﬁtting. Journal of statistical planning and inference, 55(3):389 397, 1996.
+
+[23] William J Studden and D J Van Arman. Admissible designs for polynomial spline regression. The Annals
+
+of Mathematical Statistics, 40(5):1557 1569, 1969.
+
+[24] Erich Leo Lehmann and George Casella. Theory of Point Estimation. Springer, second edition, 1998.
+

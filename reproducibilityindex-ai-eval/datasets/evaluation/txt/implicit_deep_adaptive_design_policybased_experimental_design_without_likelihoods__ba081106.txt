@@ -1,0 +1,462 @@
+# implicit_deep_adaptive_design_policybased_experimental_design_without_likelihoods__ba081106.pdf
+
+Implicit Deep Adaptive Design: Policy Based Experimental Design without Likelihoods
+
+Desi R. Ivanova Adam Foster Steven Kleinegesse Michael U. Gutmann Tom Rainforth
+
+Department of Statistics, University of Oxford School of Informatics, University of Edinburgh desi.ivanova@stats.ox.ac.uk
+
+We introduce implicit Deep Adaptive Design (i DAD), a new method for performing adaptive experiments in real-time with implicit models. i DAD amortizes the cost of Bayesian optimal experimental design (BOED) by learning a design policy network upfront, which can then be deployed quickly at the time of the experiment. The i DAD network can be trained on any model which simulates differentiable samples, unlike previous design policy work that requires a closed form likelihood and conditionally independent experiments. At deployment, i DAD allows design decisions to be made in milliseconds, in contrast to traditional BOED approaches that require heavy computation during the experiment itself. We illustrate the applicability of i DAD on a number of experiments, and show that it provides a fast and effective mechanism for performing adaptive design with implicit models.
+
+1 Introduction
+
+Designing experiments to maximize the information gathered about an underlying process is a key challenge in science and engineering. Most such experiments are naturally adaptive we can design later iterations on the basis of data already collected, refining our understanding of the process with each step [36, 45, 51]. For example, suppose that a chemical contaminant has accidentally been released and is rapidly spreading; we need to quickly discover its unknown source. To this end, we measure the contaminant concentration level at locations ξ1, . . . , ξT (our experimental designs), obtaining observations y1, . . . , y T . Provided we can perform the necessary computations sufficiently quickly, we can design each ξt using data from steps 1, . . . , t 1 to narrow in on the source.
+
+Bayesian optimal experimental design (BOED) [7, 32] is a principled model-based framework for choosing designs optimally; it has been successfully adopted in a diverse range of scientific fields [52, 58, 60]. In BOED, the unknown quantity of interest (e.g. contaminant location) is encapsulated by a parameter θ, and our initial information about it by a prior p(θ). A simulator, or likelihood, model y|θ, ξ describes the relationship between θ, our controllable design ξ, and the experimental outcome y. To select designs optimally, the guiding principle is information maximization we select the design that maximizes the expected (Shannon) information gained about θ from the data y, or, equivalently, that maximizes the mutual information between θ and y.
+
+This naturally extends to adaptive settings by considering the conditional expected information gain given previously collected data. The traditional approach, depicted in Figure 1a, is to fit a posterior p(θ|ξ1:t 1, y1:t 1) after each iteration, and then select ξt in a myopic fashion using the one-step mutual information (see, e.g., [51] for a review). Unfortunately, this approach necessitates significant computation at each t and does not lend itself to selecting optimal designs quickly and adaptively.
+
+Recently, Foster et al. [17] proposed an exciting alternative approach, called Deep Adaptive Design (DAD), that is based on learning design policies. DAD provides a way to avoid significant computation
+
+35th Conference on Neural Information Processing Systems (Neur IPS 2021).
+
+T iterations
+
+Live experiment
+
+(a) Traditional BOED: costly computations (design optimisation and parameter inference) are required at each iteration.
+
+T iterations
+
+Live experiment
+
+Offline Offline
+
+(b) Policy-based BOED using i DAD: a design policy and critic are learnt before the live experiment. The policy enables quick and adaptive experiments, the critic assists likelihood-free inference.
+
+Figure 1: Overview of adaptive BOED approaches applicable to implicit models.
+
+at deployment-time by, prior to the experiment itself, learning a design policy network that takes past design-outcome pairs and near instantaneously returns the design for the next stage of the experiment. The required training is done using simulated experimental histories, without the need to estimate any posterior or marginal distributions. DAD further only needs a single policy network to be trained for multiple experiments, further allowing for amortization of the adaptive design process. Unfortunately, DAD requires conditionally independent experiments and only works for the restricted class of models that have an explicit likelihood model we can simulate from, evaluate the density of, and calculate derivatives for, substantially reducing its applicability.
+
+To address this shortfall, we instead consider a far more general class of models where we require only the ability to simulate y|θ, ξ and compute the derivative y/ ξ, e.g. via automatic differentiation [5]. Such models are ubiquitous in scientific modelling and include differentiable implicit models [19], for which the likelihood density p(y|θ, ξ) is intractable. Examples include mixed effects models [15, 18], various models from chemistry and epidemiology [1], the Lotka Volterra model used in ecology [19], and models specified via stochastic differential equations (such as the SIR model [10]).
+
+To perform rapid adaptive experimentation with this large class of models, we introduce implicit Deep Adaptive Design (i DAD), a method for learning adaptive design policy networks using only simulated outcomes (see Figure 1b). To achieve this, we introduce likelihood-free lower bounds on the total information gained from a sequence of experiments, which i DAD utilizes to learn a deep policy network. This policy network amortizes the cost of experimental design for implicit models and can be run in milliseconds at deployment-time. To train it, we show how the Info NCE [57] and NWJ [37] bounds, popularized in representation learning, can be applied to the policy-based experimental design setting. The optimization of both of these bounds involves simultaneously learning an auxiliary critic network, bringing an important added benefit: it can be used to perform likelihood-free posterior inference of the parameters given the data acquired from the experiment.
+
+We also relax DAD s requirement for experiments to be conditionally independent, allowing its application in complex settings like time series data, and, through innovative architecture adaptations, also provide improvements in the conditionally independent setting as well. This further expands the model space for policy-based BOED, and leads to additional performance improvements.
+
+Critically, i DAD forms the first method in the literature that can practically perform real-time adaptive BOED with implicit models: previous approaches are either not fast enough to run in real-time for non-trivial models, or require explicit likelihood models. We illustrate the applicability of i DAD on a range of experimental design problems, highlighting its benefits over existing baselines, even finding that it often outperforms costly non-amortized approaches. Code for i DAD is publicly available at https://github.com/desi-ivanova/idad.
+
+2 Background
+
+The BOED framework [32] begins by specifying a Bayesian model of the experimental process, consisting of a prior on the unknown parameters p(θ), a set of controllable designs ξ, and a data generating process that depends on them y|θ, ξ; as usual in BOED, we assume that p(θ) does not depend on ξ. In this paper, we consider the situation where y|θ, ξ is specified implicitly. This means
+
+that it is defined by a deterministic transformation, f(ε; θ, ξ), of a base (or noise) random variable, ε, that is independent of the parameters and the design; e.g., ε N(ε; 0, I). The function f is itself often not known explicitly in closed form, but is implemented as a stochastic computer program (i.e. simulator) with input (θ, ξ) and ε corresponding to the draws from the underlying random number generator (or equivalently the random seed). Regardless, the resulting induced likelihood density p(y|θ, ξ) is still generally intractable, but sampling y|θ, ξ is possible.
+
+Having acquired a design-outcome pair (ξ, y), we can quantify the amount of information we have gained about θ by calculating the reduction in entropy from the prior to the posterior. We can further assess the quality of a design ξ before acquiring y, by computing the expected reduction in entropy with respect to the marginal distribution of the outcome, p(y|ξ) = Ep(θ)[p(y|θ, ξ)]. The resulting quantity, called the expected information gain (EIG), is of central interest in BOED and is defined as
+
+I(ξ) := Ep(θ)p(y|θ,ξ)
+
+log p(θ|ξ, y)
+
+= Ep(θ)p(y|θ,ξ)
+
+log p(y|θ, ξ)
+
+Note that I(ξ) is equivalent to the mutual information (MI) between the parameters θ and data y when performing experiment ξ. The optimal ξ is then the one that maximises the EIG, i.e. ξ = arg maxξ I(ξ). Performing this optimization is a major computational challenge since the information objective is doubly intractable [46]. For implicit models, the cost becomes even greater as the likelihood is also not available in closed form, so estimating it, along with the marginal likelihood p(y|ξ), is already itself a major computational problem [11, 20, 33, 54].
+
+Jointly optimizing the design variables for all undertaken experiments at the same time using (1) is called static experimental design. In practice, however, we are often more interested in performing multiple experiments adaptively in a sequence ξ1, . . . , ξT , so that the choice of each ξt can be guided by past experiments, namely the corresponding history ht 1 := {(ξi, yi)}i=1:t 1. The typical approach in such settings is to sequentially perform (approximate) posterior inference for θ|ht 1, followed by a one-step look ahead (myopic) BOED optimization that conditions on the observed history. In other words, to determine the designs ξ1, . . . , ξT , we sequentially optimize the objectives
+
+Iht 1(ξt) := Ep(θ|ht 1)p(yt|θ,ξ,ht 1)
+
+log p(yt|θ, ξ, ht 1)
+
+p(yt|ξ, ht 1)
+
+, t = 1, . . . , T. (2)
+
+However, such approaches incur significant computational cost during the experiment itself, particularly for implicit models [16, 21, 30]. This has critical consequences: in most cases they cannot be run in real-time, undermining one s ability to use them in practice.
+
+2.1 Policy-based adaptive design with likelihoods
+
+For tractable likelihood models, Foster et al. [17] proposed a new framework, called Deep Adaptive Design (DAD), for adaptive experimental design that avoids expensive computations during the experiment. To achieve this, they introduce a parameterized deterministic design function, or policy, πϕ that takes the history ht 1 as input and returns the design ξt = πϕ(ht 1) to be used for the next experiment as output. This set-up allows them to consider the objective
+
+IT (πϕ) = Ep(θ)p(h T |θ,πϕ)
+
+t=1 Iht 1(ξt)
+
+, ξt = πϕ(ht 1), (3)
+
+which crucially depends on the policy π rather than the individual design ξt. Learning a policy up-front, rather than designs, is what allows adaptive experiments to be performed in real-time.
+
+Under the assumption that yt is independent of ht 1 conditional on the parameters θ and the design ξt, i.e. p(yt|θ, ξt, ht 1) = p(yt|θ, ξt), Foster et al. [17] showed that the objective can be simplified to
+
+IT (πϕ) = Ep(θ)p(h T |θ,πϕ)
+
+log p(h T |θ, πϕ)
+
+, p(h T |θ, πϕ) =
+
+t=1 p(yt|θ, ξt). (4)
+
+To deal with the marginal p(h T |πϕ) in the denominator, they then derived several optimizable lower bounds on IT (πϕ), such as the sequential Prior Contrastive Estimation (s PCE) bound
+
+Ls PCE T (πϕ, L) = Ep(θ0)p(h T |θ,πϕ)p(θ1:L)
+
+log p(h T |θ0, πϕ)
+
+1 L+1 PL ℓ=0 p(h T |θℓ, πϕ)
+
+IT (πϕ) L 1. (5)
+
+The parameters of the policy ϕ, which takes the form of a deep neural network, are now learned prior to the experiment(s) using stochastic gradient ascent on this bound with simulated experimental histories. Design decisions can then be made using a single forward pass of πϕ during deployment. Unfortunately, training the DAD network by optimizing (5) requires the likelihood density p(h T |θ, π) to be analytically available an assumption that is too restrictive in many practical situations. The architecture for DAD also assumes conditionally independent designs, which is unsuitable in some settings like time-series data. Our method lifts both of these restrictions.
+
+3 Implicit Deep Adaptive Design
+
+We have seen that the traditional step-by-step approach to adaptive design for implicit models [16, 21, 30] is too costly to deploy for most applications, whilst the only existing policy-based approach, DAD [17], makes restrictive assumptions that prevent it being applied to implicit models. We aim to relax the restrictive assumptions of the latter, making policy-based BOED applicable to all models where we can sample from y|θ, ξ and compute the derivative y/ ξ, a strict superset of the class of models that can be handled by DAD. This requires new training objectives for the policy network that do not involve an explicit likelihood and are not based on conditionally independent experiments, along with new architectures that work for non-exchangeable models like time series.
+
+3.1 Information lower bounds for policy-based experimental design without likelihoods
+
+To establish a suitable likelihood-free training objective for the implicit setting, our high-level idea is to leverage recent advances in variational MI [see 42, for an overview], which have shown promise for static BOED [16, 28, 29]. While using these bounds in the traditional framework of (2) would not permit real-time experiments, one could consider a naive application of them to the policy objective of (3) by replacing each Iht 1 with a suitable variational lower bound that uses a critic Ut : Ht 1 Θ R to avoid explicit likelihood evaluations, where Ht 1 and Θ are the spaces of histories and parameters respectively. An effective critic successfully encapsulates the true likelihood, tightening the bound. Although its form depends on the choice of bound, all critics are parametrized and trained in the same way, namely by a neural network Uϕt which is optimized to tighten the bound. Unfortunately, replacing each Iht 1 involves learning T such critic networks and requires samples from all posteriors p(θ|ht 1), which will typically be impractically costly.
+
+To avoid this issue, we show that we can obtain a unified information objective similar to (4), even without conditionally independent experiments. The following proposition therefore marks the first key milestone in eliminating the restrictive assumptions of [17], by establishing a unified objective without intermediate posteriors that is valid even when the model itself changes between time steps. Proposition 1 (Generalized total expected information gain). Consider the data generating distribution p(h T |θ, π) = Q
+
+t=1:T p(yt|θ, ξt, ht 1), where ξt = π(ht 1) are the designs generated by the policy and, unlike in (4), yt is allowed to depend on the history ht 1. Then we can write (3) as
+
+IT (π) = Ep(θ)p(h T |θ,π) [log p(h T |θ, π)] Ep(h T |π) [log p(h T |π)] . (6)
+
+Proofs are presented in Appendix A. The advantage of (6) is that we can draw samples from p(θ)p(h T |θ, π) simply by sampling our model and taking forward passes through the design network. However, neither of the densities p(h T |θ, π) and p(h T |π) are tractable for implicit models.
+
+To side-step this intractability, we observe that IT (π) takes an analogous form to a MI between θ and h T . For measure-theoretic reasons, namely because the ξ1:T are deterministic given y1:T (see Appendix A for a full discussion), it is not the true MI. However, the following two propositions show that we can treat IT (π) as if it were this MI. Specifically, we show that the Info NCE [57] and NWJ [37] bounds on the MI can be adapted to establish tractable lower bounds on our unified objective IT (π). These two bounds both utilize a single auxiliary critic network Uψ that is trained simultaneously with the design network. Proposition 2 (NWJ bound for implicit policy-based BOED). For a design policy π and a critic function U : HT Θ R, let
+
+LNWJ T (π, U) := Ep(θ)p(h T |θ,π) [U(h T , θ)] e 1Ep(θ)p(h T |π) [exp(U(h T , θ))] , (7)
+
+then IT (π) LNWJ T (π, U) holds for any U. Further, the inequality is tight for the optimal critic U NWJ(h T , θ) = log p(h T |θ, π) log p(h T |π) + 1.
+
+Algorithm 1: Implicit Deep Adaptive Design with (i DAD) Input: Differentiable simulator f, sampler for prior p(θ), number of experimental steps T Output: Design network πϕ, critic network Uψ while Computational training budget not exceeded do
+
+Sample θ p(θ) and set h0 = for t = 1, ..., T do
+
+Compute ξt = πϕ(ht 1) Sample εt p(ε) and compute yt = f(εt; ξt, θ, ht 1) Set ht = {(ξ1, y1), ..., (ξt, yt)} end Estimate ϕ,ψLT (πϕ, Uψ) as per (10) where LT is LNWJ T (7) or LNCE T (8) Update the parameters (ϕ, ψ) using stochastic gradient ascent scheme end For deployment, use the deterministic trained design network πϕ to obtain a designs ξt directly.
+
+Proposition 3 (Info NCE bound for implicit policy-based BOED). Let θ1:L p(θ1:L)=Q
+
+i p(θi) be a set of contrastive samples where L 1. For design policy π and critic function U :HT Θ R, let
+
+LNCE T (π, U; L) := Ep(θ0)p(h T |θ0,π)Ep(θ1:L)
+
+log exp(U(h T , θ0))
+
+1 L+1 PL i=0 exp(U(h T , θi))
+
+then IT (π) LNCE T (π, U; L) for any U and L 1. Further, the optimal critic, U NCE(h T , θ) = log p(h T |θ, π)+c(h T ) where c(h T ) is any arbitrary function depending only on the history, recovers the s PCE bound in (5); the inequality is tight in the limit as L for this optimal critic.
+
+We propose these two alternative bounds due to their complementary properties: the NWJ bound can have large variance, but tends to be less biased. That is, the NWJ bound tends to be tighter for good critics, but is itself more difficult to reliably estimate and thus optimize. While the NWJ critic must learn to self-normalize, the Info NCE bound avoids this issue but typically will not be tight for finite L even with an optimal critic (note LNCE T log(L + 1) [42]). Consequently, only the NWJ objective recovers the true optimal policy if our critic has infinite capacity and our optimization scheme is perfect, i.e. arg maxπ max U LNWJ T (π, U) = π = arg maxπ max U LNCE T (π, U; L) in general, but it can be more difficult to work with in practice. We present a third bound that provides a potential solution to this, and further discuss the relative merits of the two bounds, in Appendix A.
+
+We note that for both bounds the optimal critic does not depend on the learned policy. The final trained critic can be used to approximate the density ratio p(h T |θ, π)/p(h T |π) = p(θ|h T )/p(θ), either directly in the case of the NWJ critic, or via self-normalization for the Info NCE bound. We can use this to help approximate the posterior over θ given the collected real data from the experiment. This means we can perform likelihood-free inference after training the critic, which extends previous results [28, 29] from the static to the adaptive policy-based setting.
+
+3.2 Parameterization and gradient estimation
+
+In practice, we represent the policy π and the critic U as neural networks, πϕ and Uψ respectively, such that the lower bounds become a function L(πϕ, Uψ) of their parameters. By simultaneously optimizing L(πϕ, Uψ) with respect to both ϕ and ψ, we both learn a tight bound that accurately represents the true MI and a design policy network that produces high-quality designs under this metric.
+
+We optimize these bounds using stochastic gradient methods [26, 49]. For this, we must account for the fact that the parameter ϕ affects the probability distributions with respect to which expectations are taken. We deal with this problem by utilizing the reparametrization trick [35, 48], for which we assume that design space Ξ and observation space Y are continuous. To this end, we first formalize the notion of a differentiable implicit model in the adaptive design setting as
+
+yt = f(εt; ξt(ht 1), θ, ht 1), where θ p(θ), εt p(ε) t {1, . . . , T} (9)
+
+and we assume that we can compute the derivatives f/ ξ and f/ h. Interestingly, it is possible to use an implicit prior without access to the density p(θ), and we do not need access to f/ θ.
+
+h T History encoder
+
+Dot Product θ θ encoder
+
+(a) Critic network, Uψ
+
+ht History encoder MLP ξt+1
+
+yt+1 y|ξt+1, θ, ht
+
+(b) Policy network, πϕ
+
+Figure 2: Overview of network architectures used in i DAD.
+
+Under these conditions, we can express the bounds in terms of expectations that do not depend on ϕ or ψ, and hence move the gradient operator inside. For LNCE T (πϕ, Uψ; L), for example, we have
+
+ϕ,ψLNCE T = Ep(θ0:L)p(ε1:T )
+
+ϕ,ψ log exp(Uψ(h T (ε1:T , πϕ), θ0))
+
+1 L+1 PL i=0 exp(Uψ(h T (ε1:T , πϕ), θi))
+
+While each element of the history h T depends on ϕ in a possibly nested manner, we do not need to explicitly keep track of these dependencies thanks to automatic differentiation [5, 41].
+
+Like DAD, our new method which we call implicit Deep Adaptive Design (i DAD) is trained with simulated histories h T = {(ξi, yi)}i=1:T prior to the actual experiment, allowing design decision to be made using a single forward pass during deployment. Unlike DAD, however, it does not require knowledge of the likelihood function, nor the assumption of conditionally independent designs, which significantly broadens its applicability. A summary of the i DAD approach is given in Algorithm 1.
+
+3.3 Network architectures
+
+The i DAD approach involves the simultaneous training of the policy πϕ and critic Uψ networks. It is essential to choose the neural architectures of these two components carefully to learn effective policies: poor choices of critic architecture will lead to loose, unrepresentative, bounds, while poor choices of policy architecture will directly lead to ineffective policies. Good choices of architecture need to balance flexibility with ease of training, and will typically require the incorporation of problem-specific inductive biases. A high-level summary of our architectures is shown in Figure 2.
+
+The critic network, Uψ, takes a complete history h T and the parameter θ as input, and outputs a scalar. Our suggested architecture first encodes the two inputs separately to representations of the same dimension, using a history encoder, Eψh, and a parameter encoder, Eψθ, respectively. The output of the critic is then simply taken as their dot product Uψ(h T , θ) := Eψh(h T ) Eψθ(θ); after training, the two encodings correspond to approximate sufficient statistics [9]. This setup corresponds to a separable critic architecture, as is commonly used in the representation learning literature [3, 8, 57]. While we use a simple MLP for Eψθ, the setup for Eψh varies with the context as we discuss below.
+
+The policy network, πϕ, takes the available history, ht, as input, and outputs a design. Our suggested architecture makes use of a history encoder, Eϕh, of the same form as Eψh, except that it must now take in varying length inputs; its output remains a fixed dimensional embedding. We then pass this embedding through an MLP to produce the design ξt+1. At the next iteration of the experiment, the same policy network is then called again with the updated history ht+1 = ht {(ξt+1, yt+1)}.
+
+We use the same architecture for both history encoders, Eψh and Eϕh, but do not share network parameters between them. This architecture first individually embeds each design outcome pair (ξt, yt) to a corresponding representation, rt, using a simple MLP that is shared across all time steps. The produced history encoding is then an aggregation of these representations, with how this is done depending on whether the experiments are conditionally independent, i.e. yt ht 1|θ, ξt, or not.
+
+Foster et al. [17] proved that if experiments are conditionally independent, then the optimal policy is invariant to the order of the history. We prove that the same is true for the critic in Proposition 5 in Appendix C. In our setup, we can exploit this result by using a permutation invariant aggregation strategy for {r1, . . . , rt} when conditional independence holds. The simplest approach to do this would be to use sum-pooling [62], as was done in DAD. However, to improve on this, we instead propose using a more advanced permutation invariant architecture based on self-attention [13, 25, 39, 47, 59], namely that of Parmar et al. [40]; we find this provides notable empirical gains. When conditional independence does not hold, this approach is no longer appropriate and we instead use an LSTM [22] for the aggregation. See Appendix C for further details.
+
+4 Related work
+
+Adaptive policy-based BOED has only recently been introduced [17] and has not yet been extended to implicit models the gap that this work addresses. Previous approaches to adaptive experiments usually follow the two-step greedy procedure described in Section 2. Methods for MI/EIG estimation without likelihoods include the use of variational bounds [15, 16, 28] and ratio estimation [27, 30]; approximate Bayesian computation together with kernel density estimation [43]; and approximating the intractable likelihood first, for example via polynomial chaos expansion [24], followed by applying likelihood-based estimators, such as nested Monte Carlo [46]. The maximization step in more traditional methods tends to rely on gradient-free optimization, including grid-search, evolutionary algorithms [44], Bayesian optimization [15, 30], or Gaussian process surrogates [38]. More recently, gradient-based approaches have been introduced [15, 28], some of which allow the estimation and optimization simultaneously in a single stochastic-gradient scheme [16, 23, 29]. From a posterior estimation perspective, likelihood-free inference can be performed via approximate Bayesian computation [33, 54], ratio estimation [56], conventional MCMC for methods that make tractable approximation to the likelihood [23, 24], or as a byproduct of MI estimation [16, 27, 29, 30].
+
+5 Experiments
+
+Table 1: Key properties of considered methods.
+
+Adaptive Real-time Implicit Random N/A Equal interval N/A MINEBED N/A SG-BOED N/A Variational DAD i DAD
+
+We evaluate the performance of i DAD on a number of real-world experimental design problems and a range of baselines. A summary of all the methods that we consider is given in Table 1. Since we aim to perform adaptive experiments in real-time, we focus mostly on baselines that do not require significant computational time during the experiment. These include heuristic approaches that require no training, namely equal interval designs (when possible) and random designs, as well as static BOED approaches, where we, non-adaptively, choose all the designs prior to the experiment by optimising the mutual information objective of Equation (1) with ξ = {ξ1, ..., ξT } and y = {y1, . . . , y T }. The static BOED approaches we consider are the MINEBED method of [28] and the likelihood-free ACE approach of [16], where we use the prior as a proposal distribution, referring to this baseline as SG-BOED. We also implement the expensive traditional non-amortized myopic strategy described in Section 2, for which we use the variational approach of [16], with the Barber-Agakov bound [4, 15], at each experiment step (see Appendix D.3 for details). Finally, where possible, we compare our method with DAD [17], in order to assess the performance gap that would arise if we had an analytic likelihood. This comparison is done primarily for evaluation purposes because it has access to the likelihood density, DAD serves as an upper bound on the performance i DAD can achieve; one should use explicit likelihood methods whenever possible.
+
+The main performance metric that we focus on is the total EIG, IT (π), as given in (6). In cases where the likelihood is available, we estimate the IT (π) using the s PCE lower bound in (5) and its sister upper bound, the sequential Nested Monte Carlo bound [s NMC; 17]. To ensure that the bounds are tight, we evaluate them with a large number of contrastive samples, i.e. L 105. Where the likelihood is truly intractable, we assess the i DAD strategy in a more qualitative manner by looking at the optimal designs and approximate posteriors. For the adaptive experiments, we further consider the deployment time (i.e. the time required to propose a design), which is a critical metric for our aims. All deployment times exclude the time needed to determine the first experiment as it can be computed up-front, during the training phase. Timings for training the policy itself are given in Appendix D.
+
+5.1 Location Finding
+
+We first demonstrate our approach on the location finding experiment from [17]. Inspired by the acoustic energy attenuation model [53], this experiment involves finding the locations of multiple hidden sources, each emitting a signal with intensity that decreases according to the inverse-square law. The total intensity a superposition of these signals can be measured noisily at any location. The design problem is choosing where to measure the total signal in order to uncover the sources.
+
+Table 2: Lower bounds on the total information, I10(π), for the location finding experiment in Section 5.1. The bounds were estimated using L = 5 105 contrastive samples. Errors indicate 1 standard errors estimated over 4096 histories (128 for variational). Corresponding upper bounds are given in Table 6 in Appendix D.
+
+Method \ θ dim. 4D 6D 10D 20D Random 4.791 0.040 3.468 0.014 1.889 0.011 0.552 0.006 MINEBED 5.518 0.028 4.221 0.028 2.458 0.029 0.801 0.019 SG-BOED 5.547 0.028 4.215 0.030 2.454 0.029 0.803 0.019 Variational 4.639 0.144 3.625 0.165 2.181 0.151 0.669 0.097 i DAD (NWJ) 7.694 0.045 5.765 0.036 3.252 0.039 0.877 0.022 i DAD (Info NCE) 7.750 0.039 5.986 0.037 3.251 0.039 0.871 0.020
+
+DAD 7.967 0.034 6.300 0.030 3.337 0.039 0.937 0.022
+
+Table 3: Lower and upper bounds on MI I10(π) for different network architectures on location finding experiment using the Info NCE bound. All estimates obtained as in Table 2.
+
+Design Critic Lower bound Upper bound Attention Attention 7.750 0.039 7.863 0.043 Attention Pooling 7.567 0.037 7.632 0.039 Pooling Attention 7.398 0.040 7.470 0.042 Pooling Pooling 7.135 0.034 7.192 0.041
+
+Table 4: Deployment time of adaptive methods in 2D, measured on a CPU. Errors were calculated on the basis of 10 runs.
+
+Method Deployment time (sec.) Variational 2256.0 1% i DAD (NWJ) 0.0167 2% i DAD (Info NCE) 0.0168 2%
+
+DAD 0.0070 6%
+
+In Table 2 we can see that i DAD substantially outperforms all baselines including, perhaps surprisingly, the traditional (non-amortized) adaptive variational approach, despite its large computational cost shown Table 4. The poor performance of the variational approach is likely driven by the inability of the meanfield variational family to capture the highly non Gaussian true posterior, highlighting the detrimental effect that wrong posteriors can have on determining optimal designs when using the traditional sequential BOED approach.
+
+Table 2 further shows that the performance gap to the likelihood-based DAD method is small, even as the dimension of the design and parameter space grows. Though the information gained by all methods decreases with the dimensionality, this is to be expected: in higher dimensions it is inherently more difficult to infer the relative direction of the sources from observing their intensity. Overall, this experiment demonstrates that i DAD is able to learn near-optimal amortized design policies without likelihoods, while being run in milliseconds at deployment.
+
+Ablation: attention to history. We next assess the benefit of utilizing our proposed more sophisticated permutation invariant architectures, compared to the simple pooling of [62] used in [17]. Our approach incorporates attention layers into both networks that we train. This leads us to four possible combinations of network architectures. Table 3 compares the efficacy of the resulting design policies and strongly suggests that incorporating attention mechanisms in either and/or both networks improves performance, with inclusion in the design network particularly important.
+
+We preform further ablation studies to investigate and demonstrate important properties of our method, such as its scalability with the number of experiments T, stability between different training runs and performance to errors in the design network (introduced by not training the network to convergence). Results and discussion are provided in Appendix D.4.4.
+
+5.2 Pharmacokinetic model
+
+Our next experiment is taken from the pharmacokinetics literature and has been studied in other recent works on BOED for implicit models [28, 63]. Specifically, we consider the compartmental model
+
+0 4 8 12 16 20 24 Measurement time
+
+Concentration level
+
+a) Concentration trajectories
+
+0 4 8 12 16 20 24 Design ξ
+
+Experiment number, t
+
+b) i DAD strategy, T = 5
+
+Variational
+
+i DAD (NWJ)
+
+i DAD (Info NCE)
+
+MI lower bound
+
+c) MI estimates, T = 5
+
+Figure 3: Plots for pharmacokinetics experiment. a) Visualisation of model showing concentration level as a function of measurement time for 3 values of θ, resulting in a quick (θq), average (θa), or slow (θs) trajectory. b) Designs selected by an i DAD policy trained with Info NCE. c) MI lower bounds achieved by i DAD and baselines. All estimates obtained as in Table 2.
+
+of [50], for which the distribution of an administered drug through the body is governed by three parameters: absorption rate kα, elimination rate ke, and volume V , which form the parameters of interest, i.e. θ = (kα, ke, V ). Given T = 5 patients, the design problem is to adaptively choose blood sampling times, 0 ξt 24 hours, for each, measured from the the point the drug was administered (with patient 2 not being administered until after sampling patient 1 etc). Plausible concentration trajectories are shown in Figure 3a). Full details and further results are given in Appendix D.5.
+
+We first qualitatively consider the design policy of i DAD (trained with the Info NCE objective) in Figure 3b). As we have not yet observed any data, the optimal design for the first patient (bottom row) is the same for all θ. For the second patient, only guided by ξ1 and the outcome y1, i DAD is already able to distinguish between quickly and slowly decaying concentration trajectories: it proposes a significantly earlier measurement time for the quickly decaying trajectory (purple triangle, θq) and later time for the slowly decaying one (yellow diamond, θs). For the third patient, i DAD always targets the peak of the drug concentration distribution which is quite similar for all θ. Measurements for the last two patients are made soon after the drug has been administered ( 15 30 min), when concentration levels increase rapidly, to capture information about how quickly the drug is absorbed.
+
+0 10000 20000 30000 40000 50000 Training step
+
+MI lower bound
+
+DAD i DAD (Info NCE) i DAD (NWJ)
+
+Figure 4: Convergence of MI lower bounds.
+
+To provide more quantitative assessment and compare to our baselines, we again consider the final EIG values as shown in Figure 3c). This reveals that the i DAD strategies perform best among the methods that are applicable to implicit models, confirming that the learnt policies propose superior designs. The performance gap to DAD, which relies on explicit likelihoods, is not statistically significant (at the 5% level) for i DAD trained with Info NCE, while significant, but still small, for NWJ.
+
+Finally, we consider the convergence of the i DAD networks under the different training objectives and compare to DAD for reference. As shown in Figure 4, although all three converge to approximately the same value, they do so at rather different speeds: while DAD requires about 5000 gradient updates, implicit methods need longer training and tend to exhibit higher variance, particularly NWJ.
+
+5.3 SIR Model
+
+In this experiment, we demonstrate our approach on an implicit model from epidemiology. Namely, we consider a formulation of the stochastic SIR model [10] that is based on stochastic differential equations (SDEs), as done by [29]. Here, individuals in a fixed population belong to one of three categories: susceptible, infected or recovered. Susceptible people can become infected and then recover, with the dynamics of these two events being governed by two model parameters the infection rate β and the recovery rate γ. Our aim is to determine the optimal times τ at which to measure the number of infected people, I(τ), in order to estimate the two parameters. This implicit model is challenging because data simulation is expensive, since we need to solve many SDEs, and experimental designs have a time-dependency. See Appendix D.6 for full details.
+
+0 25 50 75 100 Measurement time
+
+Number infected
+
+R = 1.3 R = 3.0 R = 8.0
+
+a) Epidemic trajectories
+
+20 40 60 Design ξ
+
+Experiment number, t
+
+R = 1.3 R = 3.0 R = 8.0
+
+b) i DAD strategy, T = 5
+
+0.2 0.3 0.4 0.5 0.6 0.7 Infection rate, β
+
+Recovery rate, γ
+
+c) Estimated posterior, R = 3.0
+
+Figure 5: a) Epidemic trajectories for 3 realization of (β, γ) with different reproduction numbers R = β/γ. b) Designs selected by an i DAD policy trained with NWJ. c) Example posterior estimates from the critic network given data generated with the ground-truth parameters shown by the red cross.
+
+Table 5: MI lower bounds ( 1 s.e.).
+
+Method Lower bound Random 1.915 0.032 Equal interval 2.669 0.023 MINEBED 3.400 0.001 SG-BOED 3.752 0.020 i DAD (NWJ) 3.869 0.001 i DAD (Info NCE) 3.915 0.020
+
+We train a i DAD networks to perform T = 5 experiments and compare against random, equal interval, and static design baselines; DAD cannot be run because the problem corresponds to a true implicit model. Table 5 shows lower bound estimates on the MI and demonstrates that i DAD outperforms all compared methods. Note that a degree of caution is required when analysing the results, as they are influenced by unavoidable biases in the estimation process. Namely, a critic is still required to estimate the MI lower bound, and there may be variations in the effectiveness of these critics, with less effective ones corresponding to looser bounds and therefore underestimating the true MI. Nonetheless, for other models where such checks are possible, we have found the bounds to be relatively tight, while, even if this turns out not to be the case here, the fact that the critics for the static approaches are easier to train should mean our relative evaluations for i DAD (and Random) are still conservative compared to the other baselines.
+
+Figure 5 further demonstrates important qualitative results for this model. Figure 5a) shows different epidemic trajectories, i.e. the number of infected I(τ) people as a function of measurement time τ, whilst 5b) plots their corresponding designs obtained from the learned i DAD policy. Importantly, diseases with a significantly different profile, e.g. a slow (R = 1.3) or a fast (R = 8.0) spread result in different sets of optimal designs, highlighting the adaptivity of i DAD. Finally, Figure 5c) shows an example posterior distribution estimate from the learnt i DAD critic network, which we see is consistent with the ground truth parameters.
+
+6 Discussion
+
+Limitations. The benefit that i DAD can be used in live experiments comes at the cost of substantial training that can be computationally expensive. However, this is mitigated by its amortization of the adaptive design process, such that only one network needs training, even if we have multiple experiment instances. The cost performance trade-off can also be directly controlled by judicious choices of architecture and the amount of training performed. Another natural limitation is that the use of gradients naturally restricts the approach to continuous design settings, something which future work might look to address.
+
+Conclusions. In this paper we introduced i DAD the first policy-based adaptive BOED method that can be applied to implicit models. By training a design network without likelihoods upfront, i DAD is thus the first method that allows real-time adaptive experiments for simulator-based models. In our experiments, i DAD performed significantly better than all likelihood-free baselines. Further, by using models where the likelihood is available as a test bed, we found that it was able to almost match the analogous likelihood-based adaptive approach, which acts as an upper bound on what might be achieved without access to the likelihood itself. In conclusion, we believe i DAD marks a step change in Bayesian experimental design for implicit models, allowing designs to be proposed quickly, adaptively, and non-myopically during the live experiment.
+
+Acknowledgments and Disclosure of Funding
+
+DRI is supported by EPSRC through the Modern Statistics and Statistical Machine Learning (Stat ML) CDT programme, grant no. EP/S023151/1. AF gratefully acknowledges funding from EPSRC grant no. EP/N509711/1. SK was supported in part by the EPSRC Centre for Doctoral Training in Data Science, funded by the UK Engineering and Physical Sciences Research Council (grant EP/L016427/1) and the University of Edinburgh.
+
+[1] Edward J. Allen, Linda J. S. Allen, Armando Arciniega, and Priscilla E. Greenwood. Construction of equivalent stochastic differential equation models. Stochastic Analysis and Applications, 26(2):274 297, 2008.
+
+[2] Linda J.S. Allen. A primer on stochastic epidemic models: Formulation, numerical simulation, and analysis. Infectious Disease Modelling, 2(2):128 142, 2017. ISSN 2468-0427. doi: https://doi.org/10.1016/j.idm.2017.03.001.
+
+[3] Philip Bachman, R Devon Hjelm, and William Buchwalter. Learning representations by maximizing mutual information across views. ar Xiv preprint ar Xiv:1906.00910, 2019.
+
+[4] David Barber and Felix Agakov. The im algorithm: A variational approach to information maximization. In Proceedings of the 16th International Conference on Neural Information Processing Systems, NIPS 03, page 201 208, Cambridge, MA, USA, 2003. MIT Press.
+
+[5] Atilim Gunes Baydin, Barak A Pearlmutter, Alexey Andreyevich Radul, and Jeffrey Mark Siskind. Automatic differentiation in machine learning: a survey. Journal of machine learning research, 18, 2018.
+
+[6] Eli Bingham, Jonathan P Chen, Martin Jankowiak, Fritz Obermeyer, Neeraj Pradhan, Theofanis Karaletsos, Rohit Singh, Paul Szerlip, Paul Horsfall, and Noah D Goodman. Pyro: Deep universal probabilistic programming. Journal of Machine Learning Research, 2018.
+
+[7] Kathryn Chaloner and Isabella Verdinelli. Bayesian experimental design: A review. Statistical Science, pages 273 304, 1995.
+
+[8] Ting Chen, Simon Kornblith, Mohammad Norouzi, and Geoffrey Hinton. A simple framework for contrastive learning of visual representations. In Proceedings of the 37th International Conference on Machine Learning, volume 119 of Proceedings of Machine Learning Research, pages 1597 1607. PMLR, 13 18 Jul 2020.
+
+[9] Yanzhi Chen, Dinghuai Zhang, Michael U. Gutmann, Aaron Courville, and Zhanxing Zhu. Neural approximate sufficient statistics for implicit models. In International Conference on Learning Representations, 2021.
+
+[10] Alex R Cook, Gavin J Gibson, and Christopher A Gilligan. Optimal observation times in experimental epidemic processes. Biometrics, 64(3):860 868, 2008.
+
+[11] Kyle Cranmer, Johann Brehmer, and Gilles Louppe. The frontier of simulation-based inference. Proceedings of the National Academy of Sciences, 2020.
+
+[12] Mahasen B. Dehideniya, Christopher C. Drovandi, and James M. Mc Gree. Optimal bayesian design for discriminating between models with intractable likelihoods in epidemiology. Computational Statistics & Data Analysis, 124:277 297, 2018. ISSN 0167-9473. doi: https://doi.org/10.1016/j.csda.2018.03.004.
+
+[13] Jacob Devlin, Ming Wei Chang, Kenton Lee, and Kristina Toutanova. BERT: Pre-training of deep bidirectional transformers for language understanding. In Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, volume 1, pages 4171 4186, 2019.
+
+[14] Yann Dubois, Jonathan Gordon, and Andrew YK Foong. Neural Process Family. http://yanndubs.github.io/Neural-Process-Family/, September 2020.
+
+[15] Adam Foster, Martin Jankowiak, Elias Bingham, Paul Horsfall, Yee Whye Teh, Thomas Rainforth, and Noah Goodman. Variational Bayesian Optimal Experimental Design. In Advances in Neural Information Processing Systems 32, pages 14036 14047. Curran Associates, Inc., 2019.
+
+[16] Adam Foster, Martin Jankowiak, Matthew O Meara, Yee Whye Teh, and Tom Rainforth. A unified stochastic gradient approach to designing bayesian-optimal experiments. In International Conference on Artificial Intelligence and Statistics, pages 2959 2969. PMLR, 2020.
+
+[17] Adam Foster, Desi R Ivanova, Ilyas Malik, and Tom Rainforth. Deep adaptive design: Amortizing sequential bayesian experimental design. Proceedings of the 38th International Conference on Machine Learning (ICML), PMLR 139, 2021.
+
+[18] Andrew Gelman, John B Carlin, Hal S Stern, David B Dunson, Aki Vehtari, and Donald B Rubin. Bayesian data analysis. Chapman and Hall/CRC, 2013.
+
+[19] Matthew Graham and Amos Storkey. Asymptotically exact inference in differentiable generative models. In Artificial Intelligence and Statistics, pages 499 508. PMLR, 2017.
+
+[20] Peter J. Green, Krzysztof Latuszynski, Marcelo Pereyra, and Christian P. Robert. Bayesian computation: a summary of the current state, and samples backwards and forwards. Statistics and Computing, 25(4):835 862, 2015. doi: 10.1007/s11222-015-9574-5.
+
+[21] Markus Hainy, Christopher C. Drovandi, and James M. Mc Gree. Likelihood-free extensions for Bayesian sequentially designed experiments. In Joachim Kunert, Christine H. Müller, and Anthony C. Atkinson, editors, m ODa 11 - Advances in Model-Oriented Design and Analysis, pages 153 161. Springer International Publishing, 2016.
+
+[22] Sepp Hochreiter and Jürgen Schmidhuber. Long short-term memory. Neural computation, 9(8): 1735 1780, 1997.
+
+[23] Xun Huan and Youssef Marzouk. Gradient-based stochastic optimization methods in bayesian experimental design. International Journal for Uncertainty Quantification, 4(6), 2014.
+
+[24] Xun Huan and Youssef M Marzouk. Simulation-based optimal bayesian experimental design for nonlinear systems. Journal of Computational Physics, 232(1):288 317, 2013.
+
+[25] Cheng Zhi Anna Huang, Ashish Vaswani, Jakob Uszkoreit, Noam Shazeer, Ian Simon, Curtis Hawthorne, Andrew M. Dai, Matthew D. Hoffman, Monica Dinculescu, and Douglas Eck. Music transformer: Generating music with long-term structure, 2019. ISSN 23318422.
+
+[26] Diederik P Kingma and Jimmy Ba. Adam: A method for stochastic optimization. ar Xiv preprint ar Xiv:1412.6980, 2014.
+
+[27] S. Kleinegesse and M.U. Gutmann. Efficient Bayesian experimental design for implicit models. In Kamalika Chaudhuri and Masashi Sugiyama, editors, Proceedings of the International Conference on Artificial Intelligence and Statistics (AISTATS), volume 89 of Proceedings of Machine Learning Research, pages 1584 1592. PMLR, 2019.
+
+[28] Steven Kleinegesse and Michael Gutmann. Bayesian experimental design for implicit models by mutual information neural estimation. In Proceedings of the 37th International Conference on Machine Learning, Proceedings of Machine Learning Research, pages 5316 5326. PMLR, 2020.
+
+[29] Steven Kleinegesse and Michael U. Gutmann. Gradient-based bayesian experimental design for implicit models using mutual information lower bounds. ar Xiv preprint ar Xiv:2105.04379, 2021.
+
+[30] Steven Kleinegesse, Christopher Drovandi, and Michael U. Gutmann. Sequential Bayesian Experimental Design for Implicit Models via Mutual Information. Bayesian Analysis, pages 1 30, 2021. doi: 10.1214/20-BA1225.
+
+[31] Alexandre Lacoste, Alexandra Luccioni, Victor Schmidt, and Thomas Dandres. Quantifying the carbon emissions of machine learning. ar Xiv preprint ar Xiv:1910.09700, 2019.
+
+[32] Dennis V Lindley. On a measure of the information provided by an experiment. The Annals of Mathematical Statistics, pages 986 1005, 1956.
+
+[33] J. Lintusaari, M.U. Gutmann, R. Dutta, S. Kaski, and J. Corander. Fundamentals and recent developments in approximate Bayesian computation. Systematic Biology, 66(1):e66 e82, January 2017.
+
+[34] David Mc Allester and Karl Stratos. Formal limitations on the measurement of mutual information. In Proceedings of the Twenty Third International Conference on Artificial Intelligence and Statistics, volume 108 of Proceedings of Machine Learning Research, pages 875 884. PMLR, 2020.
+
+[35] Shakir Mohamed, Mihaela Rosca, Michael Figurnov, and Andriy Mnih. Monte carlo gradient estimation in machine learning. Journal of Machine Learning Research, 21(132):1 62, 2020.
+
+[36] Jay I Myung, Daniel R Cavagnaro, and Mark A Pitt. A tutorial on adaptive design optimization. Journal of mathematical psychology, 57(3-4):53 67, 2013.
+
+[37] Xuanlong Nguyen, Martin J. Wainwright, and Michael I. Jordan. Estimating divergence functionals and the likelihood ratio by convex risk minimization. IEEE Transactions on Information Theory, 56(11), 2010. ISSN 00189448. doi: 10.1109/TIT.2010.2068870.
+
+[38] Antony Overstall and James Mc Gree. Bayesian Design of Experiments for Intractable Likelihood Models Using Coupled Auxiliary Models and Multivariate Emulation. Bayesian Analysis, 15(1):103 131, 2020. doi: 10.1214/19-BA1144.
+
+[39] Emilio Parisotto, Francis Song, Jack Rae, Razvan Pascanu, Caglar Gulcehre, Siddhant Jayakumar, Max Jaderberg, Raphaël Lopez Kaufman, Aidan Clark, Seb Noury, Matthew Botvinick, Nicolas Heess, and Raia Hadsell. Stabilizing transformers for reinforcement learning. In Proceedings of the 37th International Conference on Machine Learning, volume 119 of Proceedings of Machine Learning Research, pages 7487 7498. PMLR, 2020.
+
+[40] Niki Parmar, Ashish Vaswani, Jakob Uszkoreit, Lukasz Kaiser, Noam Shazeer, Alexander Ku, and Dustin Tran. Image transformer. In International Conference on Machine Learning, pages 4055 4064. PMLR, 2018.
+
+[41] Adam Paszke, Sam Gross, Francisco Massa, Adam Lerer, James Bradbury, Gregory Chanan, Trevor Killeen, Zeming Lin, Natalia Gimelshein, Luca Antiga, Alban Desmaison, Andreas Kopf, Edward Yang, Zachary De Vito, Martin Raison, Alykhan Tejani, Sasank Chilamkurthy, Benoit Steiner, Lu Fang, Junjie Bai, and Soumith Chintala. Pytorch: An imperative style, high-performance deep learning library. In Advances in Neural Information Processing Systems 32, pages 8024 8035. Curran Associates, Inc., 2019.
+
+[42] Ben Poole, Sherjil Ozair, Aäron van den Oord, Alex Alemi, and George Tucker. On variational bounds of mutual information. In International Conference on Machine Learning, pages 5171 5180, 2019.
+
+[43] David J. Price, Nigel G. Bean, Joshua V. Ross, and Jonathan Tuke. On the efficient determination of optimal bayesian experimental designs using abc: A case study in optimal observation of epidemics. Journal of Statistical Planning and Inference, 172:1 15, May 2016.
+
+[44] David J Price, Nigel G Bean, Joshua V Ross, and Jonathan Tuke. An induced natural selection heuristic for finding optimal bayesian experimental designs. Computational Statistics & Data Analysis, 126:112 124, 2018.
+
+[45] Tom Rainforth. Automating Inference, Learning, and Design using Probabilistic Programming. Ph D thesis, University of Oxford, 2017.
+
+[46] Tom Rainforth, Rob Cornish, Hongseok Yang, Andrew Warrington, and Frank Wood. On nesting monte carlo estimators. In International Conference on Machine Learning, pages 4267 4276. PMLR, 2018.
+
+[47] Prajit Ramachandran, Niki Parmar, Ashish Vaswani, Irwan Bello, Anselm Levskaya, and Jon Shlens. Stand-alone self-attention in vision models. In Advances in Neural Information Processing Systems, volume 32. Curran Associates, Inc., 2019.
+
+[48] Danilo Jimenez Rezende, Shakir Mohamed, and Daan Wierstra. Stochastic backpropagation and approximate inference in deep generative models. In Proceedings of the 31st International Conference on Machine Learning, volume 32, pages 1278 1286, 2014.
+
+[49] Herbert Robbins and Sutton Monro. A stochastic approximation method. The annals of mathematical statistics, pages 400 407, 1951.
+
+[50] Elizabeth G. Ryan, Christopher C. Drovandi, M. Helen Thompson, and Anthony N. Pettitt. Towards bayesian experimental design for nonlinear models that require a large number of sampling times. Computational Statistics & Data Analysis, 70:45 60, 2014. ISSN 0167-9473. doi: https://doi.org/10.1016/j.csda.2013.08.017.
+
+[51] Elizabeth G Ryan, Christopher C Drovandi, James M Mc Gree, and Anthony N Pettitt. A review of modern computational algorithms for bayesian optimal design. International Statistical Review, 84(1):128 154, 2016.
+
+[52] Ben Shababo, Brooks Paige, Ari Pakman, and Liam Paninski. Bayesian inference and online experimental design for mapping neural microcircuits. In Advances in Neural Information Processing Systems, pages 1304 1312, 2013.
+
+[53] Xiaohong Sheng and Yu Hen Hu. Maximum likelihood multiple-source localization using acoustic energy measurements with wireless sensor networks. IEEE Transactions on Signal Processing, 2005. ISSN 1053587X. doi: 10.1109/TSP.2004.838930.
+
+[54] S.A. Sisson, Y. Fan, and M. Beaumont. Handbook of Approximate Bayesian Computation. Chapman & Hall/CRC Handbooks of Modern Statistical Methods. CRC Press, 2018. ISBN 9781351643467.
+
+[55] Jiaming Song and Stefano Ermon. Understanding the limitations of variational mutual information estimators. In International Conference on Learning Representations, 2020.
+
+[56] Owen Thomas, Ritabrata Dutta, Jukka Corander, Samuel Kaski, and Michael U Gutmann. Likelihood-free inference by ratio estimation. ar Xiv preprint ar Xiv:1611.10242, 2016.
+
+[57] Aäron van den Oord, Yazhe Li, and Oriol Vinyals. Representation learning with contrastive predictive coding. ar Xiv preprint ar Xiv:1807.03748, 2018.
+
+[58] Joep Vanlier, Christian A Tiemann, Peter AJ Hilbers, and Natal AW van Riel. A Bayesian approach to targeted experiment design. Bioinformatics, 28(8):1136 1142, 2012.
+
+[59] Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N Gomez, Łukasz Kaiser, and Illia Polosukhin. Attention is all you need. In Advances in neural information processing systems, pages 5998 6008, 2017.
+
+[60] Benjamin T Vincent and Tom Rainforth. The DARC toolbox: automated, flexible, and efficient delayed and risky choice experiments using bayesian adaptive design. Psy Ar Xiv preprint, 2017.
+
+[61] M. Zaharia, Andrew Chen, A. Davidson, A. Ghodsi, S. Hong, A. Konwinski, Siddharth Murching, Tomas Nykodym, Paul Ogilvie, Mani Parkhe, Fen Xie, and Corey Zumar. Accelerating the machine learning lifecycle with MLflow. IEEE Data Eng. Bull., 41:39 45, 2018.
+
+[62] Manzil Zaheer, Satwik Kottur, Siamak Ravanbhakhsh, Barnabás Póczos, Ruslan Salakhutdinov, and Alexander J Smola. Deep sets. In Proceedings of the 31st International Conference on Neural Information Processing Systems, NIPS 17, 2017.
+
+[63] Jiaxin Zhang, Sirui Bi, and Guannan Zhang. A stochastic approximate gradient ascent method for Bayesian experimental design with implicit models. In The 24nd International Conference on Artificial Intelligence and Statistics, 2021.
+
